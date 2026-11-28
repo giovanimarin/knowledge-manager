@@ -80,7 +80,11 @@ export async function pushSnapshot({
       ? await snapshot.allowsSpace(file)
       : mapped;
     const expectedState = allowed ? "draft" : "quarantine";
-    if (previous?.version === file.version && previous.state === expectedState)
+    if (
+      snapshot.aclEvidence !== "native-private" &&
+      previous?.version === file.version &&
+      previous.state === expectedState
+    )
       continue;
     const title = (
       file.title ||
@@ -108,11 +112,14 @@ export async function pushSnapshot({
     snapshot.checkpoint !== nativeCursor
       ? { before: nativeCursor ?? null, after: snapshot.checkpoint }
       : null;
-  const batches = [pending, reads].flatMap((changes) =>
-    Array.from({ length: Math.ceil(changes.length / 10) }, (_, index) =>
-      changes.slice(index * 10, index * 10 + 10),
-    ),
-  );
+  const batches = [pending, reads].flatMap((changes, group) => {
+    const size =
+      group === 1 && snapshot.aclEvidence === "native-private" ? 1 : 10;
+    return Array.from(
+      { length: Math.ceil(changes.length / size) },
+      (_, index) => changes.slice(index * size, index * size + size),
+    );
+  });
   if (!batches.length && (checkpoint || signals.length)) batches.push([]);
   for (const [index, changes] of batches.entries()) {
     const nextCursor = randomUUID();

@@ -72,8 +72,8 @@ test("GCS requires OAuth subject and data access to the exact generation", async
           return Response.json({
             sub: outcome === "wrong-subject" ? "other" : "subject",
           });
-        assert.equal(url.searchParams.get("generation"), "100");
         if (url.searchParams.get("alt") === "media") {
+          assert.equal(url.searchParams.get("generation"), "100");
           assert.equal(options.headers.Range, "bytes=0-0");
           return new Response(outcome === "ok" ? "x" : null, {
             status: outcome === "ok" ? 206 : 403,
@@ -113,6 +113,11 @@ test("S3 requires a verified STS role, exact VersionId and successful conditiona
       () => assert.fail(),
       () => ({
         async send(command) {
+          if (command.constructor.name === "HeadObjectCommand")
+            return {
+              VersionId: outcome === "stale" ? "v2" : "v1",
+              ETag: '"etag"',
+            };
           assert.equal(command.input.VersionId, "v1");
           assert.equal(command.input.IfMatch, '"etag"');
           if (outcome === "kms-denied") throw new Error("KMS denied");

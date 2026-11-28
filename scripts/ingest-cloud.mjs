@@ -12,6 +12,7 @@ const {
   KM_CLOUD_SOURCE_AUTH,
   KM_CLOUD_SOURCE_ORIGIN,
   KM_CLOUD_FULL_RECONCILE,
+  KM_INGEST_NATIVE_PRIVATE,
 } = process.env;
 if (
   !KM_BASE_URL ||
@@ -34,6 +35,10 @@ const signals = (await connection.request("/signals")).map(
 );
 const { nativeCursor = null, cursor } = await connection.request("/objects");
 const principalIds = connection.nativePrincipals ?? [];
+const nativePrivate =
+  KM_INGEST_NATIVE_PRIVATE === "1" && ["gcs", "notion"].includes(provider);
+if (nativePrivate && !principalIds.length)
+  throw new Error("Managed mapping required for native private ingestion");
 const options = {
   provider,
   container,
@@ -57,6 +62,12 @@ const records = await guardProviderAccess(connection, cursor, async () => {
       throw error;
     snapshot = await cloudSource({ ...options, nativeCursor: null });
   }
+  if (nativePrivate)
+    snapshot = {
+      ...snapshot,
+      aclEvidence: "native-private",
+      allowsSpace: () => true,
+    };
   return pushSnapshot({
     snapshot: { ...snapshot, before: nativeCursor },
     source,

@@ -61,7 +61,7 @@ export async function verifyPrivate(scope: PrivateScope): Promise<boolean> {
       typeof reply.lease === "string" &&
       /^[a-zA-Z0-9_.:-]{1,160}$/.test(reply.lease) &&
       typeof reply.until === "number" &&
-      reply.until > now &&
+      reply.until > now + 200 &&
       reply.until <= now + 15000 &&
       !!bound &&
       Object.entries(scope).every(([key, value]) => bound[key] === value)

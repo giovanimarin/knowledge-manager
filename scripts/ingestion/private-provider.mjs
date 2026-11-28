@@ -1,5 +1,9 @@
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 
 const notionVersion = "2026-03-11";
 const same = (a, b) => typeof a === "string" && a === b;
@@ -71,7 +75,7 @@ export async function providerAllows(
         encodeURIComponent(scope.target) +
         "/o/" +
         encodeURIComponent(scope.object);
-      const object = await get(path + "?generation=" + scope.version, headers);
+      const object = await get(path, headers);
       if (
         !same(object.generation, scope.version) ||
         !same(object.bucket, scope.target) ||
@@ -127,6 +131,19 @@ export async function providerAllows(
       }
       const client = makeS3(config);
       try {
+        const head = await client.send(
+          new HeadObjectCommand({
+            Bucket: scope.target,
+            Key: scope.object,
+            IfMatch: expected.etag,
+          }),
+          { abortSignal: AbortSignal.timeout(1600) },
+        );
+        if (
+          !same(head.VersionId, expected.versionId) ||
+          !same(head.ETag, expected.etag)
+        )
+          return false;
         const result = await client.send(
           new GetObjectCommand({
             Bucket: scope.target,

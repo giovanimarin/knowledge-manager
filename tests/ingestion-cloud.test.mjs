@@ -52,6 +52,13 @@ test("cloud connectors preserve bounded inventories and recover source text", as
           },
         ],
       });
+    if (path === "/v1/pages/x")
+      return Response.json({
+        id: "x",
+        last_edited_time: "2",
+        archived: false,
+        in_trash: false,
+      });
     if (path.endsWith("/children"))
       return Response.json({
         results: [

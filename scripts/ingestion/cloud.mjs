@@ -475,6 +475,19 @@ export async function cloudSource({
         });
       }
       if (item?.notion) {
+        const exact = async () => {
+          const page = await get(
+            "/v1/pages/" + encodeURIComponent(item.notion),
+          );
+          if (
+            page.id !== item.notion ||
+            page.last_edited_time !== file.version ||
+            page.archived ||
+            page.in_trash
+          )
+            throw new Error("Notion page changed while reconciling");
+        };
+        await exact();
         const queue = [item.notion],
           seen = new Set(),
           paragraphs = [];
@@ -515,6 +528,7 @@ export async function cloudSource({
             token = next;
           } while (token);
         }
+        await exact();
         return paragraphs.join("\n");
       }
       throw new Error("Missing cloud source object");

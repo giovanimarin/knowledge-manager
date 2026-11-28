@@ -1,6 +1,7 @@
 import { publicObject } from "./transport.mjs";
 import {
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -11,6 +12,7 @@ export async function s3Source({
   endpoint,
   credentials,
   attestAcl = false,
+  nativePrivate = false,
   request = fetch,
   client: configured,
 }) {
@@ -63,7 +65,30 @@ export async function s3Source({
         files.some((file) => file.remoteKey === record.Key)
       )
         throw new Error("Incomplete or invalid S3 object inventory");
-      files.push({ remoteKey: record.Key, version: record.ETag });
+      let version = record.ETag;
+      if (nativePrivate) {
+        const head = await client.send(
+          new HeadObjectCommand({
+            Bucket: bucket,
+            Key: record.Key,
+            IfMatch: record.ETag,
+          }),
+          { abortSignal: AbortSignal.timeout(4000) },
+        );
+        if (
+          !head.VersionId ||
+          head.VersionId === "null" ||
+          head.ETag !== record.ETag
+        )
+          throw new Error(
+            "Managed private S3 requires a verified versioned object",
+          );
+        version = JSON.stringify({
+          versionId: head.VersionId,
+          etag: head.ETag,
+        });
+      }
+      files.push({ remoteKey: record.Key, version });
     }
     cursor = result.IsTruncated ? result.NextContinuationToken : undefined;
     if (result.IsTruncated && !cursor)
@@ -71,8 +96,9 @@ export async function s3Source({
   } while (cursor);
   return {
     files,
-    aclEvidence: "public-object-version",
+    aclEvidence: nativePrivate ? "native-private" : "public-object-version",
     async allowsSpace(file) {
+      if (nativePrivate) return true;
       if (!attestAcl) return false;
       return publicObject(
         request,
@@ -84,14 +110,22 @@ export async function s3Source({
       );
     },
     async read(file) {
+      const version = nativePrivate
+        ? JSON.parse(file.version)
+        : { etag: file.version };
       const result = await client.send(
         new GetObjectCommand({
           Bucket: bucket,
           Key: file.remoteKey,
-          IfMatch: file.version,
+          IfMatch: version.etag,
+          ...(nativePrivate ? { VersionId: version.versionId } : {}),
         }),
       );
-      if (!result.Body || result.ETag !== file.version)
+      if (
+        !result.Body ||
+        result.ETag !== version.etag ||
+        (nativePrivate && result.VersionId !== version.versionId)
+      )
         throw new Error("S3 object version changed");
       const chunks = [];
       let size = 0;

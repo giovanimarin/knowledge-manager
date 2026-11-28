@@ -69,8 +69,9 @@ export async function assess(
   const member = actor.kind === "member" ? actor.member.id : null;
   const client = actor.kind === "service" ? actor.service.id : null;
   const steppedUp = actor.kind === "member" && actor.member.stepped_up;
-  const rows = (
-    await sql<{ effect: string }>`
+  const localEffects = async () =>
+    (
+      await sql<{ effect: string }>`
     with recursive groups(id) as (
       select group_id from km.identity_group_members where tenant_id=${tenant} and member_id=${member}
       union select e.parent_id from km.identity_group_edges e join groups g on g.id=e.child_id
@@ -90,22 +91,29 @@ export async function assess(
       and ${request.action}=any(r.actions)
       and (g.resource_id is null or g.resource_id in (select id from lineage))
       and (${request.resource}::uuid is null or exists(select from lineage))
-      and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
+      and g.valid_from<=clock_timestamp() and (g.valid_until is null or g.valid_until>clock_timestamp())
       and (g.channel is null or g.channel=${request.channel}) and (g.purpose is null or g.purpose=${request.purpose})
       and (g.effect='deny' or not g.require_step_up or ${steppedUp})
       and (not ${request.external} or not exists(select from lineage where classification in ('confidential','restricted')))
   `.execute(tx)
-  ).rows;
+    ).rows;
   const admin =
     actor.kind === "member" &&
     actor.member.admin &&
     request.action.startsWith("identity.") &&
     request.resource === null;
-  const locallyAllowed =
+  const allowed = (rows: { effect: string }[]) =>
     (admin || rows.some((row) => row.effect === "allow")) &&
     !rows.some((row) => row.effect === "deny");
-  if (!locallyAllowed || !request.resource) return locallyAllowed;
-  return verifyPrivateLineage(tx, tenant, request.resource, member);
+  if (!allowed(await localEffects())) return false;
+  if (!request.resource) return true;
+  const remote = await verifyPrivateLineage(
+    tx,
+    tenant,
+    request.resource,
+    member,
+  );
+  return remote === null || (remote && allowed(await localEffects()));
 }
 
 async function verifyPrivateLineage(
@@ -137,7 +145,7 @@ async function verifyPrivateLineage(
     ).rows;
   }
   const before = await bindings();
-  if (!before.length) return true;
+  if (!before.length) return null;
   if (
     !member ||
     before.some((proof) => !proof.object || !proof.principal || !proof.target)

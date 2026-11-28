@@ -34,6 +34,9 @@ if (
     typeof credentials.secretAccessKey !== "string")
 )
   throw new Error("Invalid source AWS credentials");
+const nativePrivate = KM_INGEST_NATIVE_PRIVATE === "1";
+if (nativePrivate && !connection.nativePrincipals?.length)
+  throw new Error("Managed mapping required for native private ingestion");
 const signals = (await connection.request("/signals")).map(
   (row) => row.delivery,
 );
@@ -44,6 +47,7 @@ const records = await guardProviderAccess(connection, cursor, async () => {
     region: AWS_REGION,
     endpoint: credentials ? undefined : KM_S3_ENDPOINT,
     credentials,
+    nativePrivate,
     attestAcl: Boolean(connection.nativePrincipals?.length),
   });
   return pushSnapshot({
