@@ -1,6 +1,6 @@
 # PKG-05 — ingestão local
 
-Execute `make setup` para aplicar as migrações até a v12. A publicação da wiki gera um trabalho PostgreSQL durável. Duas réplicas podem operar sobre a fila, com um processamento por tenant e confirmação transacional. Use os endpoints C3 para consultar os trabalhos e reenfileirar a publicação vigente. Retirada, expiração, lixeira e suspensão tornam a geração inelegível. O worker remove as projeções obsoletas. A leitura também reaplica a ACL da sessão.
+Execute `make setup` para aplicar as migrações até a v13. A publicação da wiki gera um trabalho PostgreSQL durável. Duas réplicas podem operar sobre a fila, com um processamento por tenant e confirmação transacional. Use os endpoints C3 para consultar os trabalhos e reenfileirar a publicação vigente. Retirada, expiração, lixeira e suspensão tornam a geração inelegível. O worker remove as projeções obsoletas. A leitura também reaplica a ACL da sessão.
 
 Novos trabalhos capturam referências dos anexos limpos no commit de publicação e verificam hash e existência antes de extrair. Arquivos carregados posteriormente exigem nova publicação. Texto, Markdown, CSV, PDF textual, DOCX, XLSX e PPTX têm extratores próprios. OCR de imagens suporta português e inglês com Tesseract local. Páginas sem camada de texto passam por Poppler e Tesseract (até 12 por PDF). DOC, XLS e PPT passam por conversão local a OOXML antes de extrair texto, células e slides. A mídia aprovada sem extração permanece armazenável. Em PDF misto, o processamento preserva a ordem entre páginas expostas como texto e páginas reconhecidas por OCR.
 
@@ -79,8 +79,22 @@ Para polling, agende o comando do provedor com o agente escopado, use uma execu�
 
 Configure `webhookSecret` como segredo simples para GitHub, GitLab, Bitbucket e Notion. Para Drive, use JSON com `token`, `channel` e `resource`. Para Graph, configure `clientState` para validar o endpoint e adicione `subscription` após a inscrição. Para SNS, use `topic`, `certificateUrl` e `publicKey` obtidos por canal confiável. Confirme a inscrição SNS no provedor. Para Pub/Sub, use `audience`, `email`, `subscription` e `keys` públicas confiáveis do Google, com rotação quando as chaves mudarem. Fixtures usam material sintético. Operação autenticada, provisionamento e renovação de inscrições de todos os provedores exigem sandbox G4.
 
-A validação local usa os protocolos acima, sem serviços externos. A cobertura de permissão privada por pessoa no Notion e nos objetos S3/GCS, e a opção de eventos para instalação Atlassian separada, continuam abertas.
+A validação local usa os protocolos acima, sem serviços externos. O aceite de provedores autenticados e a opção de eventos para instalação Atlassian separada continuam abertos.
 
 [Permissões Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-workspaces/) · [Permissões Confluence](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content-permissions/)
 
 A [proposta de autorização privada](../decisions/pkg-05-private-authorization-proposal.md) registra as capacidades de PAT Notion, leitura S3 sob principal ou papel e leitura GCS sob identidade vinculada. O fluxo vigente aceita só prova pública de objeto S3/GCS com a versão válida e mantém em quarentena os casos privados sem prova. Importação administrada sob política local está em revisão e exige aprovação explícita.
+
+## Verificador privado
+
+O modo exige um broker aprovado e separado do agente de sincronização. A aplicação não provisiona, armazena ou renova PATs pessoais nem delegações de sandbox. O broker deve validar o tenant, a fonte, a identidade, a política, a versão da credencial e a validade. Ele deve emitir a delegação de privilégio mínimo para a requisição atual. A fixture usa dados sintéticos e nunca chama provedores reais.
+
+Execute `node scripts/ingest-private-verifier.mjs /diretorio-verificador/verifier.sock /diretorio-broker/broker.sock` sob uma conta restrita. Somente a API deve poder discar o verificador. Restrinja o socket do broker ao verificador, use diretórios separados e nunca monte o broker no contêiner da API. Configure `KM_PRIVATE_PROOF_DIR` para a montagem do socket e `KM_PRIVATE_PROOF_SOCKET=/km-proof/verifier.sock`. Esses parâmetros são opcionais. Sem o socket ou broker, a prova privada falha fechada. Configure `KM_INGEST_NATIVE_PRIVATE=1` somente no runner gerenciado dos provedores aplicáveis após provisionar as provas.
+
+| Provedor | Principal remoto da conexão e prova                                                                                                                                                                                         |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notion   | ID da pessoa. PAT autorizado responde como pessoa e pode ler a página ativa na revisão esperada. O agente verifica a revisão antes e depois da extração. A disponibilidade do PAT e a vinculação ao workspace exigem G4.    |
+| S3       | `conta/ID-imutável-do-papel`. STS retorna a identidade, HEAD verifica a versão atual e GET condicional prova a leitura na versão exata. Objetos sem VersionId verificável ficam inelegíveis neste modo.                     |
+| GCS      | `sub` OAuth. UserInfo vincula a identidade e a API de objetos confirma o bucket, o nome, a geração atual e a leitura de bytes na geração exata. A modalidade de conta de serviço depende de prova de identidade compatível. |
+
+Nenhum G4 autenticado foi aceito. A [cópia administrada](../decisions/pkg-05-managed-copy-proposal.md) permanece proposta e desabilitada.

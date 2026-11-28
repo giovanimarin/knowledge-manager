@@ -1,6 +1,6 @@
 # PKG-05 — proposta para autorização privada na origem
 
-**Estado.** Proposta para revisão. AL-03, N3.3 e N3.4 permanecem aplicáveis. Contas, credenciais delegadas e permissões novas dependem de aprovação e cadastro explícito. G4 permanece pendente.
+**Estado.** Direção nativa aprovada para implementação local. Aceite funcional e G4 continuam pendentes. AL-03, N3.3 e N3.4 permanecem aplicáveis. Contas, credenciais delegadas e permissões novas dependem de aprovação e cadastro explícito. G4 permanece pendente.
 
 ## Evidência por provedor
 
@@ -20,3 +20,5 @@
 4. **Portão de implantação.** Provar identidade, escopo e revogação de credenciais em sandboxes aprovados, sem ampliar acesso do runner. Exercitar usuário removido de grupo, troca de papel, versão substituída, concorrência com revogação, replays, consulta de derivados e isolamento A/B/C. Se um provedor não oferecer uma identidade verificável e de privilégio mínimo no plano autorizado, a fonte fica em quarentena para o modo nativo e o requisito continua aberto.
 
 A implementação vigente nega promoção do Notion com evidência do agente e exige evidência de acesso público associada a ETag ou geração para S3/GCS no adaptador confiável. Essa evidência de acesso público não é uma prova de autorização privada. A proposta não habilita publicação, reclassificação ou custódia de credenciais por pessoa.
+
+A cópia administrada está isolada em uma [ADR proposta](pkg-05-managed-copy-proposal.md).

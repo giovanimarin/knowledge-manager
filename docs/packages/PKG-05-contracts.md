@@ -37,3 +37,11 @@ O agente vinculado pode reportar uma negativa definitiva da origem em `POST /v1/
 O mapeamento C1 vincula identidades. A posse da credencial de sincronização, ou a presença do mapeamento no lote, não prova autorização privada. No modo atual, Notion só entrega inventário em quarentena. S3/GCS aceitam promoção a rascunho somente pelo caminho público, quando o agente executou a prova anônima para a versão e enviou `aclEvidence: "public-object-version"` com ETag ou geração válida. O servidor ainda exige o mapeamento gerenciado e a ACL local. Uma negativa posterior retira o documento e os derivados. A marca não é uma assinatura de entitlement privado.
 
 A [proposta para ACL privada](../decisions/pkg-05-private-authorization-proposal.md) define a fronteira de confiança do verificador e as condições para uma eventual cópia administrada. Nenhum caso desconhecido ganha permissão pela proposta.
+
+### Verificação nativa durante a leitura
+
+A migração v13 torna persistente a exigência de prova privada por objeto. Um lote gerenciado com `aclEvidence: "native-private"` contém um único item e exige provas atuais para as pessoas mapeadas antes de criar o rascunho. Objetos privados continuam sujeitos à prova quando reaparecem após revogação ou mudança de versão. O agente sincroniza bytes e recebe metadados da fila. As rotas de leitura de conteúdo privado exigem a pessoa mapeada e a ACL C1 atual.
+
+O processo de verificação aceita `POST /verify` no socket privado. A chamada leva `scope` e um desafio novo. O escopo inclui tenant, fonte, provedor, destino, objeto, versão, pessoa local, principal remoto, epoch de política e geração da credencial. O socket do broker fornece `POST /lease`, com escopo, desafio, principal, referência de lease, validade e credencial delegada efêmera. O verificador devolve apenas escopo, desafio, referência da lease, validade e decisão. A API rejeita divergência, replay, erro, timeout ou expiração. Revalida escopo e grants locais após a consulta remota.
+
+S3 privado exige `VersionId` e ETag e consulta sob o papel identificado por STS. GCS associa o OAuth ao `sub` e exige leitura da geração. Notion exige PAT que resolva a pessoa e a versão corrente do documento. A prova de um usuário nunca é usada para outro usuário. Provas não entram em logs, cache ou outbox. Os derivados continuam sujeitos à publicação vigente.
