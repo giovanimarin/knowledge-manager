@@ -94,6 +94,9 @@ export async function pushSnapshot({
       operation: "upsert",
       acl: allowed ? "mapped-space" : "unknown",
       ...(allowed && nativePrincipals?.length ? { nativePrincipals } : {}),
+      ...(allowed && snapshot.aclEvidence
+        ? { aclEvidence: snapshot.aclEvidence }
+        : {}),
     };
     if (allowed) reads.push(change);
     else pending.push(change);

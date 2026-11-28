@@ -361,6 +361,7 @@ export async function cloudSource({
     checkpoint,
     delta,
     removed: [...removed],
+    ...(provider === "gcs" ? { aclEvidence: "public-object-version" } : {}),
     ...(provider === "notion"
       ? {
           async confirmMissing(key) {

@@ -851,8 +851,16 @@ try {
     const graph = ["sharepoint", "onedrive"].includes(provider);
     const subscription = randomUUID();
     const clientState = randomBytes(32).toString("hex");
+    const restricted = ["notion", "s3", "gcs"].includes(provider);
     const config = {
       provider,
+      ...(restricted
+        ? {
+            principalMapping: [
+              { remote: "fixture-person", member: adminMemberA },
+            ],
+          }
+        : {}),
       target: "workspace-fixture",
       runnerId: clients[0].id,
       credential: randomBytes(32).toString("hex"),
@@ -970,6 +978,91 @@ try {
         1,
       );
     }
+    let sourceCursor = null;
+    if (restricted) {
+      const version = provider === "s3" ? '"fixture-etag"' : "123";
+      const entries = [
+        {
+          ...remote,
+          remoteKey: "private",
+          version,
+          nativePrincipals: ["fixture-person"],
+        },
+        {
+          ...remote,
+          remoteKey: "bad-version",
+          version: "ambiguous",
+          aclEvidence: "public-object-version",
+          nativePrincipals: ["fixture-person"],
+        },
+        {
+          ...remote,
+          remoteKey: "public-proof",
+          version,
+          aclEvidence: "public-object-version",
+          nativePrincipals: ["fixture-person"],
+        },
+      ];
+      await request(
+        "POST",
+        path + "/sync",
+        {
+          id: randomUUID(),
+          nextCursor: "proof-matrix",
+          credentialVersion: 1,
+          entries,
+        },
+        workerToken,
+      );
+      sourceCursor = "proof-matrix";
+      const inventory = (
+        await request("GET", path + "/objects", undefined, workerToken)
+      ).objects;
+      for (const key of ["private", "bad-version"]) {
+        const item = inventory.find((object) => object.remote_key === key);
+        assert.equal(item.state, "quarantine");
+        assert.equal(item.page_id, null);
+      }
+      const object = inventory.find(
+        (item) => item.remote_key === "public-proof",
+      );
+      assert.equal(
+        object.state,
+        provider === "notion" ? "quarantine" : "draft",
+      );
+      if (object.page_id) {
+        await request(
+          "GET",
+          "/wiki/pages/" + object.page_id,
+          undefined,
+          adminB,
+          404,
+        );
+        await request("GET", "/wiki/pages/" + object.page_id, undefined);
+        const denied = {
+          ...remote,
+          remoteKey: "public-proof",
+          version,
+          acl: "unknown",
+        };
+        const batch = {
+          id: randomUUID(),
+          cursor: sourceCursor,
+          nextCursor: "revoked-proof",
+          credentialVersion: 1,
+          entries: [denied],
+        };
+        await request("POST", path + "/sync", batch, workerToken);
+        await request(
+          "GET",
+          "/ingestion/pages/" + object.page_id + "/chunks",
+          undefined,
+          adminA,
+          404,
+        );
+        sourceCursor = "revoked-proof";
+      }
+    }
     const newCredential = randomBytes(32).toString("hex");
     await request("PUT", path + "/connection", {
       ...config,
@@ -990,6 +1083,7 @@ try {
       path + "/sync",
       {
         id: randomUUID(),
+        cursor: sourceCursor,
         nextCursor: "stale",
         credentialVersion: 1,
         entries: [],
@@ -1281,6 +1375,7 @@ try {
       "graph-basic-notifications",
       "managed-credentials-all-providers",
       "storage-native-auth-and-replay",
+      "private-provider-proof-fail-closed",
       "upstream-denial-quarantine",
     ],
   };

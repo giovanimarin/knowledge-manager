@@ -71,6 +71,7 @@ export async function s3Source({
   } while (cursor);
   return {
     files,
+    aclEvidence: "public-object-version",
     async allowsSpace(file) {
       if (!attestAcl) return false;
       return publicObject(

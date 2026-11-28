@@ -194,10 +194,19 @@ export async function sources(
         native.every((principal) =>
           mapped.some(({ remote }) => remote === principal),
         ));
+    // These adapters currently have no trusted private entitlement verifier.
+    // A mapped local member only identifies the ACL intersection.
+    const supportedEvidence =
+      connection.provider !== "notion" &&
+      (!["s3", "gcs"].includes(connection.provider ?? "") ||
+        (entry.aclEvidence === "public-object-version" &&
+          (connection.provider === "s3"
+            ? /^"[^"\r\n]{1,100}"$/.test(version)
+            : /^[0-9]{1,24}$/.test(version))));
     const state =
       entry.operation === "delete"
         ? "deleted"
-        : entry.acl === "mapped-space" && verified
+        : entry.acl === "mapped-space" && verified && supportedEvidence
           ? "draft"
           : "quarantine";
     let page = prior?.page_id ?? null;
