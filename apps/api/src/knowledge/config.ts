@@ -1,25 +1,48 @@
+import { instructionPreferences, resolveInstructions } from "./instructions.js";
 import { datasetVersion } from "./evaluation.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
-import { IdentityError, id, input, string } from "../identity/security.js";
+import { IdentityError, id, string } from "../identity/security.js";
 import { audit, changeEpoch } from "../identity/sessions.js";
 import { localModel } from "./model.js";
 
-export async function activeConfiguration(store: EditorStore) {
+export async function activeConfiguration(
+  store: EditorStore,
+  space: string | null,
+  userPreferences: unknown,
+) {
   const result = await sql<{
     model: string | null;
-    preferences: unknown;
+    tenant_preferences: unknown;
+    space_preferences: unknown;
+    channel_preferences: unknown;
     model_revision: string | null;
     instruction_revision: string | null;
   }>`
     select (select model from km.knowledge_model_profiles where state='active') model,
-           (select preferences from km.knowledge_instruction_revisions where state='active') preferences,
+           (select preferences from km.knowledge_instruction_revisions where state='active' and scope='tenant') tenant_preferences,
+           (select preferences from km.knowledge_instruction_revisions where state='active' and scope='space' and scope_key=${space}) space_preferences,
+           (select preferences from km.knowledge_instruction_revisions where state='active' and scope='channel' and scope_key='web') channel_preferences,
            (select id from km.knowledge_model_profiles where state='active') model_revision,
-           (select id from km.knowledge_instruction_revisions where state='active') instruction_revision
+           (select string_agg(id::text,',' order by scope) from km.knowledge_instruction_revisions where state='active' and (scope='tenant' or (scope='space' and scope_key=${space}) or (scope='channel' and scope_key='web'))) instruction_revision
   `.execute(store.tx);
-  return result.rows[0]!;
+  const {
+    tenant_preferences,
+    space_preferences,
+    channel_preferences,
+    ...config
+  } = result.rows[0]!;
+  return {
+    ...config,
+    preferences: resolveInstructions(
+      tenant_preferences,
+      space_preferences,
+      channel_preferences,
+      userPreferences,
+    ),
+  };
 }
 
 export async function configureKnowledge(
@@ -48,10 +71,28 @@ export async function configureKnowledge(
   );
   const operated = route[2] ? id(route[2]) : null;
   const action = route[3];
+  if (operated && !models) {
+    const revision = (
+      await sql<{
+        scope: string;
+        scope_key: string;
+      }>`select scope,scope_key from ${table} where id=${operated}`.execute(
+        store.tx,
+      )
+    ).rows[0];
+    if (
+      !revision ||
+      (revision.scope === "space" &&
+        !(await store.can("knowledge.govern", revision.scope_key)))
+    )
+      throw new IdentityError(404);
+  }
   if (method === "GET" && !action)
     return (
       await sql`select * from ${table} where (${operated}::uuid is null or id=${operated})
-      order by created_at desc,id limit 100`.execute(store.tx)
+      ${models || operated ? sql` ` : sql`and scope <> 'space'`} order by created_at desc,id limit 100`.execute(
+        store.tx,
+      )
     ).rows;
   if (method !== "POST") throw new IdentityError(404);
   await store.lock();
@@ -65,14 +106,24 @@ export async function configureKnowledge(
     );
     target = created;
   } else if (!operated && !models) {
-    const supplied = input(body.preferences);
-    const preferences: Record<string, string> = {};
-    for (const key of ["language", "tone", "detail", "format", "glossary"])
-      if (supplied[key] !== undefined)
-        preferences[key] = string(supplied[key], 300);
-    if (Object.keys(preferences).length !== Object.keys(supplied).length)
+    const preferences = instructionPreferences(body.preferences);
+    const scope = body.scope ?? "tenant";
+    if (scope !== "tenant" && scope !== "space" && scope !== "channel")
       throw new IdentityError(400);
-    await sql`insert into ${table}(tenant_id,id,preferences) values(${store.tenant},${created},${JSON.stringify(preferences)}::jsonb)`.execute(
+    const scopeKey =
+      scope === "space" ? id(body.scopeId) : scope === "channel" ? "web" : "";
+    if (scope === "space") {
+      const visible =
+        await sql`select 1 from km.wiki_spaces where id=${scopeKey} and deleted_batch is null`.execute(
+          store.tx,
+        );
+      if (
+        !visible.rows.length ||
+        !(await store.can("knowledge.govern", scopeKey))
+      )
+        throw new IdentityError(404);
+    }
+    await sql`insert into ${table}(tenant_id,id,preferences,scope,scope_key) values(${store.tenant},${created},${JSON.stringify(preferences)}::jsonb,${scope},${scopeKey})`.execute(
       store.tx,
     );
     target = created;
@@ -110,7 +161,7 @@ export async function configureKnowledge(
         );
       if (!reviewed.rows.length) throw new IdentityError(409);
     }
-    await sql`update ${table} set state='retired' where state='active'`.execute(
+    await sql`update ${table} set state='retired' where state='active' ${models ? sql` ` : sql`and (scope,scope_key)=(select scope,scope_key from ${table} where id=${operated})`}`.execute(
       store.tx,
     );
     await sql`update ${table} set state='active' where id=${operated}`.execute(
@@ -119,8 +170,8 @@ export async function configureKnowledge(
     await changeEpoch(store.tx, store.tenant);
   } else if (!models && action === "restore") {
     const result =
-      await sql`insert into ${table}(tenant_id,id,preferences,restored_from)
-      select tenant_id,${created},preferences,id from ${table} where id=${operated} returning id`.execute(
+      await sql`insert into ${table}(tenant_id,id,preferences,restored_from,scope,scope_key)
+      select tenant_id,${created},preferences,id,scope,scope_key from ${table} where id=${operated} returning id`.execute(
         store.tx,
       );
     if (!result.rows.length) throw new IdentityError(404);

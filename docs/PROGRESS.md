@@ -326,3 +326,10 @@ Produto autorizou o desenvolvimento sobre o head revisado `cb54049`. PKG-05 segu
 Pendentes de aceite integral: ensaio do modelo local real e G4 de modelos, políticas/adaptadores remotos, hierarquia completa de instruções, metering integrado de produção, matriz de avaliação ampliada e regressão integral A/B/C. O clean smoke local completo parou na dependência `clamd` ausente. PKG-06 segue em desenvolvimento e requer revisão do PR empilhado. O escopo normativo permanece na matriz V1 e nos critérios do plano.
 
 Cache local de seleção de evidências ligado a tenant, principal, epoch, revisões e contexto ordenado, com TTL de 60 s e reautorização em cada uso. Hit contabiliza zero tokens de geração. O CI da primeira revisão aprovou verify e auditoria, e encontrou a rejeição da migração 14 no restore. A versão e o checksum da migração foram incluídos no validador. O Ollama local subiu sem modelo: o proxy devolveu HTTP 403 nos registros consultados para obter os pesos.
+
+### Delta da revisão de `50b6281`
+
+- A única sondagem adicional ao registry confirmou HTTP 403 do Envoy no CONNECT, antes de alcançar o registry Ollama. Nenhum peso foi baixado. Modelo real depende de artefato local ou mirror autorizado com licença e digest verificáveis.
+- Migração 15 adiciona revisões por tenant/espaço/canal web e agregados diários de uso. Preferências são tipadas e resolvidas por campo com precedência plataforma → tenant → espaço → canal → consulta. Mudança ativa avança epoch. O endpoint protegido de uso retorna contagem, latência acumulada, tokens retornados pelo provedor e hits. Nenhum conteúdo de consulta entra na medição.
+- Dataset v2 separa a avaliação sintética de modelo, com oito casos pt-BR/en, do smoke de recuperação e citações em Compose. Cobertura de precedência, entradas adversariais, abstenção, fonte externa já indexada e negação A/B. Pesos reais, qualidade representativa e G4 seguem pendentes.
+- Fixtures do conector exigem flag, classe de execução descartável e marcador somente leitura montado pela sobreposição descartável. O Compose padrão preserva acesso à wiki nativa e o bloqueio G4.

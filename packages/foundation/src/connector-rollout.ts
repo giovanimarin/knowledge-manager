@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from "node:fs";
 import { sql, type RawBuilder } from "kysely";
 // Synthetic integration is enabled only by the disposable smoke deployment.
 const fixtureProviders = new Set([
@@ -17,17 +18,40 @@ const fixtureProviders = new Set([
 // Admission requires a reviewed G4 decision and code change for each provider.
 const productionProviders: readonly string[] = [];
 
-export function connectorEnabled(provider: string | null) {
+export function fixtureExecution(env: NodeJS.ProcessEnv, marker: () => string) {
+  if (
+    env.KM_SYNTHETIC_CONNECTOR_FIXTURES !== "1" ||
+    env.KM_EXECUTION_CLASS !== "disposable-smoke"
+  )
+    return false;
+  try {
+    return marker() === "knowledge-manager:disposable-smoke:v1\n";
+  } catch {
+    return false;
+  }
+}
+
+const synthetic = fixtureExecution(process.env, () => {
+  const path = "/run/km-smoke/connector-fixtures";
+  const marker = lstatSync(path);
+  if (!marker.isFile() || (marker.mode & 0o222) !== 0 || marker.size > 64)
+    return "";
+  return readFileSync(path, "utf8");
+});
+
+export function connectorEnabled(
+  provider: string | null,
+  fixtures = synthetic,
+) {
   const name = provider ?? "crawler";
   return (
     productionProviders.includes(name) ||
-    (process.env.KM_SYNTHETIC_CONNECTOR_FIXTURES === "1" &&
-      fixtureProviders.has(name))
+    (fixtures && fixtureProviders.has(name))
   );
 }
 
 export function enabledConnectorProviders() {
-  return [...fixtureProviders].filter(connectorEnabled);
+  return [...fixtureProviders].filter((provider) => connectorEnabled(provider));
 }
 
 export function unhomologatedLineage(

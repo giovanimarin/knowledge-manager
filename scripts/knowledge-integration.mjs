@@ -74,6 +74,11 @@ const documents = [
   page: randomUUID(),
   publication: randomUUID(),
 }));
+const positive = [
+  { ...documents[0], q: "licença parental de seis meses" },
+  { ...documents[1], q: "register at reception" },
+  ...documents.slice(0, 2),
+];
 const seeds = providers.map((provider) => ({ provider, source: randomUUID() }));
 
 db(`begin;
@@ -139,6 +144,17 @@ assert.equal(
   "0",
 );
 await request("GET", "/v1/wiki/pages/" + documents[2].page, adminA, 404);
+await request("GET", "/v1/wiki/pages/" + documents[0].page, adminA, 200);
+// Simulate a stored generation created before production admission was enforced.
+db(`insert into km.ingest_generations(tenant_id,page_id,publication_id,revision,profile)
+ select tenant_id,'${documents[2].page}','${documents[2].publication}',1,profile
+ from km.ingest_generations where tenant_id='${tenant}' and page_id='${documents[0].page}'`);
+await request(
+  "GET",
+  "/v1/ingestion/pages/" + documents[2].page + "/chunks",
+  adminA,
+  404,
+);
 
 const search = (question, token = adminA) =>
   request(
@@ -157,7 +173,7 @@ let totalCitations = 0;
 let validCitations = 0;
 let retrieved = 0;
 let last;
-for (const { page, q, text } of documents.slice(0, 2)) {
+for (const { page, q, text } of positive) {
   const results = (await search(q)).results;
   if (results.some(({ pageId }) => pageId === page)) retrieved++;
   const response = await answer(q);
@@ -175,10 +191,11 @@ for (const { page, q, text } of documents.slice(0, 2)) {
     await request("GET", citation.href, adminB, 404);
   }
 }
-assert.equal(retrieved, 2);
+assert.equal(retrieved, positive.length);
 const negative = await Promise.all([
   answer(documents[2].q),
   answer(documents[0].q, adminB),
+  answer(documents[1].q, adminB),
   answer("qqqqvvvv zzzzzqqxx alakazamlkk"),
 ]);
 assert.ok(
@@ -191,13 +208,29 @@ db(`delete from km.identity_grants where tenant_id='${tenant}' and id='${grant}'
     update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}';`);
 await request("GET", last.href, adminA, 404);
 assert.equal((await answer(documents[0].q)).state, "abstained");
+const expectedAnswers = positive.length + negative.length - 2 + 1;
+assert.equal(
+  db(
+    `select sum(requests) from km.knowledge_usage_daily where tenant_id='${tenant}' and operation='answer'`,
+  ),
+  String(expectedAnswers),
+);
+assert.equal(
+  db(
+    `select coalesce(sum(model_calls+cache_hits+input_tokens+output_tokens),0) from km.knowledge_usage_daily where tenant_id='${tenant}'`,
+  ),
+  "0",
+);
 const metrics = {
-  fixture: "pkg-06-bilingual-v1",
+  fixture: "pkg-06-bilingual-v2",
   topology: "shared-A-B",
-  positiveQuestions: 2,
+  positiveQuestions: positive.length,
   negativeQuestions: negative.length,
   providerGates: seeds.length,
-  recallAt10: retrieved / 2,
+  recallAt10: retrieved / positive.length,
+  retrieved,
+  validCitations,
+  totalCitations,
   citationValidity: validCitations / totalCitations,
   abstention:
     negative.filter(({ state }) => state === "abstained").length /

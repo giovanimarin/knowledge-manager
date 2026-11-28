@@ -1,3 +1,6 @@
+import { readKnowledgeUsage, recordKnowledgeUsage } from "./usage.js";
+import type { Selection } from "./model.js";
+import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration } from "./config.js";
 import { localModel } from "./model.js";
@@ -189,6 +192,9 @@ export async function knowledge(
   body: Record<string, unknown>,
   query: URLSearchParams,
 ) {
+  const started = performance.now();
+  if (method === "GET" && path === "/v1/knowledge/usage")
+    return readKnowledgeUsage(store);
   const retrieval = new Retrieval(store);
   const reference =
     /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
@@ -211,16 +217,26 @@ export async function knowledge(
   const retrieve = (authorized: string[]) =>
     retrieval.retrieve(question, authorized);
   const revalidate = (entries: Evidence[]) => retrieval.revalidate(entries);
-  if (answer)
-    return authorizedPipeline(question, {
+  const preferences =
+    answer && body.preferences !== undefined
+      ? instructionPreferences(body.preferences)
+      : {};
+  if (answer) {
+    let usage: Selection["usage"];
+    let lastEvidence: Evidence[] = [];
+    const check = async (entries: Evidence[]) => {
+      lastEvidence = entries;
+      return revalidate(entries);
+    };
+    const result = await authorizedPipeline(question, {
       authorizedPages: pages,
       retrieve,
-      revalidate,
+      revalidate: check,
       expand: (entries) => retrieval.expand(entries),
       generate: async (entries) => {
         const epoch = await retrieval.epoch();
         if (!epoch) return { disposition: "abstained", indices: [] };
-        const configured = await activeConfiguration(store);
+        const configured = await activeConfiguration(store, space, preferences);
         if (!(await revalidate(entries)))
           return { disposition: "abstained", indices: [] };
         if (configured.model) {
@@ -243,13 +259,17 @@ export async function knowledge(
           )
             return { disposition: "abstained", indices: [] };
           const cached = cachedSelection(key);
-          if (cached) return cached;
+          if (cached) {
+            usage = cached.usage;
+            return cached;
+          }
           const fresh = await localModel(
             question,
             entries,
             configured.model,
             configured.preferences,
           );
+          usage = fresh.usage;
           if (
             !(await revalidate(entries)) ||
             epoch !== (await retrieval.epoch())
@@ -264,10 +284,21 @@ export async function knowledge(
         };
       },
     });
+    await recordKnowledgeUsage(store, "answer", started, usage);
+    if (result.citations.length && !(await revalidate(lastEvidence))) {
+      return { state: "abstained", answer: [], citations: [] };
+    }
+    return result;
+  }
   const authorized = await pages();
-  if (!authorized.length) return { results: [] };
-  const results = await retrieve(authorized);
-  if (!results.length || !(await revalidate(results))) return { results: [] };
-  const ranked = rerank(question, results);
-  return { results: (await revalidate(ranked)) ? ranked.map(citation) : [] };
+  const results = authorized.length ? await retrieve(authorized) : [];
+  const ranked =
+    results.length && (await revalidate(results))
+      ? rerank(question, results)
+      : [];
+  await recordKnowledgeUsage(store, "search", started);
+  return {
+    results:
+      ranked.length && (await revalidate(ranked)) ? ranked.map(citation) : [],
+  };
 }
