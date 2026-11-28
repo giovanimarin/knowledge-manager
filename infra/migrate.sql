@@ -88,4 +88,10 @@ SELECT EXISTS (SELECT FROM km.migrations WHERE version = 13) AS private_proof_ap
   \ir v13-up.sql
   INSERT INTO km.migrations VALUES (13, :'private_proof_checksum');
 \endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version = 14) AS knowledge_config_applied \gset
+\if :knowledge_config_applied
+\else
+  \ir v14-up.sql
+  INSERT INTO km.migrations VALUES (14, :'knowledge_config_checksum');
+\endif
 COMMIT;

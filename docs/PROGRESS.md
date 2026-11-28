@@ -6,7 +6,7 @@ Baseline: PR #4 integrado em 63a0a98d; PKG-01 integrado via PR #5 em f6fcf69715e
 Atualizar em cada PR: pacote, marco, tarefa/subtarefa, estado (pendente, em execução, bloqueado, em validação, concluído), evidência por commit/teste, pendências e próximo passo. Não inferir progresso de código escrito. Concluído exige evidência e aceite aplicável. Percentual do pacote ponderado por marcos e fração de subtarefas verificadas; pesos iniciais PKG-01 22/28/28/22, revisáveis explicitamente. Percentual global de pacotes aceitos separado de esforço ponderado e de prontidão comercial. Gates sandbox/produção pendentes não contam como comprovados. Registrar tempo real quando disponível, sem inventar horas. Manter roadmap e escopo normativo intactos.
 
 ## Pacotes
-PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 concluído e integrado; PKG-03 concluído e integrado; PKG-04 concluído e integrado; PKG-05 autorizado para planejamento e implementação; PKG-06,07,08,09,10,11,11S,12,12B,13,13S,14,15 pendentes.
+PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 concluído e integrado; PKG-03 concluído e integrado; PKG-04 concluído e integrado; PKG-05 autorizado para planejamento e implementação; PKG-06 autorizado pelo gate parcial; PKG-07,08,09,10,11,11S,12,12B,13,13S,14,15 pendentes.
 
 ## PKG-01 — acompanhamento de implementação
 
@@ -312,3 +312,15 @@ Fixtures locais exercitam Notion pessoa/bot, GCS identidade e geração, S3 iden
 A revisão de `b6f0e8e` confirmou a linha de base de **85% (14/16)**. O gate G4 continua pendente para Notion, S3 e GCS. O smoke agora exercita divergência entre o vínculo de ACL e o marcador persistente do objeto privado. A política exige ambas as marcas para aceitar a prova. O socket da fixture usa modo 0660 com grupo explícito.
 
 A homologação depende do broker e das identidades delegadas em sandboxes autorizados. A cópia administrada segue como ADR proposta e desabilitada. [Checks da linha de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46175615397)
+
+## PKG-06 — gate parcial e implementação
+
+Produto autorizou o desenvolvimento sobre o head revisado `cb54049`. PKG-05 segue **85% ponderado (14/16)**, N3.3/N3.4 abertas e G4 pendente por provedor. [Decisão, dependências e critérios](decisions/pkg-05-pkg-06-partial-gate.md) · [Plano PKG-06](packages/PKG-06.md).
+
+| Marco | Delta e evidência |
+| --- | --- |
+| Gate parcial | Lista produtiva vazia por provedor, bloqueio em conexão, credencial, sync, webhook, C1 e ingestão. A integração de conectores sintéticos usa sobreposição descartável. |
+| N1 | Busca híbrida, rerank, contexto adjacente, citações versionadas e checagem de epoch. A/B em Compose padrão: 11 gates de conector (inclui crawler legado), dois casos positivos pt/en, três negativos, 100% recall@10, citações válidas e abstenção nessa amostra. Citação negada após revogação. C dedicado recusou tokens de A e vice-versa em busca e geração. |
+| N2/N3 | Geração extrativa local e porta Ollama via socket, perfis e instruções versionados, avaliação sintética, aprovação para promoção. C5 em Compose com stub Unix validou conexão, contabilização retornada, bloqueio antes de aprovação, ativação e restauração de instruções. `pnpm verify`: 49 aprovados, sem omissões. Os números do benchmark são de uma amostra pequena e não comprovam RNF-06 em corpus representativo. |
+
+Pendentes de aceite integral: ensaio do modelo local real e G4 de modelos, políticas/adaptadores remotos, hierarquia completa de instruções, cache estrito e metering de produção, matriz de avaliação ampliada e regressão integral A/B/C. O clean smoke local completo parou na dependência `clamd` ausente. PKG-06 segue em desenvolvimento e requer revisão do PR empilhado. O escopo normativo permanece na matriz V1 e nos critérios do plano.

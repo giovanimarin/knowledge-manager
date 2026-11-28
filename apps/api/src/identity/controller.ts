@@ -1,3 +1,6 @@
+import { evaluateKnowledge } from "../knowledge/evaluation.js";
+import { configureKnowledge } from "../knowledge/config.js";
+import { knowledge } from "../knowledge/retrieval.js";
 import { ingest } from "../ingestion/api.js";
 import { EditorStore } from "../editor/store.js";
 import { Lifecycle } from "../editor/lifecycle.js";
@@ -158,6 +161,36 @@ export class IdentityController {
         5,
       );
     }
+    if (/^\/v1\/evaluation-runs(?:\/|$)/.test(pathname))
+      return this.sessions.withActor(auth, (tx, tenant, actor) =>
+        evaluateKnowledge(
+          new EditorStore(tx, tenant, actor),
+          req.method ?? "",
+          pathname,
+          body,
+        ),
+      );
+    if (
+      /^\/v1\/(provider-profiles|instruction-revisions)(?:\/|$)/.test(pathname)
+    )
+      return this.sessions.withActor(auth, (tx, tenant, actor) =>
+        configureKnowledge(
+          new EditorStore(tx, tenant, actor),
+          req.method ?? "",
+          pathname,
+          body,
+        ),
+      );
+    if (pathname === "/v1/search" || pathname.startsWith("/v1/knowledge/"))
+      return this.sessions.withActor(auth, (tx, tenant, actor) =>
+        knowledge(
+          new EditorStore(tx, tenant, actor),
+          req.method ?? "",
+          pathname,
+          body,
+          new URL(req.url ?? "/", "http://localhost").searchParams,
+        ),
+      );
     if (pathname.startsWith("/v1/ingestion/"))
       return this.sessions.withActor(
         auth,

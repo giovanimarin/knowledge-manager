@@ -1,0 +1,242 @@
+import { activeConfiguration } from "./config.js";
+import { localModel } from "./model.js";
+import { currentEmbedding, sql } from "@km/foundation";
+import { EditorStore } from "../editor/store.js";
+import { IdentityError, id, string } from "../identity/security.js";
+import {
+  authorizedPipeline,
+  citation,
+  rerank,
+  type Evidence,
+} from "./pipeline.js";
+
+const clean = sql`(c.attachment_id is null or exists (
+  select from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
+    =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))`;
+
+const chunks = sql`from km.ingest_eligible g join km.ingest_chunks c using (tenant_id,page_id)
+  join km.editor_publications p on (p.tenant_id,p.page_id,p.id)=(g.tenant_id,g.page_id,g.publication_id)`;
+
+const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordinal,c.digest,
+  c.content,c.heading,c.attachment_id,c.start_offset,c.end_offset,p.published_at`;
+
+class Retrieval {
+  constructor(private readonly store: EditorStore) {}
+
+  private async epoch() {
+    return (
+      await sql<{
+        epoch: string;
+      }>`select policy_epoch::text epoch from km.organizations
+      where tenant_id=${this.store.tenant} and state='active'`.execute(
+        this.store.tx,
+      )
+    ).rows[0]?.epoch;
+  }
+
+  private validEpoch(epoch: string) {
+    return sql`exists(select 1 from km.organizations o where o.tenant_id=${this.store.tenant}
+      and o.state='active' and o.policy_epoch=${epoch}::bigint)`;
+  }
+
+  async allows(page: string) {
+    return (
+      (await this.store.can("knowledge.query", page)) &&
+      (await this.store.can("content.read", page))
+    );
+  }
+
+  async pages(
+    space: string | null,
+    category: string | null,
+    tag: string | null,
+  ) {
+    // List opaque candidates without loading titles, snippets, text or vectors.
+    const candidates = await sql<{ page_id: string }>`select g.page_id
+      from km.ingest_eligible g join km.wiki_pages p
+      on (g.tenant_id,g.page_id)=(p.tenant_id,p.id)
+      where (${space}::uuid is null or p.space_id=${space})
+        and (${category}::text is null or p.category=${category})
+        and (${tag}::text is null or ${tag}=any(p.tags))
+      order by g.page_id`.execute(this.store.tx);
+    const pages = [];
+    for (const { page_id } of candidates.rows)
+      if (await this.allows(page_id)) pages.push(page_id);
+    return pages;
+  }
+
+  async retrieve(question: string, pages: string[]) {
+    const embedding = await currentEmbedding(this.store.tx);
+    const vector = "[" + (await embedding.vector(question)).join(",") + "]";
+    // Recheck authorization after query embedding and before loading any evidence.
+    const epoch = await this.epoch();
+    if (!epoch) return [];
+    const authorized = [];
+    for (const page of pages)
+      if (await this.allows(page)) authorized.push(page);
+    if (!authorized.length) return [];
+
+    return (
+      await sql<Evidence>`
+      with candidates as materialized (
+        select ${columns}, ts_rank_cd(to_tsvector('simple',c.content),
+          plainto_tsquery('simple',${question})) lexical,
+          coalesce(1 - (v.embedding <=> ${vector}::public.vector),0) similarity
+        ${chunks}
+        join km.ingest_vectors v on (c.tenant_id,c.profile,c.digest)=(v.tenant_id,v.profile,v.digest)
+        where g.tenant_id=${this.store.tenant} and c.page_id=any(${authorized}::uuid[])
+          and g.profile=${embedding.profile} and c.profile=g.profile and ${clean} and ${this.validEpoch(epoch)}
+      ), lexical as (
+        select page_id,id,row_number() over(order by lexical desc,page_id,id)::int lexical_rank
+        from candidates where lexical>0 order by lexical desc,page_id,id limit 30
+      ), semantic as (
+        select page_id,id,row_number() over(order by similarity desc,page_id,id)::int vector_rank
+        from candidates where similarity>=0.32 order by similarity desc,page_id,id limit 30
+      )
+      select c.*,l.lexical_rank,v.vector_rank from candidates c
+      left join lexical l using(page_id,id) left join semantic v using(page_id,id)
+      where l.lexical_rank is not null or v.vector_rank is not null
+      order by least(l.lexical_rank,v.vector_rank),c.page_id,c.id`.execute(
+        this.store.tx,
+      )
+    ).rows;
+  }
+
+  async expand(ranked: Evidence[]) {
+    const epoch = await this.epoch();
+    if (!epoch || !(await this.revalidate(ranked))) return [];
+    const anchors = ranked
+      .slice(0, 2)
+      .map(({ page_id, publication_id, block_id, ordinal }) => ({
+        page_id,
+        publication_id,
+        block_id,
+        ordinal,
+      }));
+    const adjacent = (
+      await sql<Evidence>`
+      select distinct ${columns},null lexical_rank,null vector_rank,0 similarity ${chunks}
+      join jsonb_to_recordset(${JSON.stringify(anchors)}::jsonb) as a(page_id uuid,publication_id uuid,block_id uuid,ordinal int)
+        on (g.page_id,g.publication_id,c.block_id)=(a.page_id,a.publication_id,a.block_id)
+      where g.tenant_id=${this.store.tenant} and abs(c.ordinal-a.ordinal)=1
+        and ${clean} and ${this.validEpoch(epoch)}
+      order by c.page_id,c.ordinal,c.id`.execute(this.store.tx)
+    ).rows;
+    const context = [...ranked];
+    const included = new Set(ranked.map((row) => row.digest));
+    let budget =
+      4800 -
+      ranked.reduce(
+        (size, row) => size + Buffer.byteLength(JSON.stringify(row)),
+        0,
+      );
+    for (const row of adjacent) {
+      if (included.has(row.digest) || context.length >= 10) continue;
+      const bytes = Buffer.byteLength(JSON.stringify(row));
+      if (bytes > budget) continue;
+      budget -= bytes;
+      included.add(row.digest);
+      context.push(row);
+    }
+    return context;
+  }
+
+  async revalidate(evidence: Evidence[]) {
+    const epoch = await this.epoch();
+    if (!epoch) return false;
+    const pages = new Set(evidence.map((row) => row.page_id));
+    for (const page of pages) if (!(await this.allows(page))) return false;
+    const expected = JSON.stringify(
+      evidence.map((row) => ({
+        id: row.id,
+        page_id: row.page_id,
+        publication_id: row.publication_id,
+        digest: row.digest,
+      })),
+    );
+    const valid = await sql<{ count: number }>`
+      select count(*)::int ${chunks}
+      join jsonb_to_recordset(${expected}::jsonb) as e(id text,page_id uuid,publication_id uuid,digest text)
+        on (c.id,c.page_id,g.publication_id,c.digest)=(e.id,e.page_id,e.publication_id,e.digest)
+      where g.tenant_id=${this.store.tenant} and ${clean} and ${this.validEpoch(epoch)}`.execute(
+      this.store.tx,
+    );
+    return valid.rows[0]?.count === evidence.length;
+  }
+
+  async resolve(page: string, publication: string, chunk: string) {
+    const epoch = await this.epoch();
+    if (!epoch || !(await this.allows(page))) throw new IdentityError(404);
+    const evidence = (
+      await sql<Evidence>`
+      select ${columns},null lexical_rank,null vector_rank,0 similarity ${chunks}
+      where g.tenant_id=${this.store.tenant} and g.page_id=${page} and g.publication_id=${publication}
+        and c.id=${chunk} and ${clean} and ${this.validEpoch(epoch)}`.execute(
+        this.store.tx,
+      )
+    ).rows[0];
+    if (!evidence || !(await this.revalidate([evidence])))
+      throw new IdentityError(404);
+    return citation(evidence);
+  }
+}
+
+export async function knowledge(
+  store: EditorStore,
+  method: string,
+  path: string,
+  body: Record<string, unknown>,
+  query: URLSearchParams,
+) {
+  const retrieval = new Retrieval(store);
+  const reference =
+    /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
+  if (method === "GET" && reference)
+    return retrieval.resolve(id(reference[1]), id(reference[2]), reference[3]!);
+  const search = method === "GET" && path === "/v1/search";
+  const answer = method === "POST" && path === "/v1/knowledge/answers";
+  if (!search && !answer) throw new IdentityError(404);
+  const question = string(search ? query.get("q") : body.question, 1000);
+  const scope = search ? query.get("scope") : body.scope;
+  const space = scope == null ? null : id(scope);
+  const category = search ? query.get("category") : null;
+  const tag = search ? query.get("tag") : null;
+  const pages = () =>
+    retrieval.pages(
+      space,
+      category === null ? null : string(category, 80),
+      tag === null ? null : string(tag, 80),
+    );
+  const retrieve = (authorized: string[]) =>
+    retrieval.retrieve(question, authorized);
+  const revalidate = (entries: Evidence[]) => retrieval.revalidate(entries);
+  if (answer)
+    return authorizedPipeline(question, {
+      authorizedPages: pages,
+      retrieve,
+      revalidate,
+      expand: (entries) => retrieval.expand(entries),
+      generate: async (entries) => {
+        const configured = await activeConfiguration(store);
+        if (!(await revalidate(entries)))
+          return { disposition: "abstained", indices: [] };
+        if (configured.model)
+          return localModel(
+            question,
+            entries,
+            configured.model,
+            configured.preferences,
+          );
+        return {
+          disposition: "partial",
+          indices: entries.slice(0, 3).map((_, index) => index),
+        };
+      },
+    });
+  const authorized = await pages();
+  if (!authorized.length) return { results: [] };
+  const results = await retrieve(authorized);
+  if (!results.length || !(await revalidate(results))) return { results: [] };
+  const ranked = rerank(question, results);
+  return { results: (await revalidate(ranked)) ? ranked.map(citation) : [] };
+}

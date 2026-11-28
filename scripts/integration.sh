@@ -16,6 +16,15 @@ use_project() {
   export COMPOSE_PROJECT_NAME="$prefix-$1"
   export KM_ENV_FILE="$scratch/$1.env"
 }
+cat > "$scratch/connector-fixtures.yaml" <<'YAML'
+services:
+  api:
+    environment:
+      KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
+  worker:
+    environment:
+      KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
+YAML
 compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
 db() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km "$@"; }
 cleanup() {
@@ -125,6 +134,12 @@ make setup
 echo "Isolamento Compose confirmado: rede interna e bridge web sem NAT"
 make smoke
 node scripts/identity-integration.mjs primary "$scratch/identity"
+node scripts/knowledge-integration.mjs "$scratch/identity" "$artifacts/knowledge-baseline.json"
+export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
+if [[ -n "${KM_BUILD_CA:-}" ]]; then
+  export COMPOSE_FILE="$COMPOSE_FILE:$PWD/infra/compose.proxy.yaml"
+fi
+compose up -d --force-recreate --wait --no-build api worker
 KM_WIKI_G3_REPORT="$artifacts/wiki-g3.json" node scripts/wiki-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
 KM_EDITOR_G3_REPORT="$artifacts/editor-g3.json" KM_INGEST_G3_REPORT="$artifacts/ingestion-g3.json" node scripts/editor-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
 compose up -d --wait --no-build --scale api=2 --scale worker=2

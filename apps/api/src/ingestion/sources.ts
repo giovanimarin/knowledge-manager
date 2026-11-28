@@ -1,3 +1,4 @@
+import { connectorEnabled } from "@km/foundation";
 import { verifyPrivate, type PrivateScope } from "./private-proof.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
@@ -60,6 +61,9 @@ export async function sources(
   if (request[2] === "connection")
     return manageConnection(store, source, connection, method, body);
   if (connection.revoked_at) throw missing();
+  if (method === "POST" && request[2] === "quarantine")
+    return quarantineConnection(store, source, connection, body);
+  if (!connectorEnabled(connection.provider)) throw missing();
   if (request[2] === "credential" && method === "POST")
     return runnerCredential(store, source, connection);
   if (
@@ -69,8 +73,6 @@ export async function sources(
       store.actor.service.id !== connection.runner_id)
   )
     throw missing();
-  if (method === "POST" && request[2] === "quarantine")
-    return quarantineConnection(store, source, connection, body);
   if (method === "GET" && request[2] === "signals") {
     await store.require("content.acl.manage", connection.space_id);
     return (

@@ -1,3 +1,4 @@
+import { connectorEnabled } from "@km/foundation";
 import { randomUUID } from "node:crypto";
 import { snsConfig, pubsubConfig } from "./storage-hooks.js";
 import { sql } from "@km/foundation";
@@ -110,6 +111,7 @@ export async function manageConnection(
   if (connection.revoked_at) throw new IdentityError(409);
   if (method === "PUT") {
     const provider = string(body.provider, 30);
+    if (!connectorEnabled(provider)) throw new IdentityError(404);
     if (
       !providers.has(provider) ||
       (connection.provider && connection.provider !== provider)

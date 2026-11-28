@@ -2,7 +2,11 @@ import {
   verifyPrivate,
   type PrivateScope,
 } from "../ingestion/private-proof.js";
-import { sql, type TenantTransaction } from "@km/foundation";
+import {
+  sql,
+  unhomologatedLineage,
+  type TenantTransaction,
+} from "@km/foundation";
 import { IdentityError, id, string } from "./security.js";
 import type { Actor } from "./sessions.js";
 
@@ -83,6 +87,7 @@ export async function assess(
     ) select g.effect from km.identity_grants g join km.identity_roles r on (g.tenant_id,g.role_id)=(r.tenant_id,r.id)
     where not exists(select 1 from km.ingest_origin_denials d join lineage l on l.id=d.page_id
        where d.tenant_id=${tenant})
+    and not ${unhomologatedLineage(tenant, sql`${request.resource}::uuid`)}
     and not exists(select from km.ingest_origin_acl a join lineage l on l.id=a.page_id
       join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
       where a.tenant_id=${tenant} and (s.revoked_at is not null or
