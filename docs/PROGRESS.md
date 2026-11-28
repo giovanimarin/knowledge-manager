@@ -298,3 +298,5 @@ Os commits `8ed2a77`, `f8332a3` e `40c40d1` reforçam reconciliação Graph/Noti
 | GCS | Evidência pública vinculada à geração, interseção com ACL local, negação por versão ambígua, retirada de derivados e replay concorrente. | Provar leitura privada da geração com OAuth da identidade vinculada. |
 
 O CI anterior aprovou A/B/C no head `15d8c0b`. Esta rodada acrescenta `2dd2056` e `3edd842`. O aceite dos novos cenários depende da execução no head revisado. [Linha de base do CI](https://github.com/giovanimarin/knowledge-manager/actions/runs/46162393378)
+
+O smoke de `cf77a1d` encontrou um deadlock PostgreSQL durante o replay concorrente da revogação, entre o lock compartilhado da autenticação do agente e a atualização de `policy_epoch`. `24557b2` ordena o lock de mutação antes dos locks de autenticação do serviço. O cenário concorrente permanece ativo. [Execução que detectou o deadlock](https://github.com/giovanimarin/knowledge-manager/actions/runs/46165226036)
