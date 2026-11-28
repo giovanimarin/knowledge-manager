@@ -159,14 +159,18 @@ export class IdentityController {
       );
     }
     if (pathname.startsWith("/v1/ingestion/"))
-      return this.sessions.withActor(auth, (tx, tenant, actor) =>
-        ingest(
-          new EditorStore(tx, tenant, actor),
-          req.method ?? "",
-          pathname,
-          body,
-          new URL(req.url ?? "/", "http://localhost").searchParams,
-        ),
+      return this.sessions.withActor(
+        auth,
+        (tx, tenant, actor) =>
+          ingest(
+            new EditorStore(tx, tenant, actor),
+            req.method ?? "",
+            pathname,
+            body,
+            new URL(req.url ?? "/", "http://localhost").searchParams,
+          ),
+        true,
+        req.method !== "GET",
       );
     if (pathname.startsWith("/v1/editor/"))
       return this.sessions.withActor(auth, (tx, tenant, actor) =>
