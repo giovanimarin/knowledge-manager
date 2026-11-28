@@ -286,3 +286,15 @@ G4 autenticação real **pendente para todos os provedores**. Continua aberta a 
 Na rodada `f6fd7f3`, os **três checks obrigatórios passaram**, com regressões PKG-01 a PKG-04, seis cenários Playwright em **7,3 s** e isolamento bidirecional A/B/C. O smoke verificou credenciais sintéticas de todos os provedores, Graph básico, canais Drive, HMAC Notion, SNS assinado, Pub/Sub com OIDC e a quarentena em resposta à negativa de origem. A ingestão recuperou em **6.995 ms** com **20 segmentos** e **quatro pedidos concorrentes**. Backup em **10 s** e restauração em **14 s**. [Três checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506) · [Smoke e G3](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506/artifacts/15270187794) · [Auditoria e SBOM](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506/artifacts/15270505905)
 
 Os commits `8ed2a77`, `f8332a3` e `40c40d1` reforçam reconciliação Graph/Notion, mapeamento gerenciado e repetição do mesmo recibo após perda de resposta. O `pnpm verify` local de `40c40d1` passou com **38 testes**, em **6,88 s** na etapa de testes, sem falhas ou omissões.
+
+### Autorização privada após a revisão de `15d8c0b`
+
+**N3.3 e N3.4 permanecem abertas. A linha de base aceita é 85% (14/16).** A [proposta de decisão arquitetural](decisions/pkg-05-private-authorization-proposal.md) documenta a prova por identidade na origem e a alternativa de cópia administrada explícita. A custódia de credenciais por pessoa ou papel, a política de confiança e a transferência para gestão local aguardam decisão. G4 autenticado segue pendente para todos os provedores.
+
+| Provedor | Cobertura reforçada no smoke | Critério ainda aberto |
+| --- | --- | --- |
+| Notion | Agente com credencial e pessoa mapeada não consegue promover a página privada, inclusive com marcador público incompatível. | Vincular e revalidar uma credencial da própria pessoa, quando disponível no plano autorizado. |
+| S3 | Evidência pública vinculada ao ETag, leitura pelo membro mapeado, negativa ao outro usuário com papel local, retirada de derivados e replay concorrente. | Provar leitura privada da versão com principal ou papel federado, sob delegação aprovada. |
+| GCS | Evidência pública vinculada à geração, interseção com ACL local, negação por versão ambígua, retirada de derivados e replay concorrente. | Provar leitura privada da geração com OAuth da identidade vinculada. |
+
+O CI anterior aprovou A/B/C no head `15d8c0b`. Esta rodada acrescenta `2dd2056` e `3edd842`. O aceite dos novos cenários depende da execução no head revisado. [Linha de base do CI](https://github.com/giovanimarin/knowledge-manager/actions/runs/46162393378)

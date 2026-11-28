@@ -199,7 +199,8 @@ export async function sources(
     const supportedEvidence =
       connection.provider !== "notion" &&
       (!["s3", "gcs"].includes(connection.provider ?? "") ||
-        (entry.aclEvidence === "public-object-version" &&
+        (!!connection.runner_id &&
+          entry.aclEvidence === "public-object-version" &&
           (connection.provider === "s3"
             ? /^"[^"\r\n]{1,100}"$/.test(version)
             : /^[0-9]{1,24}$/.test(version))));
