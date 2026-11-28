@@ -272,7 +272,11 @@ export function parseTenantProbe(data: unknown) {
   throw new Error("Invalid tenant probe payload");
 }
 
-export { connectorEnabled, unhomologatedLineage } from "./connector-rollout.js";
+export {
+  connectorEnabled,
+  synthetic,
+  unhomologatedLineage,
+} from "./connector-rollout.js";
 export { embed } from "./lexical-embedding.js";
 export { configuredEmbedding } from "./knowledge-embedding.js";
 export {

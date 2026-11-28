@@ -1,5 +1,11 @@
+import { synthetic } from "@km/foundation";
 import { request } from "node:http";
 import { type Evidence } from "./pipeline.js";
+
+export const modelEvidenceMode =
+  synthetic && process.env.KM_MODEL_EVIDENCE === "stub"
+    ? "stub"
+    : "unverified-provider";
 
 export type Selection = {
   disposition: "partial" | "contradiction" | "abstained";

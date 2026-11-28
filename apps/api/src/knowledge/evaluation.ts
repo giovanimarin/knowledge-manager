@@ -4,7 +4,7 @@ import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
 import { IdentityError, id } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
-import { localModel } from "./model.js";
+import { localModel, modelEvidenceMode } from "./model.js";
 import { authorizedPipeline, type Evidence } from "./pipeline.js";
 
 export const datasetVersion = "model-selection-pt-en-v2";
@@ -170,6 +170,7 @@ export async function evaluateKnowledge(
     }
   }
   const metrics = {
+    evidenceMode: modelEvidenceMode,
     selectionRecall:
       correctCitations / cases.filter((item) => item.expected).length,
     citationPrecision: totalCitations

@@ -6,7 +6,7 @@ import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
 import { IdentityError, id, string } from "../identity/security.js";
 import { audit, changeEpoch } from "../identity/sessions.js";
-import { localModel } from "./model.js";
+import { localModel, modelEvidenceMode } from "./model.js";
 
 export async function activeConfiguration(
   store: EditorStore,
@@ -21,7 +21,7 @@ export async function activeConfiguration(
     model_revision: string | null;
     instruction_revision: string | null;
   }>`
-    select (select model from km.knowledge_model_profiles where state='active') model,
+    select (select p.model from km.knowledge_model_profiles p where p.state='active' and exists (select from km.knowledge_evaluation_runs e where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id) and e.dataset_version=${datasetVersion} and e.metrics->>'evidenceMode'=${modelEvidenceMode} and e.approved_at is not null)) model,
            (select preferences from km.knowledge_instruction_revisions where state='active' and scope='tenant') tenant_preferences,
            (select preferences from km.knowledge_instruction_revisions where state='active' and scope='space' and scope_key=${space}) space_preferences,
            (select preferences from km.knowledge_instruction_revisions where state='active' and scope='channel' and scope_key='web') channel_preferences,
@@ -156,7 +156,7 @@ export async function configureKnowledge(
     if (models) {
       const reviewed =
         await sql`select 1 from km.knowledge_evaluation_runs where profile_id=${operated}
-        and dataset_version=${datasetVersion} and approved_at is not null limit 1`.execute(
+        and dataset_version=${datasetVersion} and metrics->>'evidenceMode'=${modelEvidenceMode} and approved_at is not null limit 1`.execute(
           store.tx,
         );
       if (!reviewed.rows.length) throw new IdentityError(409);

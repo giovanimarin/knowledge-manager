@@ -62,6 +62,12 @@ const providers = [
 const space = randomUUID();
 const role = randomUUID();
 const grant = randomUUID();
+const corpus = JSON.parse(
+  readFileSync(
+    new URL("../contracts/fixtures/knowledge/corpus-v1.json", import.meta.url),
+    "utf8",
+  ),
+);
 const documents = [
   { text: "Licença parental de seis meses", q: "licença parental" },
   {
@@ -69,6 +75,7 @@ const documents = [
     q: "overnight visitors",
   },
   { text: "unhomologated sentinel", q: "unhomologated sentinel" },
+  ...corpus.documents.map(({ query, ...row }) => ({ ...row, q: query })),
 ].map((document) => ({
   ...document,
   page: randomUUID(),
@@ -78,6 +85,7 @@ const positive = [
   { ...documents[0], q: "licença parental de seis meses" },
   { ...documents[1], q: "register at reception" },
   ...documents.slice(0, 2),
+  ...documents.slice(3),
 ];
 const seeds = providers.map((provider) => ({ provider, source: randomUUID() }));
 
@@ -132,7 +140,7 @@ for (let attempt = 0; attempt < 60; attempt++) {
   indexed =
     db(
       `select count(*) from km.ingest_jobs where tenant_id='${tenant}' and page_id in (${documents.map(({ page }) => "'" + page + "'").join(",")}) and status='done'`,
-    ) === "3";
+    ) === String(documents.length);
   if (indexed) break;
   await new Promise((resolve) => setTimeout(resolve, 500));
 }
@@ -173,9 +181,29 @@ let totalCitations = 0;
 let validCitations = 0;
 let retrieved = 0;
 let last;
-for (const { page, q, text } of positive) {
+const byLanguage = {};
+const retrievalMs = [];
+let relevantCitations = 0;
+for (const {
+  page,
+  q,
+  text,
+  lang = q.startsWith("licença") ? "pt-BR" : "en",
+} of positive) {
+  const track = (byLanguage[lang] ??= {
+    cases: 0,
+    retrieved: 0,
+    relevantCitations: 0,
+    citations: 0,
+  });
+  track.cases++;
+  const queryStarted = performance.now();
   const results = (await search(q)).results;
-  if (results.some(({ pageId }) => pageId === page)) retrieved++;
+  retrievalMs.push(performance.now() - queryStarted);
+  if (results.some(({ pageId }) => pageId === page)) {
+    retrieved++;
+    track.retrieved++;
+  }
   const response = await answer(q);
   assert.equal(response.state, "partial");
   last = response.citations.find(({ pageId }) => pageId === page);
@@ -183,6 +211,11 @@ for (const { page, q, text } of positive) {
   assert.equal(last.excerpt, text);
   for (const citation of response.citations) {
     totalCitations++;
+    track.citations++;
+    if (citation.pageId === page) {
+      relevantCitations++;
+      track.relevantCitations++;
+    }
     assert.deepEqual(
       await request("GET", citation.href, adminA, 200),
       citation,
@@ -222,7 +255,22 @@ assert.equal(
   "0",
 );
 const metrics = {
-  fixture: "pkg-06-bilingual-v2",
+  fixture: corpus.version,
+  evidenceMode: "no-model",
+  corpusDocuments: corpus.documents.length,
+  byLanguage,
+  relevantCitations,
+  citationPrecision: relevantCitations / totalCitations,
+  retrievalLatencyMs: Object.fromEntries(
+    [50, 95, 99].map((p) => [
+      `p${p}`,
+      Math.round(
+        retrievalMs.toSorted((a, b) => a - b)[
+          Math.ceil((p / 100) * retrievalMs.length) - 1
+        ],
+      ),
+    ]),
+  ),
   topology: "shared-A-B",
   positiveQuestions: positive.length,
   negativeQuestions: negative.length,

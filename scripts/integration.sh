@@ -25,6 +25,7 @@ services:
     environment:
       KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
       KM_EXECUTION_CLASS: disposable-smoke
+      KM_MODEL_EVIDENCE: stub
     volumes:
       - type: bind
         source: ${KM_SMOKE_MARKER:?}
@@ -44,6 +45,7 @@ compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
 db() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km "$@"; }
 cleanup() {
   local status=$? project
+  if [[ -n "${knowledge_stub_pid:-}" ]]; then kill "$knowledge_stub_pid" 2>/dev/null || true; fi
   trap - EXIT
   set +e
   for project in source restored rejected dedicated; do
@@ -150,6 +152,14 @@ echo "Isolamento Compose confirmado: rede interna e bridge web sem NAT"
 make smoke
 node scripts/identity-integration.mjs primary "$scratch/identity"
 node scripts/knowledge-integration.mjs "$scratch/identity" "$artifacts/knowledge-baseline.json"
+node scripts/knowledge-revocation-integration.mjs fixture "$KM_OCR_DIR" &
+knowledge_stub_pid=$!
+for _ in {1..40}; do
+  [[ -S "$KM_OCR_DIR/generation-fixture.sock" ]] && break
+  sleep .1
+done
+[[ -S "$KM_OCR_DIR/generation-fixture.sock" ]]
+export KM_RAG_MODEL_SOCKET=/km-ocr/generation-fixture.sock
 export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
 if [[ -n "${KM_BUILD_CA:-}" ]]; then
   export COMPOSE_FILE="$COMPOSE_FILE:$PWD/infra/compose.proxy.yaml"
@@ -169,6 +179,7 @@ echo "Escala local: duas réplicas API e worker saudáveis com fila e PostgreSQL
 compose up -d --wait --no-build --scale api=1 --scale worker=1
 KM_WIKI_BROWSER_FIXTURE="$scratch/wiki-browser" pnpm test:e2e
 node scripts/benchmark.mjs
+node scripts/knowledge-revocation-integration.mjs verify "$KM_OCR_DIR" "$scratch/identity" "$artifacts/knowledge-stub.json"
 
 compose stop db
 [[ "$(http_status healthz)" == 200 ]]

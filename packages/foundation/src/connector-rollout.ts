@@ -31,7 +31,7 @@ export function fixtureExecution(env: NodeJS.ProcessEnv, marker: () => string) {
   }
 }
 
-const synthetic = fixtureExecution(process.env, () => {
+export const synthetic = fixtureExecution(process.env, () => {
   const path = "/run/km-smoke/connector-fixtures";
   const marker = lstatSync(path);
   if (!marker.isFile() || (marker.mode & 0o222) !== 0 || marker.size > 64)

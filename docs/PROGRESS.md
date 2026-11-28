@@ -333,3 +333,9 @@ Cache local de seleção de evidências ligado a tenant, principal, epoch, revis
 - Migração 15 adiciona revisões por tenant/espaço/canal web e agregados diários de uso. Preferências são tipadas e resolvidas por campo com precedência plataforma → tenant → espaço → canal → consulta. Mudança ativa avança epoch. O endpoint protegido de uso retorna contagem, latência acumulada, tokens retornados pelo provedor e hits. Nenhum conteúdo de consulta entra na medição.
 - Dataset v2 separa a avaliação sintética de modelo, com oito casos pt-BR/en, do smoke de recuperação e citações em Compose. Cobertura de precedência, entradas adversariais, abstenção, fonte externa já indexada e negação A/B. Pesos reais, qualidade representativa e G4 seguem pendentes.
 - Fixtures do conector exigem flag, classe de execução descartável e marcador somente leitura montado pela sobreposição descartável. O Compose padrão preserva acesso à wiki nativa e o bloqueio G4.
+
+### Delta da revisão de `60bd504`
+
+- Corpus operacional versionado com seis domínios em pt-BR/en, recuperação e precisão de citações desagregadas, denominadores e percentis do smoke.
+- Matriz por campo da hierarquia, integração com revogação enquanto o stub responde e isolamento de instruções e agregados A/B com ambos os tenants autorizados a governar seus próprios dados.
+- Migração 16 separa contadores históricos, sem modelo, cache, stub e provedor sem atestado. O perfil avaliado em stub fica restrito à classe de fixture. [Plano de pesos, G4 e desempenho](packages/PKG-06-model-gate.md).
