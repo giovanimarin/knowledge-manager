@@ -793,6 +793,8 @@ try {
         ).access_token,
     ),
   );
+  db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+    values ('${tenant}',gen_random_uuid(),'${runnerRole}','${actor.id}','${ingestSpace.id}','allow')`);
   const connectorIds = [managed.id];
   const signing = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const sns = {
@@ -1039,6 +1041,28 @@ try {
           404,
         );
         await request("GET", "/wiki/pages/" + object.page_id, undefined);
+        await request(
+          "GET",
+          "/wiki/pages/" + object.page_id,
+          undefined,
+          reader.accessToken,
+          404,
+        );
+        const page = await request("GET", "/wiki/pages/" + object.page_id);
+        await request(
+          "POST",
+          "/editor/pages/" + object.page_id + "/publication",
+          {
+            revision: page.revision,
+            expectedRevision: page.revision,
+          },
+        );
+        const derived = "/ingestion/pages/" + object.page_id + "/chunks";
+        await untilIngest(
+          async () => (await request("GET", derived)).length,
+          "public proof produced no derivatives",
+        );
+        await request("GET", derived, undefined, reader.accessToken, 404);
         const denied = {
           ...remote,
           remoteKey: "public-proof",
@@ -1052,7 +1076,11 @@ try {
           credentialVersion: 1,
           entries: [denied],
         };
-        await request("POST", path + "/sync", batch, workerToken);
+        const repeated = await Promise.all([
+          request("POST", path + "/sync", batch, workerToken),
+          request("POST", path + "/sync", batch, workerToken),
+        ]);
+        assert.equal(repeated.filter((receipt) => receipt.replayed).length, 1);
         await request(
           "GET",
           "/ingestion/pages/" + object.page_id + "/chunks",
@@ -1180,8 +1208,6 @@ try {
     workerToken,
     409,
   );
-  db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
-    values ('${tenant}',gen_random_uuid(),'${runnerRole}','${actor.id}','${ingestSpace.id}','allow')`);
   const managedBatch = {
     id: randomUUID(),
     nextCursor: "native-acl",

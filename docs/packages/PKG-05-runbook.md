@@ -82,3 +82,5 @@ Configure `webhookSecret` como segredo simples para GitHub, GitLab, Bitbucket e 
 A validação local usa os protocolos acima, sem serviços externos. A cobertura de permissão privada por pessoa no Notion e nos objetos S3/GCS, e a opção de eventos para instalação Atlassian separada, continuam abertas.
 
 [Permissões Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-workspaces/) · [Permissões Confluence](https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content-permissions/)
+
+A [proposta de autorização privada](../decisions/pkg-05-private-authorization-proposal.md) registra as capacidades de PAT Notion, leitura S3 sob principal ou papel e leitura GCS sob identidade vinculada. O fluxo vigente aceita só prova pública de objeto S3/GCS com a versão válida e mantém em quarentena os casos privados sem prova. Importação administrada sob política local está em revisão e exige aprovação explícita.
