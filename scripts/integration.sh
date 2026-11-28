@@ -43,15 +43,16 @@ bash scripts/wiki-clamd.sh start "$KM_SCAN_DIR"
 export KM_PRIVATE_PROOF_DIR="$scratch/private-proof"
 export KM_PRIVATE_PROOF_SOCKET=/km-proof/verifier.sock
 export KM_PRIVATE_PROOF_FIXTURE="$scratch/private-proof-fixture.json"
-mkdir -m 755 "$KM_PRIVATE_PROOF_DIR"
+export KM_PRIVATE_PROOF_GID="$(id -g)"
+mkdir -m 750 "$KM_PRIVATE_PROOF_DIR"
 node scripts/ingestion/private-proof-fixture.mjs "$KM_PRIVATE_PROOF_DIR/verifier.sock" "$KM_PRIVATE_PROOF_FIXTURE" &
 proof_pid=$!
 for _ in {1..40}; do
-  [[ -S "$KM_PRIVATE_PROOF_DIR/verifier.sock" && "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 666 ]] && break
+  [[ -S "$KM_PRIVATE_PROOF_DIR/verifier.sock" && "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 660 ]] && break
   sleep .1
 done
 [[ -S "$KM_PRIVATE_PROOF_DIR/verifier.sock" ]]
-[[ "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 666 ]]
+[[ "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 660 ]]
 export KM_OCR_DIR="$scratch/ocr"
 export KM_INGEST_OCR_SOCKET=/km-ocr/ocr.sock
 mkdir -m 755 "$KM_OCR_DIR"

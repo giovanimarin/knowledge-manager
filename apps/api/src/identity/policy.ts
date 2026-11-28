@@ -130,16 +130,24 @@ async function verifyPrivateLineage(
         union select r.id,r.parent_id from km.identity_resources r join lineage l on l.parent_id=r.id
         where r.tenant_id=${tenant}
       )
-      select a.tenant_id as tenant,s.id as source,s.provider,s.target,i.remote_key as object,i.version,
+      , protected_pages(id) as (
+        select a.page_id from km.ingest_origin_acl a join lineage l on l.id=a.page_id
+        where a.tenant_id=${tenant} and a.proof_mode='native-private'
+        union
+        select i.page_id from km.ingest_objects i join lineage l on l.id=i.page_id
+        where i.tenant_id=${tenant} and i.proof_required
+      )
+      select ${tenant}::uuid as tenant,s.id as source,s.provider,s.target,i.remote_key as object,i.version,
         ${member}::uuid as member,m.value->>'remote' as principal,t.policy_epoch::text as policy,
         s.credential_version as "credentialVersion"
-      from km.ingest_origin_acl a join lineage l on l.id=a.page_id
-      join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
-      join km.organizations t on t.tenant_id=a.tenant_id
+      from protected_pages p
+      left join km.ingest_origin_acl a on a.tenant_id=${tenant} and a.page_id=p.id
+        and a.proof_mode='native-private'
+      left join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
+      left join km.organizations t on t.tenant_id=a.tenant_id
       left join km.ingest_objects i on (i.tenant_id,i.source_id,i.page_id)=(a.tenant_id,a.source_id,a.page_id)
-        and i.state='draft' and s.revoked_at is null and t.state='active'
+        and i.state='draft' and i.proof_required and s.revoked_at is null and t.state='active'
       left join lateral jsonb_array_elements(s.principal_mapping) m(value) on m.value->>'member'=${member}
-      where a.tenant_id=${tenant} and a.proof_mode='native-private'
       order by source,object,principal
     `.execute(tx)
     ).rows;

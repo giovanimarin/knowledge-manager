@@ -1167,6 +1167,19 @@ try {
       }
       setProof("valid");
       assert.ok((await request("GET", derived)).length);
+      // Either surviving marker must deny access while its companion is inconsistent.
+      db(
+        `update km.ingest_origin_acl set proof_mode='existing' where tenant_id='${tenant}' and page_id='${privateItem.page_id}'`,
+      );
+      await request("GET", derived, undefined, adminA, 404);
+      db(`update km.ingest_origin_acl set proof_mode='native-private' where tenant_id='${tenant}' and page_id='${privateItem.page_id}';
+          update km.ingest_objects set proof_required=false where tenant_id='${tenant}' and page_id='${privateItem.page_id}'`);
+      await request("GET", pagePath, undefined, adminA, 404);
+      db(
+        `update km.ingest_objects set proof_required=true where tenant_id='${tenant}' and page_id='${privateItem.page_id}'`,
+      );
+      assert.ok((await request("GET", derived)).length);
+
       const downgraded = {
         id: randomUUID(),
         cursor: sourceCursor,

@@ -33,4 +33,4 @@ const server = createServer(async (req, res) => {
     res.writeHead(403).end();
   }
 });
-server.listen(socket, () => void chmod(socket, 0o666));
+server.listen(socket, () => void chmod(socket, 0o660));

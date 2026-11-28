@@ -306,3 +306,9 @@ O smoke de `cf77a1d` encontrou um deadlock PostgreSQL durante o replay concorren
 N3.3 e N3.4 seguem abertas. A linha de base aceita é **85% (14/16)**. Os commits `ca52a03` e `59a8261` implementam provas delegadas vinculadas ao escopo e revalidação antes de ler conteúdo e derivados. OAuth/STS/PAT reais e o broker de delegação autorizado permanecem pendentes de G4. Nenhuma custódia de credencial pessoal foi habilitada. [Runbook](packages/PKG-05-runbook.md#verificador-privado) · [ADR proposta de cópia administrada](decisions/pkg-05-managed-copy-proposal.md)
 
 Fixtures locais exercitam Notion pessoa/bot, GCS identidade e geração, S3 identidade STS, versão e KMS negado. O smoke usa outro processo para os retornos de prova e inclui expirado, replay, erro, versão de política divergente, agente sem leitura e perda de autorização após publicação. O novo resultado depende dos checks do head revisado.
+
+### Endurecimento antes de G4
+
+A revisão de `b6f0e8e` confirmou a linha de base de **85% (14/16)**. O gate G4 continua pendente para Notion, S3 e GCS. O smoke agora exercita divergência entre o vínculo de ACL e o marcador persistente do objeto privado. A política exige ambas as marcas para aceitar a prova. O socket da fixture usa modo 0660 com grupo explícito.
+
+A homologação depende do broker e das identidades delegadas em sandboxes autorizados. A cópia administrada segue como ADR proposta e desabilitada. [Checks da linha de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46175615397)

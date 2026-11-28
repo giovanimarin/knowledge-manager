@@ -63,6 +63,7 @@ services:
 
   api:
     <<: *app
+    group_add: ["${KM_PRIVATE_PROOF_GID:-1000}"]
     environment:
       <<: *app-env
       KM_PRIVATE_PROOF_SOCKET: ${KM_PRIVATE_PROOF_SOCKET:-}
