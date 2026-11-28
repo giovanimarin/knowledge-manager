@@ -65,12 +65,17 @@ services:
     <<: *app
     environment:
       <<: *app-env
+      KM_PRIVATE_PROOF_SOCKET: ${KM_PRIVATE_PROOF_SOCKET:-}
       KM_CLAMD_SOCKET: ${KM_CLAMD_SOCKET:-}
     volumes:
       - storage:/var/lib/km
       - type: bind
         source: ${KM_SCAN_DIR:-./infra}
         target: /km-scan
+        read_only: true
+      - type: bind
+        source: ${KM_PRIVATE_PROOF_DIR:-./infra}
+        target: /km-proof
         read_only: true
     build:
       context: .

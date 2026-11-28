@@ -1,3 +1,4 @@
+import { verifyPrivate, type PrivateScope } from "./private-proof.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
@@ -93,7 +94,14 @@ export async function sources(
     ).rows;
     const safe = [];
     for (const row of found.slice(0, 100)) {
-      if (row.page_id && !(await store.can("content.read", row.page_id)))
+      if (
+        row.page_id &&
+        !(
+          store.actor.kind === "service" &&
+          store.actor.service.id === connection.runner_id
+        ) &&
+        !(await store.can("content.read", row.page_id))
+      )
         throw missing();
       safe.push(row);
     }
@@ -136,6 +144,11 @@ export async function sources(
   const deliveries = [...new Set(signals.map(id))];
   const entries = body.entries;
   if (!Array.isArray(entries) || entries.length > 50) throw invalid();
+  if (
+    entries.length > 1 &&
+    entries.some((entry) => input(entry).aclEvidence === "native-private")
+  )
+    throw invalid();
   const digest = createHash("sha256")
     .update(
       JSON.stringify({
@@ -180,8 +193,11 @@ export async function sources(
         page_id: string | null;
         version: string;
         state: string;
-      }>`select page_id,version,state from km.ingest_objects
-       where source_id=${source} and remote_key=${remote}`.execute(store.tx)
+        proof_mode: string | null;
+        proof_required: boolean;
+      }>`select i.page_id,i.version,i.state,i.proof_required,a.proof_mode from km.ingest_objects i
+       left join km.ingest_origin_acl a on (a.tenant_id,a.page_id)=(i.tenant_id,i.page_id)
+       where i.source_id=${source} and i.remote_key=${remote}`.execute(store.tx)
     ).rows[0];
     const native = entry.nativePrincipals;
     const mapped = connection.principal_mapping;
@@ -196,7 +212,10 @@ export async function sources(
         ));
     // These adapters currently have no trusted private entitlement verifier.
     // A mapped local member only identifies the ACL intersection.
+    const proofRequired =
+      prior?.proof_required || entry.aclEvidence === "native-private";
     const supportedEvidence =
+      !proofRequired &&
       connection.provider !== "notion" &&
       (!["s3", "gcs"].includes(connection.provider ?? "") ||
         (!!connection.runner_id &&
@@ -204,13 +223,81 @@ export async function sources(
           (connection.provider === "s3"
             ? /^"[^"\r\n]{1,100}"$/.test(version)
             : /^[0-9]{1,24}$/.test(version))));
+    const privateProvider =
+      connection.provider === "notion" ||
+      connection.provider === "s3" ||
+      connection.provider === "gcs"
+        ? connection.provider
+        : null;
+    let privateAllowed = false;
+    if (
+      entry.operation === "upsert" &&
+      entry.acl === "mapped-space" &&
+      entry.aclEvidence === "native-private" &&
+      verified &&
+      privateProvider &&
+      connection.runner_id &&
+      connection.target &&
+      mapped.length <= 8
+    ) {
+      const policy = async () =>
+        (
+          await sql<{
+            epoch: string;
+          }>`select policy_epoch::text as epoch from km.organizations
+        where tenant_id=${store.tenant} and state='active'`.execute(store.tx)
+        ).rows[0]?.epoch;
+      const epoch = await policy();
+      if (epoch) {
+        const base: Omit<PrivateScope, "member" | "principal"> = {
+          tenant: store.tenant,
+          source,
+          provider: privateProvider,
+          target: connection.target,
+          object: remote,
+          version,
+          policy: epoch,
+          credentialVersion: connection.credential_version,
+        };
+        const decisions = await Promise.all(
+          mapped.map(({ remote: principal, member }) =>
+            verifyPrivate({
+              ...base,
+              principal,
+              member,
+            } satisfies PrivateScope),
+          ),
+        );
+        privateAllowed = decisions.every(Boolean) && epoch === (await policy());
+      }
+    }
     const state =
       entry.operation === "delete"
         ? "deleted"
-        : entry.acl === "mapped-space" && verified && supportedEvidence
+        : entry.acl === "mapped-space" &&
+            verified &&
+            (supportedEvidence || privateAllowed)
           ? "draft"
           : "quarantine";
     let page = prior?.page_id ?? null;
+    if (
+      page &&
+      prior?.proof_mode === "native-private" &&
+      (!privateAllowed || state !== "draft" || prior.version !== version)
+    ) {
+      await new Lifecycle(store).withdraw(page);
+      await sql`insert into km.ingest_origin_denials(tenant_id,page_id) values(${store.tenant},${page}) on conflict do nothing`.execute(
+        store.tx,
+      );
+      page = null;
+    }
+    if (page && privateAllowed && prior?.proof_mode !== "native-private") {
+      await new Lifecycle(store).withdraw(page);
+      await sql`insert into km.ingest_origin_denials(tenant_id,page_id) values(${store.tenant},${page}) on conflict do nothing`.execute(
+        store.tx,
+      );
+      page = null;
+    }
     if (state !== "draft" && page) {
       const live = (
         await sql`select 1 from km.wiki_pages where id=${page} and deleted_batch is null`.execute(
@@ -261,13 +348,14 @@ export async function sources(
       }
     }
     if (page && state === "draft" && connection.runner_id)
-      await sql`insert into km.ingest_origin_acl(tenant_id,page_id,source_id,member_ids)
-        values(${store.tenant},${page},${source},${[...new Set(mapped.map(({ member }) => member))]}::uuid[])
-        on conflict(tenant_id,page_id) do update set member_ids=excluded.member_ids`.execute(
+      await sql`insert into km.ingest_origin_acl(tenant_id,page_id,source_id,member_ids,proof_mode)
+        values(${store.tenant},${page},${source},${[...new Set(mapped.map(({ member }) => member))]}::uuid[],${privateAllowed ? "native-private" : "existing"})
+        on conflict(tenant_id,page_id) do update set member_ids=excluded.member_ids,proof_mode=excluded.proof_mode`.execute(
         store.tx,
       );
-    await sql`insert into km.ingest_objects values(${store.tenant},${source},${remote},${version},${page},${state})
-      on conflict(tenant_id,source_id,remote_key) do update set version=excluded.version,page_id=excluded.page_id,state=excluded.state`.execute(
+    await sql`insert into km.ingest_objects(tenant_id,source_id,remote_key,version,page_id,state,proof_required)
+      values(${store.tenant},${source},${remote},${version},${page},${state},${proofRequired})
+      on conflict(tenant_id,source_id,remote_key) do update set version=excluded.version,page_id=excluded.page_id,state=excluded.state,proof_required=excluded.proof_required`.execute(
       store.tx,
     );
   }

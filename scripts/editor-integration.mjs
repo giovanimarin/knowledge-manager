@@ -1091,6 +1091,107 @@ try {
         sourceCursor = "revoked-proof";
       }
     }
+    if (restricted) {
+      const fixture = process.env.KM_PRIVATE_PROOF_FIXTURE;
+      const nativeVersion =
+        provider === "s3"
+          ? JSON.stringify({
+              versionId: "synthetic-version",
+              etag: '"private"',
+            })
+          : provider === "gcs"
+            ? "404"
+            : "2026-01-01T00:00:00.000Z";
+      const remoteKey = provider === "notion" ? randomUUID() : "private.txt";
+      const scope = {
+        tenant,
+        source: source.id,
+        provider,
+        target: config.target,
+        object: remoteKey,
+        version: nativeVersion,
+        member: adminMemberA,
+        principal: "fixture-person",
+        credentialVersion: 1,
+      };
+      const setProof = (mode) =>
+        writeFileSync(fixture, JSON.stringify({ scope, mode }), {
+          mode: 0o600,
+        });
+      setProof("valid");
+      const batch = {
+        id: randomUUID(),
+        cursor: sourceCursor,
+        nextCursor: "private-native",
+        credentialVersion: 1,
+        entries: [
+          {
+            ...remote,
+            remoteKey,
+            version: nativeVersion,
+            nativePrincipals: ["fixture-person"],
+            aclEvidence: "native-private",
+          },
+        ],
+      };
+      await request("POST", path + "/sync", batch, workerToken);
+      sourceCursor = batch.nextCursor;
+      const privateItem = (
+        await request("GET", path + "/objects", undefined, workerToken)
+      ).objects.find((item) => item.remote_key === remoteKey);
+      assert.equal(privateItem.state, "draft");
+      const pagePath = "/wiki/pages/" + privateItem.page_id;
+      const derived = "/ingestion/pages/" + privateItem.page_id + "/chunks";
+      const page = await request("GET", pagePath);
+      await request("GET", pagePath, undefined, workerToken, 404);
+      await request("GET", pagePath, undefined, reader.accessToken, 404);
+      await request("GET", pagePath, undefined, adminB, 404);
+      await request(
+        "POST",
+        "/editor/pages/" + privateItem.page_id + "/publication",
+        { revision: page.revision, expectedRevision: page.revision },
+      );
+      await untilIngest(
+        async () => (await request("GET", derived)).length,
+        "private authorized derivatives missing",
+      );
+      for (const mode of [
+        "denied",
+        "broken",
+        "expired",
+        "replay",
+        "wrong-epoch",
+      ]) {
+        setProof(mode);
+        await request("GET", derived, undefined, adminA, 404);
+      }
+      setProof("valid");
+      assert.ok((await request("GET", derived)).length);
+      const downgraded = {
+        id: randomUUID(),
+        cursor: sourceCursor,
+        nextCursor: "downgrade-denied",
+        credentialVersion: 1,
+        entries: [
+          {
+            ...remote,
+            remoteKey,
+            version: provider === "gcs" ? "405" : '"forged-public"',
+            nativePrincipals: ["fixture-person"],
+            aclEvidence: "public-object-version",
+          },
+        ],
+      };
+      await request("POST", path + "/sync", downgraded, workerToken);
+      sourceCursor = downgraded.nextCursor;
+      await request("GET", derived, undefined, adminA, 404);
+      assert.equal(
+        (
+          await request("GET", path + "/objects", undefined, workerToken)
+        ).objects.find((item) => item.remote_key === remoteKey).state,
+        "quarantine",
+      );
+    }
     const newCredential = randomBytes(32).toString("hex");
     await request("PUT", path + "/connection", {
       ...config,
@@ -1402,6 +1503,7 @@ try {
       "managed-credentials-all-providers",
       "storage-native-auth-and-replay",
       "private-provider-proof-fail-closed",
+      "native-private-live-proof",
       "upstream-denial-quarantine",
     ],
   };
