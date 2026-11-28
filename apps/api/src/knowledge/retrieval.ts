@@ -1,3 +1,4 @@
+import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration } from "./config.js";
 import { localModel } from "./model.js";
 import { currentEmbedding, sql } from "@km/foundation";
@@ -23,7 +24,7 @@ const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordi
 class Retrieval {
   constructor(private readonly store: EditorStore) {}
 
-  private async epoch() {
+  async epoch() {
     return (
       await sql<{
         epoch: string;
@@ -217,16 +218,46 @@ export async function knowledge(
       revalidate,
       expand: (entries) => retrieval.expand(entries),
       generate: async (entries) => {
+        const epoch = await retrieval.epoch();
+        if (!epoch) return { disposition: "abstained", indices: [] };
         const configured = await activeConfiguration(store);
         if (!(await revalidate(entries)))
           return { disposition: "abstained", indices: [] };
-        if (configured.model)
-          return localModel(
+        if (configured.model) {
+          const actor = store.actor;
+          const principal =
+            actor.kind === "member"
+              ? "member:" + actor.member.id
+              : "service:" + actor.service.id;
+          const key = cacheKey(
+            store.tenant,
+            principal,
+            epoch,
+            question,
+            configured,
+            entries,
+          );
+          if (
+            !(await revalidate(entries)) ||
+            epoch !== (await retrieval.epoch())
+          )
+            return { disposition: "abstained", indices: [] };
+          const cached = cachedSelection(key);
+          if (cached) return cached;
+          const fresh = await localModel(
             question,
             entries,
             configured.model,
             configured.preferences,
           );
+          if (
+            !(await revalidate(entries)) ||
+            epoch !== (await retrieval.epoch())
+          )
+            return { disposition: "abstained", indices: [] };
+          cacheSelection(key, fresh);
+          return fresh;
+        }
         return {
           disposition: "partial",
           indices: entries.slice(0, 3).map((_, index) => index),

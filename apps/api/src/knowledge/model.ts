@@ -4,6 +4,7 @@ import { type Evidence } from "./pipeline.js";
 export type Selection = {
   disposition: "partial" | "contradiction" | "abstained";
   indices: number[];
+  usage?: { input: number; output: number; cacheHit?: boolean };
 };
 
 export function localModel(

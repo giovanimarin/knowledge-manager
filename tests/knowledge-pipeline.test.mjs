@@ -135,3 +135,52 @@ test("local Ollama protocol uses only the configured Unix socket and rejects inv
     /Invalid local model response/,
   );
 });
+
+test("strict generation cache binds principal, tenant, epoch, revisions and ordered evidence", async () => {
+  const { cacheKey, cachedSelection, cacheSelection } =
+    await import("../apps/api/dist/knowledge/model-cache.js");
+  const configuration = {
+    model_revision: "model-1",
+    instruction_revision: "instruction-1",
+  };
+  const key = cacheKey("A", "member:alice", "10", "férias", configuration, [
+    item,
+  ]);
+  cacheSelection(
+    key,
+    { disposition: "partial", indices: [0], usage: { input: 21, output: 4 } },
+    100,
+  );
+  assert.deepEqual(cachedSelection(key, 101), {
+    disposition: "partial",
+    indices: [0],
+    usage: { input: 0, output: 0, cacheHit: true },
+  });
+  const alternatives = [
+    cacheKey("B", "member:alice", "10", "férias", configuration, [item]),
+    cacheKey("A", "member:bob", "10", "férias", configuration, [item]),
+    cacheKey("A", "member:alice", "11", "férias", configuration, [item]),
+    cacheKey(
+      "A",
+      "member:alice",
+      "10",
+      "férias",
+      { ...configuration, model_revision: "model-2" },
+      [item],
+    ),
+    cacheKey(
+      "A",
+      "member:alice",
+      "10",
+      "férias",
+      { ...configuration, instruction_revision: "instruction-2" },
+      [item],
+    ),
+    cacheKey("A", "member:alice", "10", "férias", configuration, [
+      { ...item, digest: "changed" },
+    ]),
+  ];
+  for (const other of alternatives)
+    assert.equal(cachedSelection(other, 101), null);
+  assert.equal(cachedSelection(key, 60100), null);
+});

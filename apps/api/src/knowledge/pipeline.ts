@@ -99,7 +99,8 @@ export async function authorizedPipeline(
     return abstention;
   const selection = await ports.generate(context);
   if (!(await ports.revalidate(context))) return abstention;
-  if (selection.disposition === "abstained") return abstention;
+  const usage = selection.usage ? { usage: selection.usage } : {};
+  if (selection.disposition === "abstained") return { ...abstention, ...usage };
   const selected = [];
   for (const index of [...new Set(selection.indices)]) {
     const entry = context[index];
@@ -119,5 +120,6 @@ export async function authorizedPipeline(
       citation: index + 1,
     })),
     citations: selected,
+    ...usage,
   };
 }

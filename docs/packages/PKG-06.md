@@ -22,3 +22,5 @@ Publicar evidências do SHA de review e repetir regressões PKG-01–05. O PKG-0
 | `GET/POST /v1/evaluation-runs` | Avaliação local do perfil com dataset sintético versionado pt/en. Registra métricas e tokens retornados pelo modelo, e exige aprovação explícita da execução antes da ativação. Separado do benchmark de recuperação com A/B. |
 
 O `KM_RAG_MODEL_SOCKET` é um socket Unix montado sob `/km-ocr`, com um servidor local compatível com `POST /api/generate`, sem seleção de destinos pelo cliente. O modo inicial sem perfil fornece apenas trechos fundamentados. O perfil semântico de consulta reutiliza a configuração e o índice ativos do PKG-05 pelo socket. O status do pacote e as lacunas do contrato integral ficam em [PROGRESS.md](../PROGRESS.md).
+
+A seleção por modelo local admite cache estrito por 60 s, em memória de cada réplica. A chave vincula tenant, principal, época de política, consulta, revisões ativas e evidência na ordem entregue ao modelo. A aplicação reautoriza antes de consultar o cache e antes de resolver a saída. O hit retorna zero tokens de geração; a consulta híbrida continua sendo executada sob a ACL atual.

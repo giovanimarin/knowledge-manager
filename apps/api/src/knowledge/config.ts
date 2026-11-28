@@ -4,13 +4,20 @@ import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
 import { IdentityError, id, input, string } from "../identity/security.js";
-import { audit } from "../identity/sessions.js";
+import { audit, changeEpoch } from "../identity/sessions.js";
 import { localModel } from "./model.js";
 
 export async function activeConfiguration(store: EditorStore) {
-  const result = await sql<{ model: string | null; preferences: unknown }>`
+  const result = await sql<{
+    model: string | null;
+    preferences: unknown;
+    model_revision: string | null;
+    instruction_revision: string | null;
+  }>`
     select (select model from km.knowledge_model_profiles where state='active') model,
-           (select preferences from km.knowledge_instruction_revisions where state='active') preferences
+           (select preferences from km.knowledge_instruction_revisions where state='active') preferences,
+           (select id from km.knowledge_model_profiles where state='active') model_revision,
+           (select id from km.knowledge_instruction_revisions where state='active') instruction_revision
   `.execute(store.tx);
   return result.rows[0]!;
 }
@@ -109,6 +116,7 @@ export async function configureKnowledge(
     await sql`update ${table} set state='active' where id=${operated}`.execute(
       store.tx,
     );
+    await changeEpoch(store.tx, store.tenant);
   } else if (!models && action === "restore") {
     const result =
       await sql`insert into ${table}(tenant_id,id,preferences,restored_from)
