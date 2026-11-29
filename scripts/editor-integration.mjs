@@ -1,3 +1,5 @@
+import { restSource } from "./ingestion/rest.mjs";
+import { pushSnapshot } from "./ingestion/push.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -401,6 +403,52 @@ try {
   await request("GET", "/wiki/pages/" + created, undefined, adminA, 404);
   await request("POST", "/wiki/pages/" + created + "/restore", {}, adminA, 404);
   await request("GET", syncRoute + "/objects", undefined, adminB, 404);
+  const rest = await request("POST", "/ingestion/sources", {
+    spaceId: ingestSpace.id,
+    title: "Fixture adaptador REST",
+  });
+  const restPath = "/ingestion/sources/" + rest.id;
+  const endpoint = "https://example.invalid/catalog";
+  async function restSync(revision, items) {
+    const { cursor } = await request("GET", restPath + "/objects");
+    const snapshot = await restSource(endpoint, {
+      mode: "catalog",
+      request: async () => Response.json({ revision, items, next: null }),
+    });
+    await pushSnapshot({
+      snapshot,
+      source: rest.id,
+      base,
+      session: adminA,
+      mapped: true,
+      expectedSyncCursor: cursor,
+    });
+    return (await request("GET", restPath + "/objects")).objects;
+  }
+  const stable = { id: "stable", title: "Stable REST", text: "Before" };
+  const gone = { id: "gone", title: "Removed REST", text: "Old" };
+  const imported = await restSync("r1", [stable, gone]);
+  const prior = imported.find((row) => row.remote_key === "stable");
+  const removed = imported.find((row) => row.remote_key === "gone");
+  const updated = await restSync("r2", [{ ...stable, text: "After" }]);
+  const current = updated.find((row) => row.remote_key === "stable");
+  assert.equal(current.page_id, prior.page_id);
+  assert.notEqual(current.version, prior.version);
+  assert.equal(
+    updated.find((row) => row.remote_key === "gone").state,
+    "deleted",
+  );
+  await request(
+    "GET",
+    "/wiki/pages/" + removed.page_id,
+    undefined,
+    adminA,
+    404,
+  );
+  await request("GET", restPath + "/objects", undefined, adminB, 404);
+  console.log(
+    "REST source fixture: snapshot, update, deletion and tenant isolation",
+  );
   const assetPath = "/wiki/pages/" + root + "/attachments";
   const captured = await request("POST", assetPath, {
     filename: "origin.txt",

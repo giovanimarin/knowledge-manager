@@ -312,3 +312,7 @@ Fixtures locais exercitam Notion pessoa/bot, GCS identidade e geração, S3 iden
 A revisão de `b6f0e8e` confirmou a linha de base de **85% (14/16)**. O gate G4 continua pendente para Notion, S3 e GCS. O smoke agora exercita divergência entre o vínculo de ACL e o marcador persistente do objeto privado. A política exige ambas as marcas para aceitar a prova. O socket da fixture usa modo 0660 com grupo explícito.
 
 A homologação depende do broker e das identidades delegadas em sandboxes autorizados. A cópia administrada segue como ADR proposta e desabilitada. [Checks da linha de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46175615397)
+
+### Continuação do PR #14 — cobertura prioritária e homologação
+
+**85% ponderado (14/16 aceitas).** N1 30/30, N2 30/30, N3 15/30, N4 10/10. N3.3/N3.4 seguem abertas. A leitura anônima real confirmada de um site e uma API REST não encerra um ciclo G4. A API REST ganhou um runner para documento e catálogo e regressões de snapshot, atualização, exclusão, cursor e isolamento. O bloqueio de origem externa foi trazido ao PKG-05 com a mesma guarda de fixture usada no PKG-06. O head revisado anterior `cb54049` tem 41 testes e 3/3 checks como evidência de base. [Matriz por fonte, evidência pública e intervenções agrupadas](packages/PKG-05-homologation.md).

@@ -1,3 +1,4 @@
+import { connectorEnabled } from "@km/foundation";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import { sql, type TenantTransaction } from "@km/foundation";
@@ -192,6 +193,7 @@ export async function acceptHook(
   ).rows[0];
   if (
     !connection?.webhook_secret ||
+    !connectorEnabled(connection.provider) ||
     !nativeHookProviders.has(connection.provider)
   )
     throw new IdentityError(404);

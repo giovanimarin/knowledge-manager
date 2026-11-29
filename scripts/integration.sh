@@ -16,6 +16,34 @@ use_project() {
   export COMPOSE_PROJECT_NAME="$prefix-$1"
   export KM_ENV_FILE="$scratch/$1.env"
 }
+printf '%s\n' 'knowledge-manager:disposable-smoke:v1' > "$scratch/connector-fixtures"
+chmod 444 "$scratch/connector-fixtures"
+export KM_SMOKE_MARKER="$scratch/connector-fixtures"
+cat > "$scratch/connector-fixtures.yaml" <<'YAML'
+services:
+  api:
+    environment:
+      KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
+      KM_EXECUTION_CLASS: disposable-smoke
+    volumes:
+      - type: bind
+        source: ${KM_SMOKE_MARKER:?}
+        target: /run/km-smoke/connector-fixtures
+        read_only: true
+  worker:
+    environment:
+      KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
+      KM_EXECUTION_CLASS: disposable-smoke
+    volumes:
+      - type: bind
+        source: ${KM_SMOKE_MARKER:?}
+        target: /run/km-smoke/connector-fixtures
+        read_only: true
+YAML
+export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
+if [[ -n "${KM_BUILD_CA:-}" ]]; then
+  export COMPOSE_FILE="$COMPOSE_FILE:$PWD/infra/compose.proxy.yaml"
+fi
 compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
 db() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km "$@"; }
 cleanup() {

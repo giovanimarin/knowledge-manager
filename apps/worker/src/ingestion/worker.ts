@@ -1,5 +1,10 @@
 import { extract, type Attachment } from "./extract.js";
-import { sql, type Dependencies, type TenantTransaction } from "@km/foundation";
+import {
+  sql,
+  unhomologatedLineage,
+  type Dependencies,
+  type TenantTransaction,
+} from "@km/foundation";
 import { advanceProfile, currentEmbedding } from "./profiles.js";
 import { segments, type Block } from "./segments.js";
 
@@ -27,6 +32,7 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
     where p.tenant_id=${tenant} and p.page_id=${job.page_id}
       and p.withdrawn_at is null and (p.expires_at is null or p.expires_at>clock_timestamp())
       and w.deleted_batch is null and o.state='active'
+      and not ${unhomologatedLineage(tenant, job.page_id)}
       and not exists(select from km.ingest_origin_denials d where (d.tenant_id,d.page_id)=(p.tenant_id,p.page_id))
   `.execute(tx)
   ).rows[0];
@@ -98,6 +104,7 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
     where p.tenant_id=${tenant} and p.page_id=${job.page_id} and p.id=${current.id}
       and p.withdrawn_at is null and (p.expires_at is null or p.expires_at>clock_timestamp())
       and w.deleted_batch is null and o.state='active'
+      and not ${unhomologatedLineage(tenant, job.page_id)}
       and not exists(select from km.ingest_origin_denials d where (d.tenant_id,d.page_id)=(p.tenant_id,p.page_id))
   `.execute(tx)
   ).rows.length;

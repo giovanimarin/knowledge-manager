@@ -1,4 +1,8 @@
-import { sql, type TenantTransaction } from "@km/foundation";
+import {
+  sql,
+  unhomologatedLineage,
+  type TenantTransaction,
+} from "@km/foundation";
 import { configuredEmbedding } from "./embedding.js";
 import { embed } from "./segments.js";
 
@@ -64,7 +68,8 @@ export async function backfill(
     await sql<{ digest: string; content: string }>`
     select distinct on (c.digest) c.digest,c.content
     from km.ingest_chunks c join km.ingest_eligible g using (tenant_id,page_id)
-    where (c.attachment_id is null or exists (
+    where not ${unhomologatedLineage(tenant, sql`c.page_id`)}
+      and (c.attachment_id is null or exists (
       select from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
       =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))
     and not exists(select from km.ingest_vectors v

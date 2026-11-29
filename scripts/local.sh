@@ -6,7 +6,7 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-knowledge-manager}"
 env_file="${KM_ENV_FILE:-.env}"
 
 compose() {
-  if [[ -n "${KM_BUILD_CA:-}" ]]; then
+  if [[ -n "${KM_BUILD_CA:-}" && -z "${COMPOSE_FILE:-}" ]]; then
     docker compose -f compose.yaml -f infra/compose.proxy.yaml --env-file "$env_file" "$@"
   else
     docker compose --env-file "$env_file" "$@"

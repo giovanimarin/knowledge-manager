@@ -271,3 +271,5 @@ export function parseTenantProbe(data: unknown) {
   }
   throw new Error("Invalid tenant probe payload");
 }
+
+export { connectorEnabled, unhomologatedLineage } from "./connector-rollout.js";
