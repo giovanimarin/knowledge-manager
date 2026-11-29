@@ -31,7 +31,9 @@ while (!stop.signal.aborted) {
     console.log("Source reconciliation completed.");
   } catch {
     failures++;
-    console.error("Source reconciliation failed; next run will use the current C3 cursor.");
+    console.error(
+      "Source reconciliation failed; next run will use the current C3 cursor.",
+    );
     if (runOnce) process.exitCode = 1;
   }
   if (runOnce) break;
