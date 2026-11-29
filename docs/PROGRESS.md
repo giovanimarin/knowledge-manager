@@ -216,3 +216,133 @@ Rodadas anteriores detectaram importação dupla de Yjs no unitário, licenças 
 - E1/E2/E3/E4 completos; **16/16 subtarefas, validação ponderada 100%**. [GitHub Actions final 46045510041](https://github.com/giovanimarin/knowledge-manager/actions/runs/46045510041) confirmou os três checks obrigatórios; artefatos smoke e audit no head. O smoke registrou CRDT com dois clientes, replay/ACK idempotente, reconexão 44 ms, revogação 7 ms, reinício+sync 3.532 ms e 6/6 Playwright, com regressões 01–03 e isolamento shared/dedicated. Tempos são de fixture, não SLO.
 - Retenção, avisos e vencimentos dependem de agendamento do operador via `scripts/local.sh editor-maintenance`, conforme runbook. Autenticação corporativa real, integrações downstream e escala/hardening de produção permanecem nos pacotes correspondentes.
 - **Pacotes de implementação aceitos: 4/18 (22,2%)**; não equivale a percentual de esforço nem prontidão para produção. Próximo: **PKG-05**, ingestão de conhecimento, extração/conversão, filas, deduplicação, embeddings, conectores e seus testes de isolamento/qualidade. Decompor em marcos/subtarefas e publicar contratos/fixtures antes de implementar, preservar escopo completo e zero serviços pagos sem autorização.
+
+## PKG-05 — plano de execução
+
+Estimativa de 184–320 h do roadmap. Cada marco distribui seu peso igualmente entre quatro subtarefas. Estado inicial 0/16. A branch foi atualizada com o encerramento do PKG-04 integrado no commit `9864958f`.
+
+| Marco e peso | Estimativa | Subtarefas e critérios verificáveis |
+| --- | --- | --- |
+| N1 Fila e geração · 30% | 55–96 h | N1.1 capturar publicação/retirada com recibos; N1.2 ativar com CAS sob concorrência; N1.3 retry e reprocessamento seguro, incluindo crash; N1.4 remover derivados e negar leituras após revogação. |
+| N2 Conteúdo e vetores · 30% | 55–96 h | N2.1 extrair conteúdo limpo conforme política de formato; N2.2 normalizar e segmentar blocos/listas/tabelas/código com offsets e hierarquia; N2.3 deduplicar por hash dentro do tenant mantendo referências; N2.4 gerar embeddings com perfil e verificar pgvector. |
+| N3 Conectores e sincronização · 30% | 55–96 h | N3.1 conexões locais wiki/uploads/crawler/REST; N3.2 adaptadores GitHub/GitLab/Bitbucket; N3.3 adaptadores Drive/SharePoint/OneDrive/Confluence/Notion; N3.4 S3/GCS, cursor incremental, exclusões, limites e ACL de origem. |
+| N4 Evidência · 10% | 19–32 h | N4.1 contratos/fixtures positivas e negativas; N4.2 integração local e isolamento A/B/C; N4.3 regressões 01–04 e três checks; N4.4 evidências G1/G3 e status G4 por provedor. |
+
+[Contratos e plano de testes](packages/PKG-05-contracts.md)
+
+### Implementação e evidências do PKG-05
+
+**Rodada anterior à revisão técnica. Validação ponderada de 70% em 12/16 subtarefas.** Os pesos medem os critérios comprovados na rodada registrada abaixo.
+
+| Marco      | Aceite comprovado | Evidências e pendências                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1 · 30/30 | N1.1–N1.4         | Publicação e retirada com recibos duráveis, CAS, reprocessamento concorrente, retry após falha injetada e reinício real do worker. Leitura revalida a ACL e a revogação de origem impede restauração por lixeira. `2f45c16`, `26ebe96`, `4659c7c`, `117a3d8`.                                                                                                                                                                            |
+| N2 · 15/30 | N2.2–N2.3         | Blocos, tabelas, offsets e deduplicação por hash com referência à origem. N2.1 parcial com PDF textual, OOXML, texto/CSV/Markdown e OCR de imagem com Tesseract em português/inglês. Faltam fixtures para PDF digitalizado e extensões Office legadas. N2.4 parcial com vetor lexical real em pgvector e fixture de Ollama. Faltam a execução de modelo semântico real e perfis versionados por tenant. `f6fe0b0`, `6140bcf`, `480c8f3`. |
+| N3 · 15/30 | N3.1–N3.2         | Crawler e servidor HTTP locais, lotes REST, exclusão, quarentena e protocolos Git com fixtures HTTP. N3.3–N3.4 parciais com fixtures dos adaptadores cloud e object storage. Faltam cursores nativos persistidos, credenciais por tenant, mapeamento das ACLs dos provedores, webhooks e ensaios autenticados G4. `790ae5d`, `feecd1f`, `4c73364`, `8332f68`.                                                                            |
+| N4 · 10/10 | N4.1–N4.4         | Contratos e fixtures publicados antes do código em `cc3ee7e`. Integração local com negativas shared/dedicated e regressões PKG-01 a PKG-04. Relatórios locais e de CI publicados. O estado de G4 está registrado como pendente para os provedores.                                                                                                                                                                                       |
+
+No head `66acc73`, passaram **3/3 checks obrigatórios**. O verify local executou **27 testes em 6,07 s**, sem falhas ou omissões. O smoke registrou **5.574 ms** para recuperar a ingestão no cenário de retry/reinício, **15 segmentos ativos** e **quatro pedidos simultâneos de reprocessamento**. O Tesseract **5.5.0** executou a fixture via socket privado. Os seis cenários Playwright passaram em **6,6 s** e o backup concluiu em **11 s**. O clean smoke também verificou restauração e rejeição de backup incompleto. As métricas descrevem o ambiente descartável do CI. [Três checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46049894119) · [Smoke e G3](https://github.com/giovanimarin/knowledge-manager/actions/runs/46049894119/artifacts/15223533674) · [Auditoria e SBOM](https://github.com/giovanimarin/knowledge-manager/actions/runs/46049894119/artifacts/15225015020)
+
+O ensaio anterior expôs uma fixture de lixeira ambígua e uma dependência nativa com vulnerabilidade crítica na imagem. A fixture de ingestão passou para um espaço próprio. A auditoria permaneceu obrigatória. Mermaid e KaTeX foram atualizados, e o Tesseract passou a rodar sob um processo local separado. [Runbook](packages/PKG-05-runbook.md)
+
+### Resposta à revisão técnica do PR #14
+
+**85% ponderado e 14/16 subtarefas com evidência de aceite local.** N1 30/30, N2 30/30, N3 15/30, N4 10/10. O PR permanece em rascunho com N3.3 e N3.4 abertas. O registro de fechamento do PKG-04 vem da main em `9864958f`, integrado à branch do PR por `e745b15`.
+
+| Subtarefa | Estado | Implementação e evidência |
+| --- | --- | --- |
+| N2.1 | Aceite local comprovado | `ebc299d` e `6f33edb`. O smoke conferiu OCR em PDF de imagem e texto/células/slides de DOC/XLS/PPT gerados a partir de fixtures sintéticas. Conversor e OCR ficam em processo separado. Arquivos malformados foram recusados. `599fa14` acrescentou OCR por página e fixture mista. |
+| N2.4 | Aceite local comprovado | `11ff0f2`, `5ab9528`, `6f33edb`. BGE-M3 no Ollama em CPU, 1.024 dimensões, vetores gravados em pgvector. Concorrência da configuração, troca atômica e preservação do perfil anterior após incompatibilidade foram exercitadas. Os provedores autenticados aprovados permanecem na matriz normativa. |
+| N3.3 | Em validação | `1e3c627` e `e25e072`. Rotação e revogação de credenciais cifradas vinculadas a um agente C1. Drive e Graph têm adaptadores de ACL com interseção no servidor. A cobertura equivalente de ACL dos demais provedores e os ensaios G4 continuam abertos. |
+| N3.4 | Em validação | `8bee6d7`, `5ab9528`, `adbb854`, `599fa14`. Checkpoints nativos do Drive e do Graph, exclusão prioritária, confirmação de sinais e webhooks de GitHub/GitLab/Bitbucket. Permanecem abertos os webhooks nativos fora do Git e os fluxos nativos específicos dos outros provedores. |
+
+**G1/G3 comprovados na rodada `6f33edb`.** Os três checks passaram. O smoke aprovou seis cenários Playwright em **5,7 s** e rodou as regressões PKG-01 a PKG-04. Recuperação da ingestão em **6.541 ms**, **19 segmentos** e **quatro pedidos concorrentes**. Backup em **9 s**, restauração em **13 s**. O BGE-M3 (digest `7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab`) produziu similaridade **0,8681** para a paráfrase pt/en e **0,2950** para o texto distinto em **1.920 ms**. Valores medidos em fixtures descartáveis. [Checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259) · [Smoke, G3 e modelo](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259/artifacts/15226450347) · [Auditoria/SBOM](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259/artifacts/15224439965)
+
+A rodada `8bee6d7` detectou descarte dos cabeçalhos de assinatura pelo proxy. A correção encaminha a prova apenas nas rotas de webhook. O verify local do código `599fa14` executou **30 testes em 6,08 s**, sem falhas ou omissões, incluindo recuperação de cursor após falha de leitura.
+
+**G4 autenticado pendente.** Fixtures de protocolo e credenciais sintéticas cobrem as operações locais identificadas no runbook. Nenhuma conta autenticada de provedor foi usada nesta rodada. [Contratos](packages/PKG-05-contracts.md) · [Runbook e matriz por provedor](packages/PKG-05-runbook.md)
+
+### Revisão por provedor do head `8d07ff6`
+
+A nova rodada preserva o aceite local de N2.1/N2.4. N3.3 e N3.4 seguem em validação. A última linha de base aceita permanece **85% ponderado (14/16)** até a conclusão da nova rodada e dos critérios abertos.
+
+| Provedor | Prova local positiva e negativa adicionada |
+| --- | --- |
+| GitHub | Checkpoint da árvore, permissão efetiva da conta e recusa após perda de leitura. Teste HTTP em `tests/ingestion-git.test.mjs`. |
+| GitLab | Commit pinado, páginas da árvore e associação ativa com papel suficiente. Guest e associação ausente não autorizam importação. |
+| Bitbucket | Commit e permissões vinculados ao repositório e à conta. Inventário incompleto e continuação fora da origem são recusados. |
+| Drive | Changes API, token do canal e replay por número da mensagem. Quarentena de derivados com cursor e geração da credencial. |
+| SharePoint | Graph delta, ID repetido seguido de tombstone e verificação de ACL mesmo sem URL de download. Validação da inscrição e do clientState no smoke. |
+| OneDrive | Graph delta e negação de ACL ou continuação fora da origem. Validação da inscrição e do clientState no smoke. |
+| Confluence | Polling CQL e prova de leitura para cada conta mapeada. Negativa ou resposta ambígua bloqueiam a importação. |
+| Notion | Polling paginado, confirmação direta da ausência e HMAC. Acesso à integração não autoriza pessoas locais. |
+| S3 | HEAD público para a versão listada, GET condicional, retry e evento SNS assinado. Versão divergente e acesso privado impedem a disponibilização. |
+| GCS | HEAD público para a geração listada, retry e Pub/Sub autenticado. Geração divergente, audiência inválida e acesso privado seguem em quarentena. |
+
+`4b98be4`, `803910c`, `14a408b`, `f4a5f62`, `f6fd7f3` e `8ed2a77` registram a implementação. O primeiro smoke encontrou uma sessão C ausente na fase compartilhada. A fixture passou a validar os IDs de fontes de A na fase dedicada, usando a sessão real de C. Os testes de rotação e revogação usam credenciais sintéticas para cada provedor. [Falha intermediária](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161600837) · [Contrato](packages/PKG-05-contracts.md) · [Matriz operacional](packages/PKG-05-runbook.md#cobertura-por-provedor)
+
+G4 autenticação real **pendente para todos os provedores**. Continua aberta a entrega autorizada de conteúdo quando as fontes Notion, S3 ou GCS não oferecem uma prova suficiente de ACL privada na operação configurada. O polling CQL é o caminho atual para Confluence com credenciais REST.
+
+Na rodada `f6fd7f3`, os **três checks obrigatórios passaram**, com regressões PKG-01 a PKG-04, seis cenários Playwright em **7,3 s** e isolamento bidirecional A/B/C. O smoke verificou credenciais sintéticas de todos os provedores, Graph básico, canais Drive, HMAC Notion, SNS assinado, Pub/Sub com OIDC e a quarentena em resposta à negativa de origem. A ingestão recuperou em **6.995 ms** com **20 segmentos** e **quatro pedidos concorrentes**. Backup em **10 s** e restauração em **14 s**. [Três checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506) · [Smoke e G3](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506/artifacts/15270187794) · [Auditoria e SBOM](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161889506/artifacts/15270505905)
+
+Os commits `8ed2a77`, `f8332a3` e `40c40d1` reforçam reconciliação Graph/Notion, mapeamento gerenciado e repetição do mesmo recibo após perda de resposta. O `pnpm verify` local de `40c40d1` passou com **38 testes**, em **6,88 s** na etapa de testes, sem falhas ou omissões.
+
+### Autorização privada após a revisão de `15d8c0b`
+
+**N3.3 e N3.4 permanecem abertas. A linha de base aceita é 85% (14/16).** A [proposta de decisão arquitetural](decisions/pkg-05-private-authorization-proposal.md) documenta a prova por identidade na origem e a alternativa de cópia administrada explícita. A custódia de credenciais por pessoa ou papel, a política de confiança e a transferência para gestão local aguardam decisão. G4 autenticado segue pendente para todos os provedores.
+
+| Provedor | Cobertura reforçada no smoke | Critério ainda aberto |
+| --- | --- | --- |
+| Notion | Agente com credencial e pessoa mapeada não consegue promover a página privada, inclusive com marcador público incompatível. | Vincular e revalidar uma credencial da própria pessoa, quando disponível no plano autorizado. |
+| S3 | Evidência pública vinculada ao ETag, leitura pelo membro mapeado, negativa ao outro usuário com papel local, retirada de derivados e replay concorrente. | Provar leitura privada da versão com principal ou papel federado, sob delegação aprovada. |
+| GCS | Evidência pública vinculada à geração, interseção com ACL local, negação por versão ambígua, retirada de derivados e replay concorrente. | Provar leitura privada da geração com OAuth da identidade vinculada. |
+
+O CI anterior aprovou A/B/C no head `15d8c0b`. Esta rodada acrescenta `2dd2056` e `3edd842`. O aceite dos novos cenários depende da execução no head revisado. [Linha de base do CI](https://github.com/giovanimarin/knowledge-manager/actions/runs/46162393378)
+
+O smoke de `cf77a1d` encontrou um deadlock PostgreSQL durante o replay concorrente da revogação, entre o lock compartilhado da autenticação do agente e a atualização de `policy_epoch`. `24557b2` ordena o lock de mutação antes dos locks de autenticação do serviço. O cenário concorrente permanece ativo. [Execução que detectou o deadlock](https://github.com/giovanimarin/knowledge-manager/actions/runs/46165226036)
+
+### Implementação local da direção nativa após `97293fe`
+
+N3.3 e N3.4 seguem abertas. A linha de base aceita é **85% (14/16)**. Os commits `ca52a03` e `59a8261` implementam provas delegadas vinculadas ao escopo e revalidação antes de ler conteúdo e derivados. OAuth/STS/PAT reais e o broker de delegação autorizado permanecem pendentes de G4. Nenhuma custódia de credencial pessoal foi habilitada. [Runbook](packages/PKG-05-runbook.md#verificador-privado) · [ADR proposta de cópia administrada](decisions/pkg-05-managed-copy-proposal.md)
+
+Fixtures locais exercitam Notion pessoa/bot, GCS identidade e geração, S3 identidade STS, versão e KMS negado. O smoke usa outro processo para os retornos de prova e inclui expirado, replay, erro, versão de política divergente, agente sem leitura e perda de autorização após publicação. O novo resultado depende dos checks do head revisado.
+
+### Endurecimento antes de G4
+
+A revisão de `b6f0e8e` confirmou a linha de base de **85% (14/16)**. O gate G4 continua pendente para Notion, S3 e GCS. O smoke agora exercita divergência entre o vínculo de ACL e o marcador persistente do objeto privado. A política exige ambas as marcas para aceitar a prova. O socket da fixture usa modo 0660 com grupo explícito.
+
+A homologação depende do broker e das identidades delegadas em sandboxes autorizados. A cópia administrada segue como ADR proposta e desabilitada. [Checks da linha de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46175615397)
+
+### Continuação do PR #14 — cobertura prioritária e homologação
+
+**85% ponderado (14/16 aceitas).** N1 30/30, N2 30/30, N3 15/30, N4 10/10. N3.3/N3.4 seguem abertas. A leitura anônima real confirmada de um site e uma API REST não encerra um ciclo G4. A API REST ganhou um runner para documento e catálogo e regressões de snapshot, atualização, exclusão, cursor e isolamento. O bloqueio de origem externa foi trazido ao PKG-05 com a mesma guarda de fixture usada no PKG-06. O head revisado anterior `cb54049` tem 41 testes e 3/3 checks como evidência de base. [Matriz por fonte, evidência pública e intervenções agrupadas](packages/PKG-05-homologation.md).
+
+### Laboratório público de G4
+
+Workflow dedicado para sites, REST e GitHub público, com referências sintéticas imutáveis e execução manual. O protocolo separa conectividade, leitura real, reconciliação C3, isolamento A/B/C, retirada administrada e revogação nativa. O resultado por operação fica no artefato do workflow e no PR #14. PKG-05 permanece em 85% (14/16) até os critérios integrais de N3.3/N3.4 e revisão G4. [Procedimento](packages/PKG-05-homologation.md#laboratório-público-controlado-no-actions).
+
+No [run público](https://github.com/giovanimarin/knowledge-manager/actions/runs/46311928436), Sites (3 páginas por revisão) e REST (2 registros em 2 páginas por revisão) passaram por leitura real, ingestão/publicação, reconciliação, conflito de cursor, retirada C1 e isolamento A/B/C. A API GitHub anônima retornou 403 naquele run. A nova seleção GitHub isolada usa token efêmero de leitura na API e compara os bytes com download raw anônimo. O artefato correspondente e a conclusão desse ensaio ficam no PR. Revogação nativa e provedores autenticados seguem sujeitos a G4.
+
+O [ensaio GitHub público isolado](https://github.com/giovanimarin/knowledge-manager/actions/runs/46312323919/artifacts/15329549438) passou com checkpoint nativo nas duas revisões e SHA-256 coincidente em API/raw anônimo. Sites, REST e GitHub público têm evidência real de reconciliação, publicação/indexação e isolamento. A retirada de acesso comprovada foi administrada pelo KM. N3.3/N3.4 e G4 global permanecem pendentes de permissões nativas, sandboxes autenticados e revisão formal. O percentual não muda.
+
+### Revisão de granularidade
+
+**91,19% de progresso granular; 85% (14/16) de aceite histórico integral.** N1, N2 e N4 mantêm 30/30, 30/30 e 10/10. N3 mantém 30 pontos, com 15 já aceitos em N3.1/N3.2, mais 3,28125 parciais em N3.3 e 2,90625 em N3.4. Nenhum provedor foi admitido em produção. Homologação pública é evidência de operação real; homologação autenticada e aceite G4 seguem abertos por provedor. [Matriz por operação e reconciliação](packages/PKG-05-homologation.md#pontuação-granular-por-operação) · [Padrão para próximos pacotes](packages/connector-progress.md).
+
+A auditoria corrigiu raiz ausente do crawler (sem inventário vazio autoritativo) e expiração ambígua em ACL GitLab. O laboratório privado ficou automatizado até as fronteiras de autorização externas; falta configurar ambiente protegido, sandbox e identidades. GCS/S3 têm pré-ensaio executável de prova nativa com credenciais efêmeras. [Auditoria e intervenções consolidadas](packages/PKG-05-authenticated-gates.md).
+
+A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O runner gerenciado retira o conteúdo pelo fluxo C3 com cursor e geração atestados. Um blob isolado com 404 continua falha de leitura, distinto da perda da fonte.
+
+### Implementação primeiro — estado do PKG-05
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria. |
+| Validação automatizada essencial | Evidência no verify e nos checks obrigatórios do head, com testes de escopo, replay, revogação, credenciais temporárias e reconciliação. |
+| Homologação funcional | Três fluxos públicos exercitados (Sites, REST e GitHub). Ensaios autenticados restantes em H2. |
+| Segurança real | Negativas e isolamento comprovados no KM descartável; revogação e rotação nativas e revisão G4 por provedor pendentes. |
+| Prontidão produtiva externa | **0/12 conectores externos liberados**. G4 e rollout seguem bloqueantes. |
+
+A linha histórica de **85% de aceite integral e 91,19% granular** permanece acima. Esses valores usam critérios mistos antigos e não são substituídos pelo indicador de código. [Auditoria de implementação](packages/PKG-05-implementation.md) · [Método global](specification/delivery.md) · [Fila final e MVP](FINAL-HOMOLOGATION.md).
+
+**Continuidade PKG-06.** O PR #15 continua empilhado em `feat/pkg-05`. Validar a nova base com C1/C3, broker e runner sob configuração descartável e manter fontes não homologadas inelegíveis. Implementar recuperação e respostas com os contratos internos sem aguardar sandboxes G4; manter as campanhas de modelo/RAG e a evidência nativa no backlog H3. Nenhum merge nem ativação é implícito.

@@ -1,3 +1,5 @@
+import type { IncomingHttpHeaders } from "node:http";
+import { acceptHook } from "../ingestion/hooks.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { Dependencies, sql, type TenantTransaction } from "@km/foundation";
 import {
@@ -230,6 +232,7 @@ export class Sessions {
       actor: Actor,
     ) => Promise<T>,
     touch = true,
+    lockKnowledgeMutation = false,
   ) {
     const match =
       typeof authorization === "string" &&
@@ -253,6 +256,13 @@ export class Sessions {
       if (!initial) throw denied();
       await this.limit(t.tenant, `service:${initial.id}`, 120);
       return this.dependencies.inTenant(t.tenant, async (tx) => {
+        if (lockKnowledgeMutation) {
+          // ACL withdrawal updates the organization epoch. Serialize before
+          // taking share locks during service authentication.
+          await sql`select pg_advisory_xact_lock(71189004,hashtext(${t.tenant}))`.execute(
+            tx,
+          );
+        }
         const service = await resolve(tx);
         if (!service || service.id !== initial.id) throw denied();
         const result = await operation(tx, t.tenant, {
@@ -281,6 +291,19 @@ export class Sessions {
         );
       return operation(tx, t.tenant, { kind: "member", member: principal });
     });
+  }
+
+  async ingestionHook(
+    tenant: string,
+    source: string,
+    headers: IncomingHttpHeaders,
+    raw: Buffer | undefined,
+    validationToken: string | null,
+  ) {
+    await this.limit(tenant, `ingestion-hook:${source}`, 60);
+    return this.dependencies.inTenant(tenant, (tx) =>
+      acceptHook(tx, tenant, source, headers, raw, validationToken),
+    );
   }
 
   async refresh(value: unknown) {

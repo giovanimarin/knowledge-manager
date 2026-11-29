@@ -1,0 +1,51 @@
+name: PKG-05 private homologation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  github-private:
+    if: >-
+      github.repository == 'giovanimarin/knowledge-manager' &&
+      github.event.repository.private == false &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/pkg-05') ||
+      (github.event.pull_request.number == 14 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'feat/pkg-05' &&
+      github.event.label.name == 'pkg05-private-homologation'))
+    environment: pkg05-private
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.3
+      - run: pnpm install --frozen-lockfile
+      - run: cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
+      - run: bash scripts/homologation/public.sh private
+        env:
+          KM_PRIVATE_REPO: ${{ vars.KM_PRIVATE_REPO }}
+          KM_PRIVATE_HOOK_ID: ${{ vars.KM_PRIVATE_HOOK_ID }}
+          KM_PRIVATE_ZERO_COST: ${{ vars.KM_PRIVATE_ZERO_COST }}
+          KM_PRIVATE_CONTROL: ${{ secrets.KM_PRIVATE_CONTROL }}
+          KM_PRIVATE_ROTATED: ${{ secrets.KM_PRIVATE_ROTATED }}
+          KM_PRIVATE_READER: ${{ secrets.KM_PRIVATE_READER }}
+          KM_PRIVATE_DENIED: ${{ secrets.KM_PRIVATE_DENIED }}
+          KM_PRIVATE_WEBHOOK_SECRET: ${{ secrets.KM_PRIVATE_WEBHOOK_SECRET }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: pkg05-private-homologation
+          path: artifacts/pkg05-private

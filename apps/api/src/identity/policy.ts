@@ -1,4 +1,12 @@
-import { sql, type TenantTransaction } from "@km/foundation";
+import {
+  verifyPrivate,
+  type PrivateScope,
+} from "../ingestion/private-proof.js";
+import {
+  sql,
+  unhomologatedLineage,
+  type TenantTransaction,
+} from "@km/foundation";
 import { IdentityError, id, string } from "./security.js";
 import type { Actor } from "./sessions.js";
 
@@ -65,8 +73,9 @@ export async function assess(
   const member = actor.kind === "member" ? actor.member.id : null;
   const client = actor.kind === "service" ? actor.service.id : null;
   const steppedUp = actor.kind === "member" && actor.member.stepped_up;
-  const rows = (
-    await sql<{ effect: string }>`
+  const localEffects = async () =>
+    (
+      await sql<{ effect: string }>`
     with recursive groups(id) as (
       select group_id from km.identity_group_members where tenant_id=${tenant} and member_id=${member}
       union select e.parent_id from km.identity_group_edges e join groups g on g.id=e.child_id
@@ -76,24 +85,89 @@ export async function assess(
       union select r.id,r.parent_id,r.classification from km.identity_resources r join lineage l on l.parent_id=r.id
       where r.tenant_id=${tenant}
     ) select g.effect from km.identity_grants g join km.identity_roles r on (g.tenant_id,g.role_id)=(r.tenant_id,r.id)
-    where g.tenant_id=${tenant} and (g.member_id=${member} or g.client_id=${client} or g.group_id in (select id from groups))
+    where not exists(select 1 from km.ingest_origin_denials d join lineage l on l.id=d.page_id
+       where d.tenant_id=${tenant})
+    and not ${unhomologatedLineage(tenant, sql`${request.resource}::uuid`)}
+    and not exists(select from km.ingest_origin_acl a join lineage l on l.id=a.page_id
+      join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
+      where a.tenant_id=${tenant} and (s.revoked_at is not null or
+        not(coalesce(${member}::uuid=any(a.member_ids),false) or coalesce(${client}::uuid=s.runner_id,false))))
+    and g.tenant_id=${tenant} and (g.member_id=${member} or g.client_id=${client} or g.group_id in (select id from groups))
       and ${request.action}=any(r.actions)
       and (g.resource_id is null or g.resource_id in (select id from lineage))
       and (${request.resource}::uuid is null or exists(select from lineage))
-      and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
+      and g.valid_from<=clock_timestamp() and (g.valid_until is null or g.valid_until>clock_timestamp())
       and (g.channel is null or g.channel=${request.channel}) and (g.purpose is null or g.purpose=${request.purpose})
       and (g.effect='deny' or not g.require_step_up or ${steppedUp})
       and (not ${request.external} or not exists(select from lineage where classification in ('confidential','restricted')))
   `.execute(tx)
-  ).rows;
+    ).rows;
   const admin =
     actor.kind === "member" &&
     actor.member.admin &&
     request.action.startsWith("identity.") &&
     request.resource === null;
-  return (
+  const allowed = (rows: { effect: string }[]) =>
     (admin || rows.some((row) => row.effect === "allow")) &&
-    !rows.some((row) => row.effect === "deny")
+    !rows.some((row) => row.effect === "deny");
+  if (!allowed(await localEffects())) return false;
+  if (!request.resource) return true;
+  const remote = await verifyPrivateLineage(
+    tx,
+    tenant,
+    request.resource,
+    member,
+  );
+  return remote === null || (remote && allowed(await localEffects()));
+}
+
+async function verifyPrivateLineage(
+  tx: TenantTransaction,
+  tenant: string,
+  resource: string,
+  member: string | null,
+) {
+  async function bindings() {
+    return (
+      await sql<PrivateScope>`
+      with recursive lineage(id,parent_id) as (
+        select id,parent_id from km.identity_resources where tenant_id=${tenant} and id=${resource}
+        union select r.id,r.parent_id from km.identity_resources r join lineage l on l.parent_id=r.id
+        where r.tenant_id=${tenant}
+      )
+      , protected_pages(id) as (
+        select a.page_id from km.ingest_origin_acl a join lineage l on l.id=a.page_id
+        where a.tenant_id=${tenant} and a.proof_mode='native-private'
+        union
+        select i.page_id from km.ingest_objects i join lineage l on l.id=i.page_id
+        where i.tenant_id=${tenant} and i.proof_required
+      )
+      select ${tenant}::uuid as tenant,s.id as source,s.provider,s.target,i.remote_key as object,i.version,
+        ${member}::uuid as member,m.value->>'remote' as principal,t.policy_epoch::text as policy,
+        s.credential_version as "credentialVersion"
+      from protected_pages p
+      left join km.ingest_origin_acl a on a.tenant_id=${tenant} and a.page_id=p.id
+        and a.proof_mode='native-private'
+      left join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
+      left join km.organizations t on t.tenant_id=a.tenant_id
+      left join km.ingest_objects i on (i.tenant_id,i.source_id,i.page_id)=(a.tenant_id,a.source_id,a.page_id)
+        and i.state='draft' and i.proof_required and s.revoked_at is null and t.state='active'
+      left join lateral jsonb_array_elements(s.principal_mapping) m(value) on m.value->>'member'=${member}
+      order by source,object,principal
+    `.execute(tx)
+    ).rows;
+  }
+  const before = await bindings();
+  if (!before.length) return null;
+  if (
+    !member ||
+    before.some((proof) => !proof.object || !proof.principal || !proof.target)
+  )
+    return false;
+  const valid = await Promise.all(before.map(verifyPrivate));
+  return (
+    valid.every(Boolean) &&
+    JSON.stringify(before) === JSON.stringify(await bindings())
   );
 }
 

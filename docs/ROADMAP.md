@@ -35,3 +35,9 @@ Antes de implementar cada fronteira, revisar a [decomposição por capabilityId]
 - **PKG-01:** fundação sintética, workflows obrigatórios e smoke/restore local. A aplicação do modelo de tenant começa no pacote seguinte.
 - **PKG-02:** primeiro marco executável shared e dedicated da fundação de identidade/acesso. Shared executa A e B no mesmo PostgreSQL com papel de aplicação sujeito a RLS, negativos de leitura/escrita e revogação em sessão ativa. Demonstrar escala horizontal de API/workers com duas réplicas e leases/quotas preservados sob carga sintética. Dedicated inicia C em stack independente com app, workers, banco, storage, índice, fila e credenciais isolados. Provar bloqueio entre stacks e publicar roteiro e resultados. Serviços de domínio posteriores ampliam essa topologia.
 - **PKG-14:** provisionamento IaC e prova operacional completa dos modos, incluindo migração, restore, carga e hardening com A/B/C e funcionalidades da V1.
+
+Para novos pacotes com conectores, acompanhar operações por conector com a [granularidade de evidência, pesos e aceite](packages/connector-progress.md), preservando os pesos normativos do pacote e a separação entre implementação, ensaio e prontidão.
+
+## Desenvolvimento e homologação final
+
+O avanço entre pacotes segue a implementação e a automação essencial da dependência. G4, testes manuais abrangentes, campanhas normativas e G5 permanecem exigidos para aceite e produção, com ordem e evidências definidas no [backlog central](FINAL-HOMOLOGATION.md). Os cinco indicadores independentes e os critérios de conclusão para desenvolvimento estão na [metodologia](specification/delivery.md).

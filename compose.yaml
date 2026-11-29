@@ -63,8 +63,10 @@ services:
 
   api:
     <<: *app
+    group_add: ["${KM_PRIVATE_PROOF_GID:-1000}"]
     environment:
       <<: *app-env
+      KM_PRIVATE_PROOF_SOCKET: ${KM_PRIVATE_PROOF_SOCKET:-}
       KM_CLAMD_SOCKET: ${KM_CLAMD_SOCKET:-}
     volumes:
       - storage:/var/lib/km
@@ -72,12 +74,30 @@ services:
         source: ${KM_SCAN_DIR:-./infra}
         target: /km-scan
         read_only: true
+      - type: bind
+        source: ${KM_PRIVATE_PROOF_DIR:-./infra}
+        target: /km-proof
+        read_only: true
     build:
       context: .
       target: runtime
 
   worker:
     <<: *app
+    environment:
+      <<: *app-env
+      KM_INGEST_EMBED_SOCKET: ${KM_INGEST_EMBED_SOCKET:-}
+      KM_INGEST_EMBED_URL: ${KM_INGEST_EMBED_URL:-}
+      KM_INGEST_EMBED_CATALOG: ${KM_INGEST_EMBED_CATALOG:-}
+      KM_INGEST_EMBED_MODEL: ${KM_INGEST_EMBED_MODEL:-}
+      KM_INGEST_EMBED_DIMENSION: ${KM_INGEST_EMBED_DIMENSION:-}
+      KM_INGEST_OCR_SOCKET: ${KM_INGEST_OCR_SOCKET:-}
+    volumes:
+      - storage:/var/lib/km
+      - type: bind
+        source: ${KM_OCR_DIR:-./infra}
+        target: /km-ocr
+        read_only: true
     command: [node, worker/dist/main.js]
     healthcheck:
       <<: *health
