@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 import { crawlSource } from "../ingestion/crawler.mjs";
 import { gitSource } from "../ingestion/git.mjs";
 import { restSource } from "../ingestion/rest.mjs";
@@ -179,10 +180,28 @@ if (mode === "shared") {
         gone = find(initial, "gone");
       assert.equal(stable?.state, "draft");
       assert.equal(gone?.state, "draft");
-      assert.equal(
-        (await call("GET", "/wiki/pages/" + stable.page_id)).id,
-        stable.page_id,
+      const page = await call("GET", "/wiki/pages/" + stable.page_id);
+      assert.equal(page.id, stable.page_id);
+      const original = first.files.find(
+        (file) => file.remoteKey === keys.stable,
       );
+      assert.equal(
+        hash(page.content),
+        hash(await first.read(original)),
+        "stored upstream bytes",
+      );
+      await call("POST", "/editor/pages/" + page.id + "/publication", {
+        body: { revision: page.revision, expectedRevision: page.revision },
+      });
+      const chunksPath = "/ingestion/pages/" + page.id + "/chunks";
+      let chunks;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        chunks = await call("GET", chunksPath);
+        if (chunks.length) break;
+        await setTimeout(500);
+      }
+      assert.ok(chunks.length, "published source should be indexed");
+      await call("GET", chunksPath, { token: adminB, status: 404 });
       await call("GET", prefix + "/objects", { token: adminB, status: 404 });
       await call("GET", "/wiki/pages/" + stable.page_id, {
         token: adminB,
@@ -190,7 +209,7 @@ if (mode === "shared") {
       });
       mark("real-ingestion-and-shared-tenant-denial");
       const repeat = await inventory(name, refs[0]);
-      assert.equal((await sync(repeat, initial)).length, 0);
+      assert.equal(await sync(repeat, initial), 0);
       assert.equal((await read()).cursor, initial.cursor);
       mark("no-change-no-checkpoint-drift");
       const second = await inventory(name, refs[1]);
@@ -218,17 +237,18 @@ if (mode === "shared") {
       await call("DELETE", prefix + "/connection");
       await call("GET", "/wiki/pages/" + stable.page_id, { status: 404 });
       await call("GET", prefix + "/objects", { status: 404 });
+      await call("GET", chunksPath, { status: 404 });
       mark("km-administered-withdrawal");
       evidence.sourceId = source.id;
       evidence.status = "passed";
     } catch (error) {
       evidence.status = "failed";
       // No response payloads, authorization headers or credential values.
-      evidence.failure =
-        error.name === "AssertionError"
-          ? error.message.split("\n")[0]
-          : error.message;
-      console.error(name + ": " + evidence.failure);
+      evidence.failure = {
+        after: evidence.checks.at(-1) ?? "setup",
+        message: error.message,
+      };
+      console.error(name + ": " + JSON.stringify(evidence.failure));
     }
     save();
   }
@@ -251,4 +271,5 @@ if (mode === "shared") {
     result.checks.push("dedicated-tenant-denial-both-directions");
   }
   save();
+  console.log(JSON.stringify(report));
 } else throw new Error("Expected shared or dedicated run");
