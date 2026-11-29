@@ -31,3 +31,18 @@ test("crawler uses same-origin HTML, honors robots and strips active text", asyn
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("missing crawler root never produces an authoritative empty inventory", async () => {
+  for (const status of [404, 410]) {
+    await assert.rejects(
+      crawlSource("https://example.invalid/sitemap", {
+        delay: 0,
+        request: async (url) =>
+          url.pathname === "/robots.txt"
+            ? new Response("", { status: 404 })
+            : new Response("", { status }),
+      }),
+      /retaining previous inventory/,
+    );
+  }
+});

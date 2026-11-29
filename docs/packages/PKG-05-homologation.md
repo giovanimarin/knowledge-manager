@@ -59,3 +59,33 @@ Sites e REST concluíram o ciclo público no [run 46311928436](https://github.co
 O [ensaio GitHub isolado](https://github.com/giovanimarin/knowledge-manager/actions/runs/46312323919/artifacts/15329549438) passou com dois documentos por revisão. Validou árvore completa, visibilidade pública, igualdade de SHA-256 entre API e raw anônimo, publicação e índice, no-op, atualização, inclusão, tombstone, recuperação após conflito de cursor, checkpoint Git, retirada C1 e A/B/C. O relatório anterior de Sites e REST e este relatório GitHub são evidências complementares de upstream real em implantação descartável. A falha anterior do API anônimo permanece no histórico.
 
 Para a próxima rodada, use o procedimento autenticado acima com um recurso privado por provedor e dois principais. As negativas obrigatórias são perda de acesso à origem com a credencial de execução ainda válida (GitHub), rejeição de geração sob principal delegado (GCS) e rejeição de VersionId/ETag sob identidade STS distinta (S3). Exercite rotação e confirmação de eventos reais no laboratório, incluindo replays. Nenhuma dessas capacidades foi homologada pelo ensaio público.
+
+## Pontuação granular por operação
+
+Os códigos e pesos estão no [padrão de acompanhamento](connector-progress.md). Uma letra indica crédito comprovado. Um travessão indica operação sem crédito. A coluna de laboratório distingue acesso externo real de fixture. `A` em F não é uma operação válida: a ACL da origem pertence a S. Retirada administrada pelo KM dá crédito à fronteira local de isolamento (I), sem crédito à revogação nativa (N). Rotação sem evento real ou evento sem rotação não atende E.
+
+| Grupo / conector | I 25 | T 20 | F 25 | S 20 | G 10 | Total | Evidência e limite |
+| --- | --- | --- | --- | --- | --- | ---: | --- |
+| N3.1 Sites | LUCA | LUCA | LUCR | I | — | 75% | [Origem e ciclo público](https://github.com/giovanimarin/knowledge-manager/actions/runs/46311928436/artifacts/15330357307); sem mecanismo de webhook/credencial na fonte anônima. ACL nativa fora do KM em aberto |
+| N3.1 REST | LUCA | LUCA | LUCR | I | — | 75% | Mesmo artefato, catálogo público. Sem webhook/rotação em modo anônimo; não extrapolar ao modo autenticado |
+| N3.1 Wiki/uploads | LUCA | LUCA | LUCR | AI | — | 80% | Regressão C1/C3 com publicação real no KM, sem provedor externo para G4, revogação externa ou webhook |
+| N3.2 GitHub | LUCA | LUCA | LUCR | I | — | 75% | [Árvore real, API/raw e checkpoint](https://github.com/giovanimarin/knowledge-manager/actions/runs/46312323919/artifacts/15329549438); permissão e eventos privados pendentes |
+| N3.2 GitLab | LUCA | LUCA | — | — | — | 45% | Fixture de identidade, inventário/retry e replay; nenhum G4 real |
+| N3.2 Bitbucket | LUCA | LUCA | — | — | — | 45% | Fixture de UUID/ACL, inventário/retry e replay; nenhum G4 real |
+| N3.3.1 Drive | LUCA | LUCA | — | — | — | 45% | Fixture com Changes, ACL explícita e canal de notificação |
+| N3.3.2 SharePoint | LUCA | LUCA | — | — | — | 45% | Fixture Graph delta, ACL explícita e subscription; ensaio no site pendente |
+| N3.3.3 OneDrive | LUCA | LUCA | — | — | — | 45% | Mesmo protocolo Graph com fixture de drive; ensaio OneDrive próprio pendente |
+| N3.3.4 Confluence | LUCA | LUCA | — | — | — | 45% | Fixture de CQL/permissão efetiva; webhook fora do adaptador, polling é o mecanismo aplicável, sem crédito automático |
+| N3.3.5 Notion | LUC | LUCA | — | — | — | 38,75% | Prova PAT por pessoa existe e tem fixture; crédito I-A retido até vincular broker e identidade verificáveis no workspace |
+| N3.4.1 GCS | LUC | LUCA | — | — | — | 38,75% | Geração, Pub/Sub e negações em fixture; falta delegação verificada para fechar I-A |
+| N3.4.2 S3 | LUC | LUCA | — | — | — | 38,75% | VersionId/ETag, SNS e negativas STS em fixture; falta delegação verificada para fechar I-A |
+
+As evidências automatizadas e as fronteiras de prova estão no [clean smoke da linha de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46312651347) e no [runbook por provedor](PKG-05-runbook.md#cobertura-por-provedor). Nenhum conector desta revisão ganha admissão produtiva. Wiki/uploads conservam o aceite nativo anterior.
+
+**Reconciliação de pesos.** N1 30, N2 30, N3 30, N4 10. N3.1/N3.2 conservam seus 15 pontos históricos e são detalhados acima para transparência, sem dupla contagem. As duas subtarefas abertas dividem os 15 pontos restantes em 7,5 pontos cada. N3.3 divide 7,5 por cinco (1,5 por conector); N3.4 divide 7,5 por dois (3,75 por conector). N3.3 = 3,28125; N3.4 = 2,90625. Progresso granular = 85 + 3,28125 + 2,90625 = **91,1875%**. A linha de base de aceite integral continua **85% e 14/16**. A diferença de 6,1875 p.p. é crédito parcial de engenharia e testes das subtarefas abertas, sem aceite G4 ou prontidão produtiva.
+
+Dos 15 pontos reavaliados, **3,1875** são implementação, **3,0000** são testes automatizados e **0** é homologação real nas subtarefas N3.3/N3.4. Isso separa engenharia, ensaios e liberação. A prontidão produtiva externa continua bloqueada.
+
+## Laboratório autenticado reproduzível
+
+A [auditoria](PKG-05-authenticated-gates.md) distingue lacunas de implementação, evidência de fixture, ensaio real e insumos humanos. Ela inclui o workflow privado e o comando de prova de storage, com os limites explícitos de ambos.

@@ -103,7 +103,11 @@ export async function crawlSource(
     if (visited.size > 75) throw new Error("Crawl snapshot exceeds bounds");
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     const response = await get(url);
-    if (response.status === 404 || response.status === 410) continue;
+    if (response.status === 404 || response.status === 410) {
+      if (url.href === initial.href)
+        throw new Error("Crawl root unavailable; retaining previous inventory");
+      continue;
+    }
     if (!response.ok) throw new Error("Crawl failed: " + response.status);
     if (
       !/^text\/(?:html|plain)\b/i.test(

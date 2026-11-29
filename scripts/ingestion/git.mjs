@@ -153,12 +153,23 @@ export async function gitSource({
       const { value: member } = await get(
         projectPath + "/members/all/" + principal,
       );
+      const expiration =
+        member.expires_at == null ? null : Date.parse(member.expires_at);
+      if (
+        expiration !== null &&
+        (typeof member.expires_at !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(member.expires_at) ||
+          !Number.isFinite(expiration) ||
+          new Date(expiration).toISOString().slice(0, 10) !==
+            member.expires_at ||
+          expiration <= Date.now())
+      )
+        return false;
       // Guest membership is not proof of access to a private Git repository.
       if (
         String(member.id) !== principal ||
         member.state !== "active" ||
-        ![20, 30, 40, 50].includes(member.access_level) ||
-        (member.expires_at && Date.parse(member.expires_at) <= Date.now())
+        ![20, 30, 40, 50].includes(member.access_level)
       )
         return false;
     }

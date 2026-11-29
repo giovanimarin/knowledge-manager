@@ -2,7 +2,9 @@
 set -euo pipefail
 umask 077
 scratch="$(mktemp -d)"
-artifacts="$PWD/artifacts/pkg05-public"
+suite="${1:-public}"
+[[ "$suite" == public || "$suite" == private ]]
+artifacts="$PWD/artifacts/pkg05-$suite"
 mkdir -p "$artifacts"
 export KM_SMOKE_MARKER="$scratch/admission"
 printf '%s\n' 'knowledge-manager:disposable-smoke:v1' >"$KM_SMOKE_MARKER"
@@ -48,6 +50,21 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+if [[ "$suite" == private ]]; then
+  if [[ "${KM_PRIVATE_ZERO_COST:-}" != confirmed || -z "${KM_PRIVATE_REPO:-}" ||
+        -z "${KM_PRIVATE_CONTROL:-}" || -z "${KM_PRIVATE_ROTATED:-}" ||
+        -z "${KM_PRIVATE_READER:-}" || -z "${KM_PRIVATE_DENIED:-}" ||
+        -z "${KM_PRIVATE_HOOK_ID:-}" || -z "${KM_PRIVATE_WEBHOOK_SECRET:-}" ]]; then
+    node scripts/homologation/private-github.mjs "$scratch/identity" "$artifacts/results.json"
+    exit 1
+  fi
+  project shared 3214
+  export KM_DEPLOYMENT_MODE=shared
+  make setup
+  node scripts/identity-integration.mjs primary "$scratch/identity"
+  node scripts/homologation/private-github.mjs "$scratch/identity" "$artifacts/results.json"
+  exit
+fi
 for url in \
   "https://api.github.com/repos/giovanimarin/knowledge-manager" \
   "https://raw.githubusercontent.com/giovanimarin/knowledge-manager/44386aca6a6f0e89ee1b1cfe503a4204343e3277/www/index.html" \

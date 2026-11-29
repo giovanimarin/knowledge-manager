@@ -188,3 +188,36 @@ test("Bitbucket verifies complete repository permissions using immutable account
     assert.equal(await snapshot.allowsSpace(), permission === "read");
   }
 });
+
+test("GitLab denies ambiguous or expired effective membership dates", async () => {
+  for (const [expires_at, allowed] of [
+    [null, true],
+    ["2999-01-01", true],
+    ["2000-01-01", false],
+    ["2999-02-31", false],
+    ["unknown", false],
+    ["", false],
+  ]) {
+    const snapshot = await gitSource({
+      provider: "gitlab",
+      repository: "org/repo",
+      ref: "main",
+      attestAcl: true,
+      principalIds: ["123"],
+      request: async (url) => {
+        if (url.pathname.endsWith("/members/all/123"))
+          return Response.json({
+            id: 123,
+            access_level: 20,
+            state: "active",
+            expires_at,
+          });
+        if (url.pathname.includes("/commits/"))
+          return Response.json({ id: "commit" });
+        if (url.pathname.endsWith("/repository/tree")) return Response.json([]);
+        return Response.json({ visibility: "private" });
+      },
+    });
+    assert.equal(await snapshot.allowsSpace(), allowed);
+  }
+});
