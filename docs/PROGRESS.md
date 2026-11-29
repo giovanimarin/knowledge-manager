@@ -316,3 +316,7 @@ A homologação depende do broker e das identidades delegadas em sandboxes autor
 ### Continuação do PR #14 — cobertura prioritária e homologação
 
 **85% ponderado (14/16 aceitas).** N1 30/30, N2 30/30, N3 15/30, N4 10/10. N3.3/N3.4 seguem abertas. A leitura anônima real confirmada de um site e uma API REST não encerra um ciclo G4. A API REST ganhou um runner para documento e catálogo e regressões de snapshot, atualização, exclusão, cursor e isolamento. O bloqueio de origem externa foi trazido ao PKG-05 com a mesma guarda de fixture usada no PKG-06. O head revisado anterior `cb54049` tem 41 testes e 3/3 checks como evidência de base. [Matriz por fonte, evidência pública e intervenções agrupadas](packages/PKG-05-homologation.md).
+
+### Laboratório público de G4
+
+Workflow dedicado para sites, REST e GitHub público, com referências sintéticas imutáveis e execução manual. O protocolo separa conectividade, leitura real, reconciliação C3, isolamento A/B/C, retirada administrada e revogação nativa. O resultado por operação fica no artefato do workflow e no PR #14. PKG-05 permanece em 85% (14/16) até os critérios integrais de N3.3/N3.4 e revisão G4. [Procedimento](packages/PKG-05-homologation.md#laboratório-público-controlado-no-actions).

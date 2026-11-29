@@ -27,7 +27,7 @@ async function json(response) {
 
 export async function restSource(
   endpoint,
-  { mode = "document", request = fetch } = {},
+  { mode = "document", request = fetch, continuationPaths = [] } = {},
 ) {
   const origin = new URL(endpoint);
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(
@@ -42,6 +42,19 @@ export async function restSource(
     !["document", "catalog"].includes(mode)
   )
     throw new Error("Invalid REST source");
+  const paths = new Set([origin.pathname]);
+  if (!Array.isArray(continuationPaths) || continuationPaths.length > 19)
+    throw new Error("Invalid REST continuation configuration");
+  for (const path of continuationPaths) {
+    if (
+      typeof path !== "string" ||
+      !path.startsWith("/") ||
+      path.startsWith("//") ||
+      new URL(path, origin).pathname !== path
+    )
+      throw new Error("Invalid REST continuation configuration");
+    paths.add(path);
+  }
   const files = [];
   const contents = new Map();
   const seen = new Set();
@@ -70,7 +83,7 @@ export async function restSource(
     const url = new URL(next, origin);
     if (
       url.origin !== origin.origin ||
-      url.pathname !== origin.pathname ||
+      !paths.has(url.pathname) ||
       url.username ||
       url.password ||
       url.hash ||

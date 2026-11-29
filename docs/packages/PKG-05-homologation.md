@@ -45,3 +45,11 @@ Repita somente em laboratório autorizado. Execute `crawlSource(url)`, `restSour
 | GitLab / Bitbucket / Confluence / Notion | Indicar contas/workspaces descartáveis existentes, dois principais por sandbox e recursos sintéticos. Autorizar tokens de leitura e endpoints efetivos de permissões; GitLab/Bitbucket/Notion exigem provisionamento de eventos conforme o runbook, Confluence segue polling. Para Notion, autorização explícita do PAT pessoal e da delegação por broker, com identidade e revisão verificáveis. |
 
 Para storage, se não houver confirmação de custo zero por parte do responsável pela conta, o teste permanece pendente. Rotação e revogação precisam de uma identidade de controle que possa alterar a ACL no provedor. Sem esse controle, a leitura pública observada não encerra G4.
+
+## Laboratório público controlado no Actions
+
+A referência `lab/pkg05-public` contém exclusivamente HTML, JSON e Markdown sintéticos. O runner fixa os dois commits de conteúdo (anterior e posterior), sem editar conteúdo durante o ensaio. GitHub REST lista a árvore e lê os blobs anonimamente. O crawler lê HTML por raw.githubusercontent.com e normaliza somente a raiz imutável do laboratório para comparar IDs relativos. O catálogo REST é publicado como JSON no CDN público a partir dos mesmos commits. A continuação tem uma lista explícita de caminhos no mesmo host; por padrão, o adaptador continua limitado ao caminho inicial.
+
+`PKG-05 public homologation` usa runner Linux padrão e `contents: read`. Se o workflow ainda não estiver na branch padrão, aplicar manualmente o label `pkg05-public-homologation` ao PR #14 dispara a mesma rotina, sem merge. O workflow restringe o fallback ao próprio repositório público e a `feat/pkg-05`; o checkout não persiste credenciais. `https.txt` registra conectividade e `results.json` registra operações, versões, hashes e a origem de cada evidência. Resultados do laboratório não habilitam a produção.
+
+A retirada via KM é uma evidência C1 administrada. Os snapshots públicos imutáveis demonstram mudanças de inventário e tombstones na sincronização, sem comprovar mudança nativa de visibilidade, autorização privada, webhook real ou expiração de credencial. O procedimento autenticado anterior define a próxima rodada para GitHub privado, GCS e S3.

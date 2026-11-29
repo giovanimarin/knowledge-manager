@@ -96,3 +96,28 @@ test("REST document uses one stable key and rejects unauthorized or non-JSON res
     restSource(endpoint, { request: async () => new Response("<html>") }),
   );
 });
+
+test("REST accepts an explicitly authorized sibling continuation and rejects arbitrary paths", async () => {
+  const request = async (url) =>
+    url.pathname === "/catalog"
+      ? reply({ revision: "v1", next: "page.json", items: [item("a")] })
+      : reply({ revision: "v1", next: null, items: [item("b")] });
+  assert.equal(
+    (
+      await restSource(endpoint, {
+        mode: "catalog",
+        request,
+        continuationPaths: ["/page.json"],
+      })
+    ).files.length,
+    2,
+  );
+  await assert.rejects(
+    restSource(endpoint, {
+      mode: "catalog",
+      request,
+      continuationPaths: ["//evil.invalid/page.json"],
+    }),
+  );
+  await assert.rejects(restSource(endpoint, { mode: "catalog", request }));
+});
