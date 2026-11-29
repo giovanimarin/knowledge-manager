@@ -15,5 +15,9 @@ export function percentiles(samples) {
 }
 
 export function fraction(numerator, denominator) {
-  return { numerator, denominator, value: denominator ? numerator / denominator : null };
+  return {
+    numerator,
+    denominator,
+    value: denominator ? numerator / denominator : null,
+  };
 }
