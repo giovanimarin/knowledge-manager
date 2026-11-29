@@ -320,3 +320,5 @@ A homologação depende do broker e das identidades delegadas em sandboxes autor
 ### Laboratório público de G4
 
 Workflow dedicado para sites, REST e GitHub público, com referências sintéticas imutáveis e execução manual. O protocolo separa conectividade, leitura real, reconciliação C3, isolamento A/B/C, retirada administrada e revogação nativa. O resultado por operação fica no artefato do workflow e no PR #14. PKG-05 permanece em 85% (14/16) até os critérios integrais de N3.3/N3.4 e revisão G4. [Procedimento](packages/PKG-05-homologation.md#laboratório-público-controlado-no-actions).
+
+No [run público](https://github.com/giovanimarin/knowledge-manager/actions/runs/46311928436), Sites (3 páginas por revisão) e REST (2 registros em 2 páginas por revisão) passaram por leitura real, ingestão/publicação, reconciliação, conflito de cursor, retirada C1 e isolamento A/B/C. A API GitHub anônima retornou 403 naquele run. A nova seleção GitHub isolada usa token efêmero de leitura na API e compara os bytes com download raw anônimo. O artefato correspondente e a conclusão desse ensaio ficam no PR. Revogação nativa e provedores autenticados seguem sujeitos a G4.

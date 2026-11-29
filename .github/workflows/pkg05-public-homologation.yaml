@@ -2,6 +2,12 @@ name: PKG-05 public homologation
 
 on:
   workflow_dispatch:
+    inputs:
+      connector:
+        description: "Connector selection"
+        type: choice
+        options: [all, github]
+        default: all
   pull_request:
     types: [labeled]
 
@@ -17,7 +23,7 @@ jobs:
       (github.event.pull_request.number == 14 &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.ref == 'feat/pkg-05' &&
-      github.event.label.name == 'pkg05-public-homologation'))
+      (github.event.label.name == 'pkg05-public-homologation' || github.event.label.name == 'pkg05-public-github')))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -35,6 +41,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
       - run: bash scripts/homologation/public.sh
+        env:
+          KM_LAB_CONNECTOR: ${{ (github.event.label.name == 'pkg05-public-github' && 'github') || inputs.connector || 'all' }}
+          KM_LAB_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

@@ -50,8 +50,43 @@ async function call(
 }
 
 async function inventory(name, ref) {
-  if (name === "github")
-    return gitSource({ provider: "github", repository, ref, attestAcl: true });
+  if (name === "github") {
+    const credential = process.env.KM_LAB_GITHUB_TOKEN;
+    assert.ok(credential, "Ephemeral read-only API token required");
+    const source = await gitSource({
+      provider: "github",
+      repository,
+      ref,
+      attestAcl: true,
+      credential,
+    });
+    assert.equal(
+      await source.allowsSpace(),
+      true,
+      "Repository must be publicly visible",
+    );
+    const publicMarkdown = await fetch(
+      "https://raw.githubusercontent.com/" +
+        repository +
+        "/" +
+        ref +
+        "/stable.md",
+      {
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000),
+      },
+    );
+    assert.equal(publicMarkdown.status, 200, "Anonymous raw public read");
+    const file = source.files.find((row) => row.remoteKey === "stable.md");
+    assert.ok(file);
+    assert.equal(
+      hash(await source.read(file)),
+      hash(await publicMarkdown.text()),
+      "Anonymous raw and API bytes differ",
+    );
+    return source;
+  }
   if (name === "rest") {
     const directory = "/gh/" + repository + "@" + ref + "/rest/";
     return restSource("https://cdn.jsdelivr.net" + directory + "start.json", {
@@ -113,8 +148,16 @@ if (mode === "shared") {
      update km.session_families set step_until=now()+interval '15 minutes' where tenant_id='${tenant}' and member_id='${adminMemberA}';
      commit;`);
 
-  for (const name of ["sites", "rest", "github"]) {
+  const selection = process.env.KM_LAB_CONNECTOR ?? "all";
+  assert.ok(["all", "github"].includes(selection));
+  for (const name of selection === "github"
+    ? ["github"]
+    : ["sites", "rest", "github"]) {
     const evidence = (report.results[name] = {
+      transport:
+        name === "github"
+          ? "read-only-actions-token-and-anonymous-raw"
+          : "anonymous-https",
       checks: [],
       phases: [],
       nativeRevocation: "pending",
@@ -171,7 +214,11 @@ if (mode === "shared") {
       }
       if (name === "github") assert.equal(await first.allowsSpace(), true);
       await record(first, 0);
-      mark("anonymous-https-read");
+      mark(
+        name === "github"
+          ? "public-api-read-and-anonymous-raw-cross-check"
+          : "anonymous-https-read",
+      );
       await sync(first, await read());
       const initial = await read();
       const find = (state, key) =>
