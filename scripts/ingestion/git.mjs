@@ -38,7 +38,7 @@ export async function gitSource({
     throw new Error("Invalid upstream origin");
   const repo = pathFor(repository);
   const branch = encodeURIComponent(ref);
-  async function get(path, mode = "json") {
+  async function get(path, mode = "json", sourceIdentity = false) {
     const url = new URL(path, upstream);
     if (url.origin !== upstream.origin)
       throw new Error("Cross-origin continuation");
@@ -51,7 +51,10 @@ export async function gitSource({
     if (!response.ok)
       throw Object.assign(
         new Error("Git source unavailable: " + response.status),
-        { status: response.status },
+        {
+          status: response.status,
+          sourceUnavailable: sourceIdentity && response.status === 404,
+        },
       );
     if (!response.body) throw new Error("Missing response body");
     let size = 0;
@@ -186,7 +189,11 @@ export async function gitSource({
   const files = [];
   if (provider === "github") {
     const prefix = "/repos/" + repo + "/git/";
-    const { value } = await get(prefix + "trees/" + branch + "?recursive=1");
+    const { value } = await get(
+      prefix + "trees/" + branch + "?recursive=1",
+      "json",
+      true,
+    );
     if (value.truncated !== false || !Array.isArray(value.tree))
       throw new Error("Incomplete GitHub tree");
     for (const item of value.tree)
@@ -210,7 +217,9 @@ export async function gitSource({
   if (provider === "gitlab") {
     const prefix =
       "/api/v4/projects/" + encodeURIComponent(repository) + "/repository/";
-    const commit = text((await get(prefix + "commits/" + branch)).value.id);
+    const commit = text(
+      (await get(prefix + "commits/" + branch, "json", true)).value.id,
+    );
     let page = "1";
     const visited = new Set();
     while (page) {
@@ -247,7 +256,8 @@ export async function gitSource({
   const prefix = "/2.0/repositories/" + repo + "/src/";
   // Pin directory reads to the commit returned by the repository, not a moving branch.
   const commit = text(
-    (await get("/2.0/repositories/" + repo + "/commit/" + branch)).value.hash,
+    (await get("/2.0/repositories/" + repo + "/commit/" + branch, "json", true))
+      .value.hash,
   );
   const pinned = encodeURIComponent(commit);
   const pending = [prefix + pinned + "/?pagelen=100"];

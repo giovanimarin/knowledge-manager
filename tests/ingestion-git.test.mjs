@@ -221,3 +221,47 @@ test("GitLab denies ambiguous or expired effective membership dates", async () =
     assert.equal(await snapshot.allowsSpace(), allowed);
   }
 });
+
+test("a masked 404 on the configured Git ref quarantines a managed source, not a missing blob", async () => {
+  const { guardProviderAccess } =
+    await import("../scripts/ingestion/connection.mjs");
+  const calls = [];
+  const connection = {
+    credential: "synthetic",
+    credentialVersion: 3,
+    request: async (...request) => calls.push(request),
+  };
+  await assert.rejects(
+    guardProviderAccess(connection, "known-cursor", () =>
+      gitSource({
+        provider: "github",
+        repository: "org/repo",
+        ref: "main",
+        request: async () => new Response(null, { status: 404 }),
+      }),
+    ),
+  );
+  assert.deepEqual(calls, [
+    ["/quarantine", "POST", { cursor: "known-cursor", credentialVersion: 3 }],
+  ]);
+  calls.length = 0;
+  await assert.rejects(
+    guardProviderAccess(connection, "known-cursor", async () => {
+      const snapshot = await gitSource({
+        provider: "github",
+        repository: "org/repo",
+        ref: "main",
+        request: async (url) =>
+          url.pathname.includes("/trees/")
+            ? Response.json({
+                sha: "tree",
+                truncated: false,
+                tree: [{ type: "blob", path: "file.md", sha: "blob" }],
+              })
+            : new Response(null, { status: 404 }),
+      });
+      await snapshot.read(snapshot.files[0]);
+    }),
+  );
+  assert.deepEqual(calls, []);
+});

@@ -56,7 +56,12 @@ export async function guardProviderAccess(connection, cursor, operation) {
     return await operation();
   } catch (error) {
     const status = error.status ?? error.$metadata?.httpStatusCode;
-    if (connection.credential && (status === 401 || status === 403))
+    if (
+      connection.credential &&
+      (status === 401 ||
+        status === 403 ||
+        (status === 404 && error.sourceUnavailable === true))
+    )
       await connection.request("/quarantine", "POST", {
         cursor,
         credentialVersion: connection.credentialVersion,
