@@ -98,3 +98,5 @@ Execute `node scripts/ingest-private-verifier.mjs /diretorio-verificador/verifie
 | GCS      | `sub` OAuth. UserInfo vincula a identidade e a API de objetos confirma o bucket, o nome, a geração atual e a leitura de bytes na geração exata. A modalidade de conta de serviço depende de prova de identidade compatível. |
 
 Nenhum G4 autenticado foi aceito. A [cópia administrada](../decisions/pkg-05-managed-copy-proposal.md) permanece proposta e desabilitada.
+
+O repositório fornece agora [broker e agendador de conexão](PKG-05-implementation.md). A autorização da custódia e as provas externas seguem no backlog final. O socket do broker deve continuar isolado do da API.

@@ -37,3 +37,7 @@ Antes de implementar cada fronteira, revisar a [decomposição por capabilityId]
 - **PKG-14:** provisionamento IaC e prova operacional completa dos modos, incluindo migração, restore, carga e hardening com A/B/C e funcionalidades da V1.
 
 Para novos pacotes com conectores, acompanhar operações por conector com a [granularidade de evidência, pesos e aceite](packages/connector-progress.md), preservando os pesos normativos do pacote e a separação entre implementação, ensaio e prontidão.
+
+## Desenvolvimento e homologação final
+
+O avanço entre pacotes segue a implementação e a automação essencial da dependência. G4, testes manuais abrangentes, campanhas normativas e G5 permanecem exigidos para aceite e produção, com ordem e evidências definidas no [backlog central](FINAL-HOMOLOGATION.md). Os cinco indicadores independentes e os critérios de conclusão para desenvolvimento estão na [metodologia](specification/delivery.md).

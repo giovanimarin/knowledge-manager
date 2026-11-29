@@ -1,6 +1,6 @@
 # PKG-05 — auditoria e próximos ensaios autenticados
 
-Base: AL-03/RF-04, contrato C3, N1–N4 e critérios G4. O fluxo de publicação, extração, índice, isolamento e reconciliação tem evidência no CI; os adaptadores externos, fixtures e estados de cada operação constam da [matriz](PKG-05-homologation.md). Fixtures ClamAV, OAuth/STS/PAT, verificador e sinais não autenticam provedores reais. O broker autorizado é uma dependência externa da prova privada e falha fechado quando ausente.
+Base: AL-03/RF-04, contrato C3, N1–N4 e critérios G4. O fluxo de publicação, extração, índice, isolamento e reconciliação tem evidência no CI; os adaptadores externos, fixtures e estados de cada operação constam da [matriz](PKG-05-homologation.md). Fixtures ClamAV, OAuth/STS/PAT, verificador e sinais não autenticam provedores reais. O repositório fornece o [broker interno](PKG-05-implementation.md#broker); a autoridade que fornece as delegações, os papéis e os segredos continua sob controle aprovado. A prova falha fechado sem configuração válida.
 
 ## Lacunas encontradas
 
@@ -10,7 +10,7 @@ Base: AL-03/RF-04, contrato C3, N1–N4 e critérios G4. O fluxo de publicação
 | GitHub, GitLab e Bitbucket | Provas de permissões de repo e revogação por reconciliação estão implementadas. A leitura pode depender da última reconciliação, segundo o contrato atual. A auditoria fechou expiração inválida da associação GitLab, que agora nega a prova. A janela de revogação precisa ser medida e revisada em sandbox. |
 | Drive, SharePoint e OneDrive | Adaptação de itens, cursores, ACLs e sinais existe e foi exercitada por fixtures. As permissões indiretas não comprovadas seguem em quarentena; o comportamento em tenant real, inclusive renovação dos sinais, está em aberto. |
 | Confluence | Permissões efetivas e CQL por polling implementados com fixtures. A troca de conta/visibilidade, exclusão e recuperação real seguem pendentes. Webhook não é capacidade do adaptador atual, requer equivalência de polling revisada. |
-| Notion, GCS e S3 | Verificador exige pessoa/papel, versão atual e delegação efêmera. Falta o broker aprovado que seja capaz de emitir delegações reais. Provisão, renovação, retirada de visibilidade e confirmação de evento precisam ser testadas no provedor. |
+| Notion, GCS e S3 | Verificador exige pessoa/papel, versão atual e delegação efêmera. A implementação fornece o broker que vincula a política local a tokens delegados vigentes e emite sessões STS com escopo de objeto. Falta configurar e homologar as identidades externas. Provisão, renovação, retirada de visibilidade e confirmação de evento precisam ser testadas no provedor. |
 | Agendamento externo | Eventos são recibos de sinal e runners executam reconciliação sob C1. O laboratório documenta polling/escalonamento. Um cron de testes não comprova capacidade de provisionamento ou SLA do produto. |
 
 ## GitHub privado
@@ -40,7 +40,7 @@ O comando executa o mesmo verificador nativo que o KM, sem copiar segredos para 
 ## Lista única de intervenções restantes
 
 - **Ambiente GitHub:** proprietário aprova ambiente protegido, repositório privado descartável, contas A/B, credenciais efêmeras e hook conforme passos acima. Nenhum envio de credenciais nesta conversa.
-- **Storage:** responsáveis GCP/AWS indicam recursos existentes, confirmam custo zero incluindo eventos, autorizam papéis e delegações e escolhem broker com política verificável. Sem isso não se executa storage real.
+- **Storage:** responsáveis GCP/AWS indicam recursos existentes, confirmam custo zero incluindo eventos, autorizam papéis e delegações e configuram a política verificável do broker. Sem isso não se executa storage real.
 - **Workspace/Microsoft 365:** administradores fornecem tenant, pasta/site/drive descartáveis, duas identidades de teste com ACLs opostas, consentimento OAuth/Graph de leitura com escopo de permissões e delta e callbacks autorizados. [Drive API](https://developers.google.com/workspace/drive/api/guides/about-sdk) · [Microsoft Graph](https://learn.microsoft.com/graph/permissions-reference).
 - **GitLab, Bitbucket, Confluence e Notion:** disponibilizar sandboxes já autorizados, recurso sintético e duas identidades por provedor, tokens temporários/leitura e configuração de sinais quando aplicável. Para Notion, aprovar PAT por pessoa e broker. [Runbook por provedor](PKG-05-runbook.md#cobertura-por-provedor).
 - **Aceite:** revisão independente de evidências G4 por conector, janela de revogação, permissões e incidentes antes da admissão. Produção continua bloqueada.

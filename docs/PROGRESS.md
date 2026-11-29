@@ -332,3 +332,17 @@ O [ensaio GitHub público isolado](https://github.com/giovanimarin/knowledge-man
 A auditoria corrigiu raiz ausente do crawler (sem inventário vazio autoritativo) e expiração ambígua em ACL GitLab. O laboratório privado ficou automatizado até as fronteiras de autorização externas; falta configurar ambiente protegido, sandbox e identidades. GCS/S3 têm pré-ensaio executável de prova nativa com credenciais efêmeras. [Auditoria e intervenções consolidadas](packages/PKG-05-authenticated-gates.md).
 
 A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O runner gerenciado retira o conteúdo pelo fluxo C3 com cursor e geração atestados. Um blob isolado com 404 continua falha de leitura, distinto da perda da fonte.
+
+### Implementação primeiro — estado do PKG-05
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria. |
+| Validação automatizada essencial | Evidência no verify e nos checks obrigatórios do head, com testes de escopo, replay, revogação, credenciais temporárias e reconciliação. |
+| Homologação funcional | Três fluxos públicos exercitados (Sites, REST e GitHub). Ensaios autenticados restantes em H2. |
+| Segurança real | Negativas e isolamento comprovados no KM descartável; revogação e rotação nativas e revisão G4 por provedor pendentes. |
+| Prontidão produtiva externa | **0/12 conectores externos liberados**. G4 e rollout seguem bloqueantes. |
+
+A linha histórica de **85% de aceite integral e 91,19% granular** permanece acima. Esses valores usam critérios mistos antigos e não são substituídos pelo indicador de código. [Auditoria de implementação](packages/PKG-05-implementation.md) · [Método global](specification/delivery.md) · [Fila final e MVP](FINAL-HOMOLOGATION.md).
+
+**Continuidade PKG-06.** O PR #15 continua empilhado em `feat/pkg-05`. Validar a nova base com C1/C3, broker e runner sob configuração descartável e manter fontes não homologadas inelegíveis. Implementar recuperação e respostas com os contratos internos sem aguardar sandboxes G4; manter as campanhas de modelo/RAG e a evidência nativa no backlog H3. Nenhum merge nem ativação é implícito.
