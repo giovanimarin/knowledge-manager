@@ -28,9 +28,13 @@ const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordi
 type SearchMode = "hybrid" | "lexical" | "semantic";
 
 class Retrieval {
-  constructor(private readonly store: EditorStore) {}
+  constructor(
+    private readonly store: EditorStore,
+    private readonly stillAuthenticated: () => Promise<boolean>,
+  ) {}
 
   async epoch() {
+    if (!(await this.stillAuthenticated())) return undefined;
     return (
       await sql<{
         epoch: string;
@@ -197,11 +201,12 @@ export async function knowledge(
   path: string,
   body: Record<string, unknown>,
   query: URLSearchParams,
+  stillAuthenticated: () => Promise<boolean>,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/usage")
     return readKnowledgeUsage(store);
-  const retrieval = new Retrieval(store);
+  const retrieval = new Retrieval(store, stillAuthenticated);
   const reference =
     /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
   if (method === "GET" && reference)
@@ -214,12 +219,14 @@ export async function knowledge(
   const space = scope == null ? null : id(scope);
   const category = search ? query.get("category") : null;
   const tag = search ? query.get("tag") : null;
-  const pages = () =>
-    retrieval.pages(
-      space,
-      category === null ? null : string(category, 80),
-      tag === null ? null : string(tag, 80),
-    );
+  const pages = async () =>
+    (await stillAuthenticated())
+      ? retrieval.pages(
+          space,
+          category === null ? null : string(category, 80),
+          tag === null ? null : string(tag, 80),
+        )
+      : [];
   const mode = (search ? query.get("mode") : body.mode) ?? "hybrid";
   if (mode !== "hybrid" && mode !== "lexical" && mode !== "semantic")
     throw new IdentityError(400);

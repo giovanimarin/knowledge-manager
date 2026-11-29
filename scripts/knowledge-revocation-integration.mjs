@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 
 const [mode, directory, identity, report] = process.argv.slice(2);
@@ -25,22 +25,23 @@ if (mode === "fixture") {
           language: "pt-BR",
         });
       }
-      if (question === "registro de licença parental") {
+      if (
+        question === "registro de licença parental" ||
+        question === "prazo de licença parental"
+      ) {
+        const trace = directory + "/" + question.split(" ")[0];
         res.once("close", () => {
-          if (!res.writableEnded)
-            writeFileSync(directory + "/generation-aborted", "");
+          if (!res.writableEnded) writeFileSync(trace + "-aborted", "");
         });
-        writeFileSync(directory + "/generation-started", "");
+        writeFileSync(trace + "-started", "");
         for (
           let attempts = 0;
-          attempts < 150 &&
-          !res.destroyed &&
-          !existsSync(directory + "/generation-release");
+          attempts < 150 && !res.destroyed && !existsSync(trace + "-release");
           attempts++
         )
           await setTimeout(40);
         if (res.destroyed) return;
-        assert.ok(existsSync(directory + "/generation-release"));
+        assert.ok(existsSync(trace + "-release"));
       }
       const abstained =
         !evidence.length || /^ignore/i.test(evidence[0].content);
@@ -169,32 +170,33 @@ if (mode === "fixture") {
     output: 0,
     cacheHit: true,
   });
-  const pending = ask("registro de licença parental");
-  try {
-    for (
-      let attempt = 0;
-      attempt < 150 && !existsSync(directory + "/generation-started");
-      attempt++
-    )
-      await setTimeout(40);
-    assert.ok(existsSync(directory + "/generation-started"));
-    db(`begin; delete from km.identity_grants where id='${scopedGrant}';
-       update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}'; commit;`);
-    for (
-      let attempt = 0;
-      attempt < 100 && !existsSync(directory + "/generation-aborted");
-      attempt++
-    )
-      await setTimeout(40);
-    assert.ok(existsSync(directory + "/generation-aborted"));
-  } finally {
-    writeFileSync(directory + "/generation-release", "");
+  async function revokeDuringGeneration(trace, pending, revoke) {
+    const waitFor = async (phase) => {
+      const marker = directory + "/" + trace + "-" + phase;
+      for (let attempt = 0; attempt < 100 && !existsSync(marker); attempt++)
+        await setTimeout(40);
+      assert.ok(existsSync(marker), trace + " " + phase);
+    };
+    try {
+      await waitFor("started");
+      revoke();
+      await waitFor("aborted");
+    } finally {
+      writeFileSync(directory + "/" + trace + "-release", "");
+    }
+    return pending;
   }
-  assert.deepEqual(await pending, {
-    state: "abstained",
-    answer: [],
-    citations: [],
-  });
+  assert.deepEqual(
+    await revokeDuringGeneration(
+      "registro",
+      ask("registro de licença parental"),
+      () => {
+        db(`begin; delete from km.identity_grants where id='${scopedGrant}';
+       update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}'; commit;`);
+      },
+    ),
+    { state: "abstained", answer: [], citations: [] },
+  );
   await call(
     "GET",
     first.citations[0].href.replace(/^\/v1/, ""),
@@ -216,11 +218,37 @@ if (mode === "fixture") {
     foreign.length > 0 &&
       foreign.every((row) => row.evidence_mode === "no-model"),
   );
+  const ephemeralId = randomUUID();
+  const ephemeral = tenant + ".a." + randomBytes(32).toString("base64url");
+  const digest = createHash("sha256").update(ephemeral).digest("hex");
+  db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+       values('${tenant}','${scopedGrant}','${scopedRole}','${adminMemberA}','${scope}','allow');
+     insert into km.session_families(tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at)
+       values('${tenant}','${ephemeralId}','${adminMemberA}','${digest}','${randomUUID()}',now()+interval '5 min',now()+interval '5 min');`);
+  try {
+    const pending = call(
+      "POST",
+      "/knowledge/answers",
+      { ...common, question: "prazo de licença parental" },
+      ephemeral,
+      401,
+    );
+    const rejected = await revokeDuringGeneration("prazo", pending, () => {
+      db(`update km.session_families set revoked_at=now()
+        where tenant_id='${tenant}' and id='${ephemeralId}'`);
+    });
+    assert.equal(rejected.status, 401);
+    assert.equal(rejected.citations, undefined);
+  } finally {
+    db(`delete from km.identity_grants where id='${scopedGrant}';
+        delete from km.session_families where tenant_id='${tenant}' and id='${ephemeralId}'`);
+  }
   const evidence = {
     evidenceMode: "stub",
     evaluation: evaluation.metrics,
     revokedDuringGeneration: true,
     providerSocketClosedBeforeResponse: true,
+    sessionRevokedDuringGeneration: true,
     crossTenantInstructionDenied: true,
     tenantUsageIsolated: true,
     cacheHitTokens: 0,

@@ -395,10 +395,10 @@ A contagem anterior de 8/12 reúne entregas locais e campanhas de aceite. A tabe
 
 | Indicador | Estado |
 | --- | --- |
-| Implementação | Parcial. Busca lexical, semântica e híbrida com ACL, rerank, geração extrativa, adaptador Ollama local, citações, abstenção, cache e agregados por tenant implementados. Faltam adaptador remoto e política de despacho por provedor e classe, revisão completa das operações C5 e cobertura de revogação de sessão/serviço durante a inferência. |
+| Implementação | Parcial. Busca lexical, semântica e híbrida com ACL, rerank, geração extrativa, adaptador Ollama local, citações, abstenção, cache e agregados por tenant implementados. Faltam adaptador remoto e política de despacho por provedor e classe, revisão completa das operações C5 e cobertura de integração da revogação de credencial de serviço durante a inferência. |
 | Validação automatizada essencial | `pnpm verify` no código reconciliado. Os três checks Foundation e os artefatos de regressão ficam vinculados ao head do PR. |
 | Homologação funcional | Baseline lexical e inferência simulada disponíveis. Ensaio com pesos atestados, RNF-02 e RNF-06 permanecem em H3. |
-| Homologação de segurança real | Pendente para provedores de modelos. A regressão descartável verifica interrupção da chamada ao socket e supressão de citações após revogação de ACL. |
+| Homologação de segurança real | Pendente para provedores de modelos. A regressão descartável verifica interrupção da chamada ao socket e supressão de citações após revogação de ACL ou sessão. |
 | Prontidão produtiva | G4 pendente. Aprovar avaliação C5 não libera perfil de geração fora do laboratório. Wiki nativa elegível continua disponível no fluxo extrativo. Conectores externos permanecem bloqueados. |
 
 PKG-07 é o próximo pacote do roadmap. O trabalho de chat pode usar a base de recuperação e citações do C4. O encerramento de desenvolvimento do PKG-06 ainda depende das lacunas de engenharia acima. Pesos e campanhas externas seguem na [fila H3](FINAL-HOMOLOGATION.md).

@@ -182,14 +182,20 @@ export class IdentityController {
         ),
       );
     if (pathname === "/v1/search" || pathname.startsWith("/v1/knowledge/"))
-      return this.sessions.withActor(auth, (tx, tenant, actor) =>
-        knowledge(
-          new EditorStore(tx, tenant, actor),
-          req.method ?? "",
-          pathname,
-          body,
-          new URL(req.url ?? "/", "http://localhost").searchParams,
-        ),
+      return this.sessions.withActor(
+        auth,
+        (tx, tenant, actor, stillAuthenticated) =>
+          knowledge(
+            new EditorStore(tx, tenant, actor),
+            req.method ?? "",
+            pathname,
+            body,
+            new URL(req.url ?? "/", "http://localhost").searchParams,
+            stillAuthenticated,
+          ),
+        true,
+        false,
+        true,
       );
     if (pathname.startsWith("/v1/ingestion/"))
       return this.sessions.withActor(

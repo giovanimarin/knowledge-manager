@@ -176,6 +176,15 @@ const answer = (question, token = adminA) =>
     question,
     scope: space,
   });
+const lexical = await request(
+  "GET",
+  "/v1/search?" +
+    new URLSearchParams({ q: documents[0].q, scope: space, mode: "lexical" }),
+  adminA,
+  200,
+);
+assert.ok(lexical.results.some(({ pageId }) => pageId === documents[0].page));
+await request("GET", "/v1/search?q=termo&mode=invalid", adminA, 400);
 const started = performance.now();
 let totalCitations = 0;
 let validCitations = 0;

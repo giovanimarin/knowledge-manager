@@ -230,9 +230,11 @@ export class Sessions {
       tx: TenantTransaction,
       tenant: string,
       actor: Actor,
+      stillAuthenticated: () => Promise<boolean>,
     ) => Promise<T>,
     touch = true,
     lockKnowledgeMutation = false,
+    observeRevocation = false,
   ) {
     const match =
       typeof authorization === "string" &&
@@ -245,12 +247,14 @@ export class Sessions {
           ? sql`c.secret_digest=${t.digest}`
           : sql`exists (
           select from km.service_tokens t where t.tenant_id=c.tenant_id and t.client_id=c.id
-          and t.digest=${t.digest} and t.expires_at>now())`;
+          and t.digest=${t.digest} and t.expires_at>clock_timestamp())`;
       const resolve = async (tx: TenantTransaction) =>
         (
           await sql<Service>`select c.id,c.name from km.service_clients c join km.organizations o using (tenant_id)
-          where c.tenant_id=${t.tenant} and ${condition} and c.expires_at>now() and c.revoked_at is null
-          and o.state='active' for share of c,o`.execute(tx)
+          where c.tenant_id=${t.tenant} and ${condition} and c.expires_at>clock_timestamp() and c.revoked_at is null
+          and o.state='active' ${observeRevocation ? sql` ` : sql`for share of c,o`}`.execute(
+            tx,
+          )
         ).rows[0];
       const initial = await this.dependencies.inTenant(t.tenant, resolve);
       if (!initial) throw denied();
@@ -265,31 +269,66 @@ export class Sessions {
         }
         const service = await resolve(tx);
         if (!service || service.id !== initial.id) throw denied();
-        const result = await operation(tx, t.tenant, {
-          kind: "service",
-          service,
-        });
+        const stillAuthenticated = async () =>
+          (await resolve(tx))?.id === service.id;
+        const result = await operation(
+          tx,
+          t.tenant,
+          {
+            kind: "service",
+            service,
+          },
+          stillAuthenticated,
+        );
+        if (observeRevocation && !(await stillAuthenticated())) throw denied();
         await audit(tx, t.tenant, service.id, "identity.service-request");
         return result;
       });
     }
     return this.dependencies.inTenant(t.tenant, async (tx) => {
-      const principal = (
-        await sql<Identity>`select m.*,(o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,s.id as session_id,
-          coalesce(s.step_until>now(),false) as stepped_up
+      const resolve = async (lock: boolean) =>
+        (
+          await sql<Identity>`select m.*,(o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,s.id as session_id,
+          coalesce(s.step_until>clock_timestamp(),false) as stepped_up
         from km.session_families s join km.memberships m on (m.tenant_id,m.id)=(s.tenant_id,s.member_id)
         join km.organizations o on o.tenant_id=s.tenant_id
         where s.tenant_id=${t.tenant} and s.access_digest=${t.digest} and s.revoked_at is null
-          and s.expires_at>now() and s.access_until>now() and s.last_seen>now()-interval '30 minutes'
-          and o.state='active' and m.state='active' and (m.guest_until is null or m.guest_until>now())
-        for update of m,s`.execute(tx)
-      ).rows[0];
+          and s.expires_at>clock_timestamp() and s.access_until>clock_timestamp() and s.last_seen>clock_timestamp()-interval '30 minutes'
+          and o.state='active' and m.state='active' and (m.guest_until is null or m.guest_until>clock_timestamp())
+        ${lock ? sql`for update of m,s` : sql` `}`.execute(tx)
+        ).rows[0];
+      const principal = await resolve(!observeRevocation);
       if (!principal) throw denied();
-      if (touch)
-        await sql`update km.session_families set last_seen=now() where tenant_id=${t.tenant} and id=${principal.session_id}`.execute(
+      const touchSession = () =>
+        sql`update km.session_families set last_seen=clock_timestamp() where tenant_id=${t.tenant} and id=${principal.session_id}`.execute(
           tx,
         );
-      return operation(tx, t.tenant, { kind: "member", member: principal });
+      const stillAuthenticated = async () => {
+        const current = await resolve(false);
+        return (
+          current?.session_id === principal.session_id &&
+          current.stepped_up === principal.stepped_up &&
+          current.require_mfa === principal.require_mfa &&
+          current.totp_secret === principal.totp_secret
+        );
+      };
+      if (touch && !observeRevocation) await touchSession();
+      const result = await operation(
+        tx,
+        t.tenant,
+        { kind: "member", member: principal },
+        stillAuthenticated,
+      );
+      if (observeRevocation) {
+        const current = await resolve(true);
+        if (
+          current?.session_id !== principal.session_id ||
+          !(await stillAuthenticated())
+        )
+          throw denied();
+        if (touch) await touchSession();
+      }
+      return result;
     });
   }
 
