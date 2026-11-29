@@ -339,3 +339,13 @@ Cache local de seleção de evidências ligado a tenant, principal, epoch, revis
 - Corpus operacional versionado com seis domínios em pt-BR/en, recuperação e precisão de citações desagregadas, denominadores e percentis do smoke.
 - Matriz por campo da hierarquia, integração com revogação enquanto o stub responde e isolamento de instruções e agregados A/B com ambos os tenants autorizados a governar seus próprios dados.
 - Migração 16 separa contadores históricos, sem modelo, cache, stub e provedor sem atestado. O perfil avaliado em stub fica restrito à classe de fixture. [Plano de pesos, G4 e desempenho](packages/PKG-06-model-gate.md).
+
+### Issue #19 — preparação RNF-02/RNF-06, sem aceite
+
+Base local `0492d111dda11f81f4db1f980399b5bb9438e900`, branch `km-auto/issue-19`; delta sem commit por instrução explícita. [Contrato, reprodução e bloqueios](packages/PKG-06-evidence.md) · [Draft para revisão independente contra feat/pkg-06](packages/PKG-06-evidence-pr-draft.md). Referência local de `feat/pkg-06` ausente; não foi buscada pela proibição de rede. Nenhuma publicação de PR.
+
+Harness RNF-02 read-only via socket Unix com concorrência limitada, amostras, falhas e p50/p95/p99 por operação/filtro/cache; não atesta inventário ou cache. Corpus original separado (20 documentos, 24 casos pt-BR/en), transições explícitas de ACL/revogação/retirada, injection, scorer com denominadores e ausências. Sem modelo no scorer, sem import no runtime. Nenhum percentual de aceite alterado: **PKG-05 85% (14/16), G4 e modelo real pendentes**, RNF-02/RNF-06 não comprovados, V1 integral e AL-09 preservados.
+
+Checks locais e logs completos: `artifacts/pkg-06-evidence/`. Sete testes novos passaram; um teste de transporte Unix falhou por `listen EPERM`, mantido ativo. Primeira suíte geral: 1/17 arquivos passou e 16 falharam, com dependências/build ausentes e falhas de runner sem diagnóstico interno. `pnpm verify` exit 127 (pnpm ausente); Node 22.23.4 inferior à engine. Scorer sem observações: exit 1, 24 ausências. Sem dependências baixadas, sem rede/custos/credenciais novas, sem alteração de políticas/workflows/orchestrator e sem commits/push/merge. Próximo: ambiente offline preparado, reexecução integral dos checks do delta, revisão independente do holdout e campanhas atestadas conforme contrato; não há evidência de benchmark completo nesta sessão.
+
+Reexecução final do delta: `node --test tests/*.test.mjs` manteve falha visível em **17/17 arquivos**, sem skips; o novo arquivo falha pelo bind Unix negado (execução direta: 7 aprovados, 1 EPERM). Artefato `artifacts/pkg-06-evidence/all-tests-final.tap`. `git diff --check` e `node --check` nos quatro arquivos JS novos passaram; não substituem os checks obrigatórios indisponíveis.

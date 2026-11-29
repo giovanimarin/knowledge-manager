@@ -35,3 +35,7 @@ Antes de implementar cada fronteira, revisar a [decomposição por capabilityId]
 - **PKG-01:** fundação sintética, workflows obrigatórios e smoke/restore local. A aplicação do modelo de tenant começa no pacote seguinte.
 - **PKG-02:** primeiro marco executável shared e dedicated da fundação de identidade/acesso. Shared executa A e B no mesmo PostgreSQL com papel de aplicação sujeito a RLS, negativos de leitura/escrita e revogação em sessão ativa. Demonstrar escala horizontal de API/workers com duas réplicas e leases/quotas preservados sob carga sintética. Dedicated inicia C em stack independente com app, workers, banco, storage, índice, fila e credenciais isolados. Provar bloqueio entre stacks e publicar roteiro e resultados. Serviços de domínio posteriores ampliam essa topologia.
 - **PKG-14:** provisionamento IaC e prova operacional completa dos modos, incluindo migração, restore, carga e hardening com A/B/C e funcionalidades da V1.
+
+## Checkpoint PKG-06 — preparação RNF-02/RNF-06 (issue #19)
+
+[Harness, corpus independente e instruções](packages/PKG-06-evidence.md) preparados para revisão independente, sem aceite. Carga-alvo, etapas internas, observações do corpus e modelo real não medidos nesta sessão. Toolchain/dependências offline ausentes e socket Unix negado pelo sandbox bloqueiam a validação integral. PKG-05 permanece 85% (14/16), N3.3/N3.4 e G4 abertos; V1, sequência e gates acima preservados. Draft contra `feat/pkg-06` preparado documentalmente, publicação pendente sob a restrição de rede/commit/push.

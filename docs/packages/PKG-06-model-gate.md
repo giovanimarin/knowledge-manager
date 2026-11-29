@@ -18,3 +18,7 @@ O registro atual mantém quatro origens explícitas: `no-model`, `cache`, `stub`
 | G4 | Revisão formal por capacidade e provedor autorizado. Evidência com versão/escopos, conexão, rotação/revogação, timeout, retry, dados autorizados e callback real onde aplicável. Zero acesso cruzado, no envio ao modelo e nas citações; incidentes, direitos, custo e limitações registrados. Homologação de modelos externos, conectores e rollout depende das aprovações próprias. |
 
 O clean smoke executa `scripts/knowledge-integration.mjs` com o corpus operacional sintético em `contracts/fixtures/knowledge/corpus-v1.json` e guarda `knowledge-baseline.json` (recuperação lexical local). O fixture `scripts/knowledge-revocation-integration.mjs` produz `knowledge-stub.json` (geração simulada e revogação em voo). Esses artefatos cobrem cenários distintos e não demonstram os percentis RNF-02 na carga-alvo ou qualidade com pesos reais.
+
+## Preparação independente da issue #19
+
+[Contrato e roteiro reproduzível](PKG-06-evidence.md) para benchmark RNF-02 e holdout RNF-06 separado dos fixtures operacionais. Os novos relatórios mantêm aceite bloqueado; sete testes de lógica passaram, transporte local bloqueado por EPERM e 24 casos ainda sem observações. Não há medição de aplicação/modelo nesta rodada nem alteração dos alvos e gates acima. Revisão independente obrigatória; modelo real e G4 pendentes.
