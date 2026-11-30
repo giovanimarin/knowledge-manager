@@ -357,7 +357,7 @@ function docx(content: string) {
   });
 }
 
-async function pdf(content: string) {
+export async function pdf(content: string) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const supported = new Set(font.getCharacterSet());

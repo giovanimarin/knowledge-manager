@@ -129,3 +129,32 @@ test("U4 imports a draft, exposes export losses and denies another space", async
     wiki.getByRole("button", { name: "Guia-browser", exact: true }),
   ).toBeVisible();
 });
+
+test("U5 starts a chat on mobile and reopens the persisted turn", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.getByRole("button", { name: "Chat web", exact: true }).click();
+  const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
+  await chat.getByRole("button", { name: "Nova conversa" }).click();
+  await chat.getByLabel("Mensagem").fill("pergunta sintética de chat");
+  await chat.getByRole("button", { name: "Enviar mensagem" }).click();
+  await expect(
+    chat.getByText("pergunta sintética de chat", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    chat.getByRole("button", { name: "Editar em novo ramo" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Wiki", exact: true }).click();
+  await page.getByRole("button", { name: "Chat web", exact: true }).click();
+  await chat
+    .getByRole("complementary", { name: "Histórico de conversas" })
+    .getByRole("list")
+    .getByRole("button", { name: "Nova conversa", exact: true })
+    .first()
+    .click();
+  await expect(
+    chat.getByText("pergunta sintética de chat", { exact: false }),
+  ).toBeVisible();
+});

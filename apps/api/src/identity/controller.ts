@@ -1,3 +1,4 @@
+import { Chat } from "../conversation/chat.js";
 import { modelBudget } from "../knowledge/admission.js";
 import { evaluateKnowledge } from "../knowledge/evaluation.js";
 import { configureKnowledge } from "../knowledge/config.js";
@@ -33,8 +34,10 @@ import { Management } from "./management.js";
 @Controller("v1")
 export class IdentityController {
   private readonly management: Management;
+  private readonly chat: Chat;
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
+    this.chat = new Chat(sessions);
   }
 
   @All("*path")
@@ -46,6 +49,16 @@ export class IdentityController {
     const correlationId = randomUUID();
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     try {
+      const eventRoute = /^\/v1\/turns\/([^/]+)\/events$/.exec(pathname);
+      if (req.method === "GET" && eventRoute) {
+        await this.chat.stream(
+          req.headers.authorization,
+          eventRoute[1]!,
+          req.headers["last-event-id"],
+          res,
+        );
+        return;
+      }
       const result = await this.dispatch(req, pathname, raw);
       if (
         pathname.startsWith("/v1/ingestion/hooks/") &&
@@ -61,11 +74,18 @@ export class IdentityController {
         res.end(result.graphChallenge);
         return;
       }
-      res.writeHead(200, {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-        "X-Correlation-ID": correlationId,
-      });
+      res.writeHead(
+        req.method === "POST" &&
+          /\/(turns|exports)$/.test(pathname) &&
+          pathname.startsWith("/v1/conversations/")
+          ? 202
+          : 200,
+        {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "X-Correlation-ID": correlationId,
+        },
+      );
       res.end(JSON.stringify(result));
     } catch (error) {
       const code =
@@ -162,6 +182,19 @@ export class IdentityController {
         5,
       );
     }
+    if (
+      /^\/v1\/(conversations|turns|shares|conversation-exports)(?:\/|$)/.test(
+        pathname,
+      )
+    )
+      return this.chat.dispatch(
+        auth,
+        req.method ?? "",
+        pathname,
+        body,
+        new URL(req.url ?? "/", "http://localhost").searchParams,
+        req.headers["idempotency-key"],
+      );
     if (/^\/v1\/evaluation-runs(?:\/|$)/.test(pathname))
       return this.sessions.withActor(auth, (tx, tenant, actor) =>
         evaluateKnowledge(

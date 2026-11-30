@@ -423,3 +423,24 @@ PKG-07 é o próximo pacote do roadmap. O trabalho de chat pode usar a base de r
 | N3 · Avaliação versionada e aprovação | Implementado. Avaliação pt/en, approval vinculada a revisão e modo de evidência, coleta e relatórios offline. Campanhas de aceite em H3. |
 
 O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Histórico, turnos, SSE, replay, compartilhamento e anexos conversacionais seguem no contrato do PKG-07. [Contrato e operações](packages/PKG-06.md) · [Fila H3](FINAL-HOMOLOGATION.md).
+
+## PKG-07 — Chat Web
+
+[Contrato com marcos e critérios](packages/PKG-07.md). Dependência direta em `feat/pkg-06` e nos serviços C4/C5 de busca, inferência e resolução de citações. O PR fica empilhado e em rascunho.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | Dez capacidades auditadas no contrato do PKG-07. N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
+| Automação essencial | Build, lint, tipos, testes de protocolo e regressões de C4 no clean smoke. Evidências publicadas nos checks do PR. |
+| Homologação funcional | Exercícios automatizados em laboratório. Jornadas manuais integradas seguem em H4. |
+| Segurança real | Homologação final pendente. Os testes essenciais cobrem isolamento, retirada de ACL, replay e distribuição. |
+| Prontidão produtiva | Revisão de rollout pendente. Proteções G4 de modelos e conectores preservadas. |
+
+| Marco | Tarefas e subtarefas |
+| --- | --- |
+| N1 | Criação, busca, paginação, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional. |
+| N2 | C4/C5 reutilizado com seleção elegível por escopo e complemento geral separado; sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução. |
+| N3 | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação assíncrona cifrada, com recibo e reautorização no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown, CSV, PDF textual e DOCX com scan e vínculo privado. Confirmação de rascunho sob fonte única, com ACL herdada. |
+| N4 | Migrações 19–20, regressão Foundation e provas a registrar. |
+
+A retomada de turnos ou exportações após perda do processo exige uma nova sessão do titular que reabra o turno ou consulte o recibo. Propostas com múltiplas fontes ficam em revisão e não são gravadas em um destino com autorização mais ampla. OCR/visão e voz seguem em H4 e no pacote de canais, conforme o escopo V1. A homologação H4 cobre navegadores/dispositivos, revogação real e cenário MVP integrado.

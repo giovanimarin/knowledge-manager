@@ -34,15 +34,39 @@ type ProfileRow = ModelProfile &
   Scope & { state: string; tested_at?: Date | null };
 const modelProjection = sql`id,model,provider,endpoint_alias,credential_fingerprint,settings,scope,scope_key,state,restored_from,created_at`;
 
+function modelEligibility(space: string | null) {
+  const matching = sql`(scope='tenant' or (scope='space' and scope_key=${space}) or (scope='channel' and scope_key='web'))`;
+  const activeScope = sql`select scope from km.knowledge_model_profiles where state='active' and ${matching}
+    order by case scope when 'space' then 0 when 'channel' then 1 else 2 end limit 1`;
+  const approved = sql`exists (select from km.knowledge_evaluation_runs e
+    where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id) and e.dataset_version=${datasetVersion}
+    and e.metrics->>'evidenceMode'=${modelEvidenceMode} and e.approved_at is not null)`;
+  return { matching, activeScope, approved };
+}
+
+export async function selectableModels(
+  store: EditorStore,
+  space: string | null,
+) {
+  if (!modelRolloutAllowed) return [];
+  const { matching, activeScope, approved } = modelEligibility(space);
+  return (
+    await sql`select p.id,p.model,p.provider,(p.state='active' and p.provider='ollama' and p.settings->>'allowGeneralComplement'='true') as allows_general
+    from km.knowledge_model_profiles p where ${matching} and p.scope=(${activeScope})
+    and (p.state='active' or (p.state='validated' and p.settings->>'allowOverride'='true'))
+    and ${approved} order by (p.state='active') desc,p.created_at desc,p.id limit 30`.execute(
+      store.tx,
+    )
+  ).rows;
+}
+
 export async function activeConfiguration(
   store: EditorStore,
   space: string | null,
   userPreferences: unknown,
   requestedRevision: string | null = null,
 ) {
-  const matching = sql`(scope='tenant' or (scope='space' and scope_key=${space}) or (scope='channel' and scope_key='web'))`;
-  const activeScope = sql`select scope from km.knowledge_model_profiles where state='active' and ${matching}
-    order by case scope when 'space' then 0 when 'channel' then 1 else 2 end limit 1`;
+  const { matching, activeScope, approved } = modelEligibility(space);
   const model = (
     await sql<ModelProfile>`select id,model,provider,endpoint_alias,credential_ciphertext,settings
       from km.knowledge_model_profiles p
@@ -50,10 +74,7 @@ export async function activeConfiguration(
         ((${requestedRevision}::uuid is null and state='active') or
          (id=${requestedRevision} and scope=(${activeScope}) and
             (state='active' or (state='validated' and settings->>'allowOverride'='true'))))
-        and exists (select from km.knowledge_evaluation_runs e
-          where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
-            and e.dataset_version=${datasetVersion} and e.metrics->>'evidenceMode'=${modelEvidenceMode}
-            and e.approved_at is not null)
+        and ${approved}
       order by case scope when 'space' then 0 when 'channel' then 1 else 2 end limit 1`.execute(
       store.tx,
     )

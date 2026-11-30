@@ -11,7 +11,7 @@ PKG-00B aceito em `63a0a98`. PKG-01 está em validação. [Acompanhamento de gat
 | PKG-04 | editor/blocos → CRDT → versões/aprovação | 03 | G1/G3 WS e publicação | 120–192 |
 | PKG-05 | eventos/gerações → extração/embeddings → conectores e ACL | 04 | G1/G3/G4 provedores e fontes | 184–320 |
 | [PKG-06](packages/PKG-06.md) | recuperação/citações → modelos e instruções → avaliação | 05 ([gate parcial](decisions/pkg-05-pkg-06-partial-gate.md)) | G1/G3/G4 modelos | 144–240 |
-| PKG-07 | web chat → ramos/histórico/share/exports | 06 | G1/G3 E2E e revogação | 96–152 |
+| [PKG-07](packages/PKG-07.md) | web chat → ramos/histórico/share/exports | 06 | G1/G3 E2E e revogação | 96–152 |
 | PKG-08 | federação OIDC → SAML → vínculo e testes por IdP | 02 | G1/G2/G4 SSO | 96–168 |
 | PKG-09 | inbox/outbox → link/política de distribuição → multimodal/avisos | 07, 08 | G1/G2/G3, falhas e identidade simuladas; G4 nos adaptadores | 128–208 |
 | PKG-10 | WhatsApp Cloud API | 09 | G1/G4 Meta | 48–88 |

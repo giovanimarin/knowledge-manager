@@ -12,7 +12,12 @@ const assetTypes = {
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   if (request.url?.startsWith("/v1/")) {
-    const abort = AbortSignal.timeout(15000);
+    const controller = new AbortController();
+    response.once("close", () => controller.abort());
+    const abort = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(15000),
+    ]);
     const limit =
       /^\/v1\/wiki\/(import-jobs|pages\/[^/]+\/(?:attachments|uploads\/[^/]+))(?:\?|$)/.test(
         request.url,
@@ -50,7 +55,7 @@ const server = createServer(async (request, response) => {
             "x-goog-resource-state",
             "x-goog-message-number",
           ]
-        : ["authorization", "content-type"];
+        : ["authorization", "content-type", "last-event-id", "idempotency-key"];
       for (const name of headerNames) {
         const value = request.headers[name];
         if (typeof value === "string") headers[name] = value;
@@ -69,7 +74,28 @@ const server = createServer(async (request, response) => {
         const value = upstream.headers.get(name);
         if (value) forwarded[name] = value;
       }
-      response.writeHead(upstream.status, forwarded).end(await upstream.text());
+      if (
+        upstream.headers.get("content-type")?.startsWith("text/event-stream") &&
+        upstream.body
+      ) {
+        response.writeHead(upstream.status, {
+          ...forwarded,
+          "X-Accel-Buffering": "no",
+        });
+        response.flushHeaders();
+        for await (const chunk of upstream.body) {
+          if (abort.aborted) break;
+          if (!response.write(chunk))
+            await new Promise((resolve) => {
+              response.once("drain", resolve);
+              response.once("close", resolve);
+            });
+        }
+        response.end();
+      } else
+        response
+          .writeHead(upstream.status, forwarded)
+          .end(await upstream.text());
     } catch {
       if (!response.headersSent)
         response

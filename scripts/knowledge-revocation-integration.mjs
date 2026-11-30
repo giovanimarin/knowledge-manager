@@ -40,7 +40,9 @@ if (mode === "fixture") {
       if (
         question === "registro de licença parental" ||
         question === "prazo de licença parental" ||
-        question === "duração de licença parental"
+        question === "duração de licença parental" ||
+        question === "cancelar de licença parental" ||
+        question === "sessão de licença parental"
       ) {
         const trace = directory + "/" + question.split(" ")[0];
         res.once("close", () => {
@@ -234,7 +236,7 @@ if (mode === "fixture") {
     };
     try {
       await waitFor("started");
-      revoke();
+      await revoke();
       await waitFor("aborted");
     } finally {
       writeFileSync(directory + "/" + trace + "-release", "");
@@ -386,6 +388,100 @@ if (mode === "fixture") {
   );
   assert.equal(revoked.status, 401);
   assert.equal(revoked.citations, undefined);
+  db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+    values('${tenant}','${scopedGrant}','${scopedRole}','${adminMemberA}','${scope}','allow');`);
+  const chat = await call("POST", "/conversations", {
+    title: "Cancellation lab",
+  });
+  const posted = await fetch(
+    process.env.KM_BASE_URL + "/v1/conversations/" + chat.id + "/turns",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + adminA,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({ scope, message: "cancelar de licença parental" }),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(posted.status, 202);
+  const { turnId } = await posted.json();
+  await revokeDuringGeneration("cancelar", Promise.resolve(), async () => {
+    const status = await call("DELETE", "/turns/" + turnId + "/generation");
+    assert.equal(status.state, "cancelled");
+  });
+  const cancelled = await fetch(
+    process.env.KM_BASE_URL + "/v1/turns/" + turnId + "/events",
+    {
+      headers: { Authorization: "Bearer " + adminA },
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(cancelled.status, 200);
+  const data = await cancelled.text();
+  assert.match(data, /"type":"cancelled"/);
+  assert.doesNotMatch(data, /"type":"citation"|"type":"delta"/);
+  await call("DELETE", "/conversations/" + chat.id);
+  const chatSession = randomUUID();
+  const chatToken = tenant + ".a." + randomBytes(32).toString("base64url");
+  const chatDigest = createHash("sha256").update(chatToken).digest("hex");
+  db(`insert into km.session_families(tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at)
+        values('${tenant}','${chatSession}','${adminMemberA}','${chatDigest}','${randomUUID()}',now()+interval '5 min',now()+interval '5 min');`);
+  const protectedChat = await call(
+    "POST",
+    "/conversations",
+    { title: "Session revocation lab" },
+    chatToken,
+  );
+  const protectedTurn = await fetch(
+    process.env.KM_BASE_URL +
+      "/v1/conversations/" +
+      protectedChat.id +
+      "/turns",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + chatToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({ scope, message: "sessão de licença parental" }),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(protectedTurn.status, 202);
+  const protectedId = (await protectedTurn.json()).turnId;
+  const eventUrl =
+    process.env.KM_BASE_URL + "/v1/turns/" + protectedId + "/events";
+  const active = await fetch(eventUrl, {
+    headers: { Authorization: "Bearer " + chatToken },
+    signal: AbortSignal.timeout(12000),
+  });
+  assert.equal(active.status, 200);
+  const activeStream = active.text();
+  await revokeDuringGeneration("sessão", Promise.resolve(), () =>
+    db(`update km.session_families set revoked_at=now()
+    where tenant_id='${tenant}' and id='${chatSession}'`),
+  );
+  const streamBody = await activeStream;
+  assert.match(streamBody, /event: revoked/);
+  assert.doesNotMatch(streamBody, /"type":"delta"|"type":"citation"/);
+  assert.equal(
+    (
+      await fetch(eventUrl, {
+        headers: { Authorization: "Bearer " + chatToken },
+      })
+    ).status,
+    401,
+  );
+  await call("DELETE", "/conversations/" + protectedChat.id);
+  db(
+    `delete from km.session_families where tenant_id='${tenant}' and id='${chatSession}'`,
+  );
+
+  db(`delete from km.identity_grants where id='${scopedGrant}'`);
   const evidence = {
     evidenceMode: "stub",
     evaluation: evaluation.metrics,
@@ -393,6 +489,8 @@ if (mode === "fixture") {
     providerSocketClosedBeforeResponse: true,
     sessionRevokedDuringGeneration: true,
     serviceCredentialRevokedDuringGeneration: true,
+    chatCancellationAfterProviderDispatch: true,
+    chatStreamClosesAfterSessionRevocation: true,
     concurrentBudgetReservedAndTenantIsolated: true,
     generalOutputIsolatedFromCorporateCitations: true,
     crossTenantInstructionDenied: true,
