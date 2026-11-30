@@ -217,9 +217,9 @@ export class ChannelConversations implements ChannelRuntime {
     );
     if (!answer || !(await fresh())) return null;
     await sql`insert into km.conversation_turns
-      (tenant_id,id,conversation_id,parent_id,request_id,request_hash,payload,state,result,origin)
+      (tenant_id,id,conversation_id,parent_id,request_id,request_hash,payload,state,result,origin,channel_link_id)
       select c.tenant_id,${turn},c.id,${parent},${turn},${digest(event.providerEventId)},
-      ${JSON.stringify(payload)}::jsonb,'completed',${JSON.stringify(answer)}::jsonb,${member.provider}
+      ${JSON.stringify(payload)}::jsonb,'completed',${JSON.stringify(answer)}::jsonb,${member.provider},${principal.link_id}
       from km.conversations c where c.id=${conversation} and c.owner_id=${member.id} and c.deleted_at is null`.execute(
       tx,
     );
@@ -242,11 +242,34 @@ export class ChannelConversations implements ChannelRuntime {
         )
       ).rows.length > 0;
     if (!target) return null;
-    return this.chat.renderChannel(
+    const text = await this.chat.renderChannel(
       new EditorStore(tx, member.tenant_id, { kind: "member", member }),
       id(reference),
       member.provider,
       async () => !!(await identity(tx, principal)),
     );
+    if (text !== null) return text;
+    const origin = process.env.KM_CHANNEL_PUBLIC_ORIGIN;
+    if (!origin) return null;
+    const base = new URL(origin);
+    if (
+      base.protocol !== "https:" ||
+      base.username ||
+      base.password ||
+      base.href !== base.origin + "/"
+    )
+      return null;
+    const available = await sql`select 1 from km.conversation_turns t
+      join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
+      where t.id=${reference} and t.origin=${member.provider} and c.owner_id=${member.id}
+      and t.channel_link_id=${principal.link_id}
+      and c.deleted_at is null and t.created_at>clock_timestamp()-interval '1 hour'`.execute(
+      tx,
+    );
+    if (!available.rows.length || !(await identity(tx, principal))) return null;
+    base.searchParams.set("chat", "");
+    base.searchParams.set("turno", reference);
+    base.searchParams.set("organizacao", member.tenant_id);
+    return "Abra a conversa no Knowledge Manager: " + base.href;
   }
 }

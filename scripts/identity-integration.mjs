@@ -124,6 +124,10 @@ async function primary() {
   assert.ok(read.read_at);
   assert.deepEqual(await request("GET", "/deliveries", { token: adminA }), []);
   assert.deepEqual(await request("GET", "/deliveries", { token: adminB }), []);
+  await request("GET", `/channels/turn-links/${a.member}`, {
+    token: adminB,
+    status: 404,
+  });
   await request("POST", `/channels/hooks/${a.tenant}/${b.member}`, {
     body: { text: "unsigned" },
     status: 404,

@@ -236,6 +236,25 @@ export class Channels {
     return this.sessions.withActor(auth, async (tx, tenant, actor) => {
       const member = localMember(actor);
       requireEnrollment(actor);
+      const jump = /^\/v1\/channels\/turn-links\/([^/]+)$/.exec(path);
+      if (jump && method === "GET") {
+        const turn = id(jump[1]);
+        const row = (
+          await sql<{ conversation_id: string }>`
+          select t.conversation_id from km.conversation_turns t
+          join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
+          join km.channel_links l on (l.tenant_id,l.id)=(t.tenant_id,t.channel_link_id)
+          join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+          where t.id=${turn} and t.origin<>'web' and c.owner_id=${member.id}
+            and l.member_id=${member.id} and l.revoked_at is null
+            and l.expires_at>clock_timestamp() and i.active
+            and c.deleted_at is null and t.created_at>clock_timestamp()-interval '1 hour'`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!row) throw new IdentityError(404);
+        return { conversationId: row.conversation_id };
+      }
       const delivery = /^\/v1\/deliveries(?:\/([^/]+)\/retry)?$/.exec(path);
       if (delivery) {
         if (!member.admin || (method !== "GET" && !member.stepped_up))
