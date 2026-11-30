@@ -152,7 +152,11 @@ export function Identity() {
             : "Entrar"
           : "Área de trabalho"}
       </h1>
-      {message && <p className="km-alert" role="alert">{message}</p>}
+      {message && (
+        <p className="km-alert" role="alert">
+          {message}
+        </p>
+      )}
       {busy && <p role="status">Aguarde…</p>}
       {notice && <p role="status">{notice}</p>}
       {!credentials && !challenge && (

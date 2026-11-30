@@ -116,7 +116,9 @@ test("local MFA setup renders a QR and opens a manual fallback", async ({
     .click();
   await expect(page.getByRole("img", { name: /QR Code/ })).toBeVisible();
   await page.getByText("Configurar com uma chave manual").click();
-  await expect(page.getByRole("button", { name: "Copiar chave" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copiar chave" }),
+  ).toBeVisible();
   await page.screenshot({
     path: "artifacts/pkg-ux-mfa.png",
     mask: [page.locator("[data-sensitive]")],

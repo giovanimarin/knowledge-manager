@@ -80,9 +80,12 @@ export function SsoLogin({ tenant }: { tenant: string }) {
           )
             .then((rows) => {
               setProviders(rows);
-              if (!rows.length) setStatus("O SSO não está disponível neste acesso.");
+              if (!rows.length)
+                setStatus("O SSO não está disponível neste acesso.");
             })
-            .catch(() => setStatus("Não foi possível carregar as opções de SSO."))
+            .catch(() =>
+              setStatus("Não foi possível carregar as opções de SSO."),
+            )
             .finally(() => setBusy(false));
         }}
       >

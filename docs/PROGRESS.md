@@ -465,8 +465,8 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 
 | Indicador | Estado |
 | --- | --- |
-| Implementação N1 | Login e contexto local, convite/SSO, onboarding MFA, QR e chave manual, diagnóstico separado e identidade visual implementados. Aceite condicionado aos checks do head. |
-| Implementação N2 | Base de tokens e marca iniciada. Navegação, Wiki, editor, chat, administração e revisão integral continuam abertas. |
+| Implementação N1 | 100% das capacidades de código. Login e contexto local, convite/SSO, onboarding MFA, QR e chave manual, diagnóstico separado e identidade visual implementados. Aceite condicionado aos checks do head. |
+| Implementação N2 | 10% estimados. Base de tokens e marca iniciada. Navegação, Wiki, editor, chat, administração e revisão integral continuam abertas. |
 | Automação essencial | Verify, clean smoke, migrações, testes de login/MFA e auditoria/SBOM no PR. |
 | Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final. |
 | Segurança real | Provedores reais e campanhas abrangentes seguem na fila final. |
