@@ -11,8 +11,9 @@ Base funcional em PKG-06 e autorização C1. C4 e AL-07 governam o chat web. A h
 
 | Operação C4 | Entrada e efeito |
 | --- | --- |
-| GET/POST /v1/conversations; GET/PATCH/DELETE /v1/conversations/{id} | Sessão de pessoa. Criação privada, edição e retirada pelo titular. Listagem permite busca e filtros. |
-| POST /v1/conversations/{id}/turns | Mensagem, escopo, modo, revisão, anexos, ramo e chave de idempotência. 202 com identificador e situação. |
+| GET/POST /v1/conversations; GET/PATCH/DELETE /v1/conversations/{id} | Sessão de pessoa. Criação privada, edição e retirada pelo titular. Listagem permite pesquisa e filtros; o histórico aceita cursor `before`. |
+| POST /v1/conversations/{id}/turns | Mensagem, escopo, modo, resposta corporativa ou geral, revisão elegível, anexos, ramo e chave de idempotência. 202 com identificador e situação. |
+| GET /v1/knowledge/model-options | Lista revisões elegíveis pelo C5 e pelo escopo do chat, com os bloqueios G4 ativos. |
 | GET /v1/turns/{id}/events | SSE autenticado, sequência estável, retomada Last-Event-ID. Revalidar dependências antes da emissão e do replay. |
 | DELETE /v1/turns/{id}/generation | Cancelamento idempotente. Estado terminal impede promover resposta atrasada. |
 | POST /v1/conversations/{id}/shares; DELETE /v1/shares/{id} | Destinatário identificado no tenant, com visibilidade condicionada à política e às fontes. |

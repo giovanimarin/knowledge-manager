@@ -20,6 +20,7 @@ import { turnEvents, type Answer, type TurnState } from "./protocol.js";
 
 type Payload = {
   message: string;
+  answerMode?: "corporate" | "general";
   scope: string | null;
   mode: string;
   modelRevision: string | null;
@@ -106,6 +107,17 @@ export class Chat {
     const epoch = await this.epoch(store);
     if (!epoch) return null;
     const invoke = modelBudget(this.sessions.dependencies, store.tenant);
+    if (
+      record.payload.answerMode === "general" &&
+      !(await assess(store.tx, store.tenant, store.actor, {
+        action: "knowledge.query",
+        resource: record.payload.scope,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      }))
+    )
+      return null;
     if (
       record.payload.scope &&
       !(await store.can("knowledge.query", record.payload.scope))
@@ -200,9 +212,19 @@ export class Chat {
               store.tx,
             )
           ).rows[0];
-          const { rows } =
-            await sql<Turn>`select * from km.conversation_turns where conversation_id=${conversation}
-            order by created_at desc,id desc limit 40`.execute(store.tx);
+          const before = query.get("before");
+          if (
+            before &&
+            (await this.turn(store, id(before))).conversation_id !==
+              conversation
+          )
+            throw new IdentityError(404);
+          const { rows } = await sql<Turn>`select * from km.conversation_turns
+            where conversation_id=${conversation} and (${before}::uuid is null or (created_at,id) <
+              (select created_at,id from km.conversation_turns where id=${before}))
+            order by created_at desc,id desc limit 41`.execute(store.tx);
+          const previous = rows.length > 40 ? rows[39]!.id : null;
+          if (previous) rows.pop();
           const turns = [];
           for (const turn of rows.reverse()) {
             const answer = await this.authorizedAnswer(store, turn, fresh);
@@ -219,7 +241,7 @@ export class Chat {
               answer,
             });
           }
-          return { ...detail, turns };
+          return { ...detail, turns, previous };
         }
         if (method === "PATCH" && !route[2]) {
           const flag = (field: string) => {
@@ -268,8 +290,17 @@ export class Chat {
           const supplied = body.attachmentIds ?? [];
           if (!Array.isArray(supplied) || supplied.length > 3)
             throw new IdentityError(400);
+          const answerMode = body.answerMode ?? "corporate";
+          if (answerMode !== "corporate" && answerMode !== "general")
+            throw new IdentityError(400);
+          if (
+            answerMode === "general" &&
+            (supplied.length || body.modelRevision)
+          )
+            throw new IdentityError(400);
           const payload: Payload = {
             message: string(body.message, 1000),
+            answerMode,
             scope,
             mode,
             modelRevision:
@@ -541,21 +572,44 @@ export class Chat {
           (await this.authorizedAnswer(store, parent, fresh))
             ? parent.payload.message.slice(0, 300)
             : "";
-        const result = (await knowledge(
-          store,
-          "POST",
-          "/v1/knowledge/answers",
-          {
-            ...row.payload,
-            question: row.payload.message,
-          },
-          new URLSearchParams(),
-          live,
-          modelBudget(this.sessions.dependencies, store.tenant),
-          attachmentText,
-          labels.classification === "internal",
-          context,
-        )) as Answer;
+        const corporate = async () =>
+          (await knowledge(
+            store,
+            "POST",
+            "/v1/knowledge/answers",
+            {
+              ...row.payload,
+              question: row.payload.message,
+            },
+            new URLSearchParams(),
+            live,
+            modelBudget(this.sessions.dependencies, store.tenant),
+            attachmentText,
+            labels.classification === "internal",
+            context,
+          )) as Answer;
+        const result =
+          row.payload.answerMode === "general"
+            ? await (async (): Promise<Answer> => {
+                const general = (await knowledge(
+                  store,
+                  "POST",
+                  "/v1/knowledge/general",
+                  {
+                    scope: row.payload.scope,
+                    question: row.payload.message,
+                  },
+                  new URLSearchParams(),
+                  live,
+                  modelBudget(this.sessions.dependencies, store.tenant),
+                )) as { text: string };
+                return {
+                  state: "general",
+                  answer: [{ text: general.text, citation: 0 }],
+                  citations: [],
+                };
+              })()
+            : await corporate();
         if (!(await live())) return;
         if (row.payload.attachmentIds.length)
           await this.attachments(

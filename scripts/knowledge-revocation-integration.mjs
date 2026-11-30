@@ -41,7 +41,8 @@ if (mode === "fixture") {
         question === "registro de licença parental" ||
         question === "prazo de licença parental" ||
         question === "duração de licença parental" ||
-        question === "cancelar de licença parental"
+        question === "cancelar de licença parental" ||
+        question === "sessão de licença parental"
       ) {
         const trace = directory + "/" + question.split(" ")[0];
         res.once("close", () => {
@@ -423,6 +424,63 @@ if (mode === "fixture") {
   assert.match(data, /"type":"cancelled"/);
   assert.doesNotMatch(data, /"type":"citation"|"type":"delta"/);
   await call("DELETE", "/conversations/" + chat.id);
+  const chatSession = randomUUID();
+  const chatToken = tenant + ".a." + randomBytes(32).toString("base64url");
+  const chatDigest = createHash("sha256").update(chatToken).digest("hex");
+  db(`insert into km.session_families(tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at)
+        values('${tenant}','${chatSession}','${adminMemberA}','${chatDigest}','${randomUUID()}',now()+interval '5 min',now()+interval '5 min');`);
+  const protectedChat = await call(
+    "POST",
+    "/conversations",
+    { title: "Session revocation lab" },
+    chatToken,
+  );
+  const protectedTurn = await fetch(
+    process.env.KM_BASE_URL +
+      "/v1/conversations/" +
+      protectedChat.id +
+      "/turns",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + chatToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({ scope, message: "sessão de licença parental" }),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(protectedTurn.status, 202);
+  const protectedId = (await protectedTurn.json()).turnId;
+  const eventUrl =
+    process.env.KM_BASE_URL + "/v1/turns/" + protectedId + "/events";
+  const active = await fetch(eventUrl, {
+    headers: { Authorization: "Bearer " + chatToken },
+    signal: AbortSignal.timeout(12000),
+  });
+  assert.equal(active.status, 200);
+  const activeStream = active.text();
+  await revokeDuringGeneration("sessão", Promise.resolve(), () =>
+    db(`update km.session_families set revoked_at=now()
+    where tenant_id='${tenant}' and id='${chatSession}'`),
+  );
+  const streamBody = await activeStream;
+  assert.match(streamBody, /event: revoked/);
+  assert.doesNotMatch(streamBody, /"type":"delta"|"type":"citation"/);
+  assert.equal(
+    (
+      await fetch(eventUrl, {
+        headers: { Authorization: "Bearer " + chatToken },
+      })
+    ).status,
+    401,
+  );
+  await call("DELETE", "/conversations/" + protectedChat.id);
+  db(
+    `delete from km.session_families where tenant_id='${tenant}' and id='${chatSession}'`,
+  );
+
   db(`delete from km.identity_grants where id='${scopedGrant}'`);
   const evidence = {
     evidenceMode: "stub",
@@ -432,6 +490,7 @@ if (mode === "fixture") {
     sessionRevokedDuringGeneration: true,
     serviceCredentialRevokedDuringGeneration: true,
     chatCancellationAfterProviderDispatch: true,
+    chatStreamClosesAfterSessionRevocation: true,
     concurrentBudgetReservedAndTenantIsolated: true,
     generalOutputIsolatedFromCorporateCitations: true,
     crossTenantInstructionDenied: true,

@@ -24,6 +24,7 @@ export function turnEvents(
   const append = (type: string, data: unknown) =>
     events.push({ seq: events.length + 1, turnId, type, data });
   if (state === "completed" && result) {
+    if (result.state === "general") append("general", {});
     for (const delta of result.answer) append("delta", delta);
     for (const [index, citation] of result.citations.entries())
       append("citation", { ...citation, number: index + 1 });

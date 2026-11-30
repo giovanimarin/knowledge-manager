@@ -430,7 +430,7 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 
 | Indicador | Estado |
 | --- | --- |
-| Implementação | N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
+| Implementação | Dez capacidades auditadas no contrato do PKG-07. N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
 | Automação essencial | Build, lint, tipos, testes de protocolo e regressões de C4 no clean smoke. Evidências publicadas nos checks do PR. |
 | Homologação funcional | Exercícios automatizados em laboratório. Jornadas manuais integradas seguem em H4. |
 | Segurança real | Homologação final pendente. Os testes essenciais cobrem isolamento, retirada de ACL, replay e distribuição. |
@@ -438,8 +438,8 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 
 | Marco | Tarefas e subtarefas |
 | --- | --- |
-| N1 | Criação, busca, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional. |
-| N2 | C4/C5 reutilizado, sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução. |
+| N1 | Criação, busca, paginação, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional. |
+| N2 | C4/C5 reutilizado com seleção elegível por escopo e complemento geral separado; sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução. |
 | N3 | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação assíncrona cifrada, com recibo e reautorização no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown, CSV, PDF textual e DOCX com scan e vínculo privado. Confirmação de rascunho sob fonte única, com ACL herdada. |
 | N4 | Migrações 19–20, regressão Foundation e provas a registrar. |
 

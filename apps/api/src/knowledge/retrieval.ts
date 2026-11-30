@@ -4,7 +4,7 @@ import { readKnowledgeUsage, recordKnowledgeUsage } from "./usage.js";
 import type { Selection } from "./model.js";
 import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
-import { activeConfiguration } from "./config.js";
+import { activeConfiguration, selectableModels } from "./config.js";
 import { generalComplement, generateSelection } from "./model.js";
 import { assess } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
@@ -303,6 +303,22 @@ export async function knowledge(
   previousQuestion = "",
 ) {
   const started = performance.now();
+  if (method === "GET" && path === "/v1/knowledge/model-options") {
+    const value = query.get("scope");
+    const scope = value === null ? null : id(value);
+    if (
+      !(await stillAuthenticated()) ||
+      !(await assess(store.tx, store.tenant, store.actor, {
+        action: "knowledge.query",
+        resource: scope,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      }))
+    )
+      throw new IdentityError(404);
+    return selectableModels(store, scope);
+  }
   if (method === "GET" && path === "/v1/knowledge/usage")
     return readKnowledgeUsage(store);
   const retrieval = new Retrieval(store, stillAuthenticated);
@@ -413,6 +429,11 @@ export async function knowledge(
               : retrieval.mayDispatch(model, entries);
           if (!(await dispatchAllowed()))
             return { disposition: "abstained", indices: [] };
+          const promptPreferences = {
+            ...configured.preferences,
+            ...(privateAttachmentContext ? { privateAttachmentContext } : {}),
+            ...(previousQuestion ? { previousQuestion } : {}),
+          };
           const actor = store.actor;
           const principal =
             actor.kind === "member"
@@ -426,11 +447,7 @@ export async function knowledge(
             {
               model_revision: configured.model_revision,
               instruction_revision: configured.instruction_revision,
-              preferences: {
-                ...configured.preferences,
-                privateAttachmentContext,
-                previousQuestion,
-              },
+              preferences: promptPreferences,
             },
             entries,
           );
@@ -457,11 +474,7 @@ export async function knowledge(
               model,
               question,
               entries,
-              {
-                ...configured.preferences,
-                privateAttachmentContext,
-                previousQuestion,
-              },
+              promptPreferences,
               {
                 cancellation,
                 reserveBudget,

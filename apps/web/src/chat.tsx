@@ -24,6 +24,7 @@ type Conversation = {
   classification?: string;
   shared?: boolean;
   turns?: Turn[];
+  previous?: string | null;
 };
 type Event = { seq: number; type: string; data: unknown };
 
@@ -133,6 +134,14 @@ export function ChatWeb({ token }: { token: string }) {
   const [scope, setScope] = useState("");
   const [spaces, setSpaces] = useState<{ id: string; title: string }[]>([]);
   const [mode, setMode] = useState("hybrid");
+  const [modelRevision, setModelRevision] = useState("");
+  const [answerMode, setAnswerMode] = useState<"corporate" | "general">(
+    "corporate",
+  );
+  const [showGeneral, setShowGeneral] = useState(false);
+  const [models, setModels] = useState<
+    { id: string; model: string; provider: string; allows_general?: boolean }[]
+  >([]);
   const [branch, setBranch] = useState<Turn>();
   const [active, setActive] = useState<string>();
   const [draft, setDraft] = useState<Line[]>([]);
@@ -177,10 +186,12 @@ export function ChatWeb({ token }: { token: string }) {
     stream.current = controller;
     setDraft([]);
     setSources([]);
+    setShowGeneral(false);
     setActive(turn);
     setStatus("Gerando resposta…");
     void replay(token, turn, controller.signal, (event) => {
       if (current.current !== conversation) return;
+      if (event.type === "general") setShowGeneral(true);
       if (event.type === "delta")
         setDraft((lines) => [...lines, event.data as Line]);
       if (event.type === "citation")
@@ -282,6 +293,32 @@ export function ChatWeb({ token }: { token: string }) {
   }, [token, filter, archived]);
 
   useEffect(() => {
+    let live = true;
+    setModelRevision("");
+    setAnswerMode("corporate");
+    const path =
+      "/knowledge/model-options" +
+      (scope ? "?" + new URLSearchParams({ scope }) : "");
+    void call<
+      {
+        id: string;
+        model: string;
+        provider: string;
+        allows_general?: boolean;
+      }[]
+    >(token, path)
+      .then((options) => {
+        if (live) setModels(options);
+      })
+      .catch(() => {
+        if (live) setModels([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, scope]);
+
+  useEffect(() => {
     void call<{ id: string; title: string }[]>(token, "/wiki/spaces")
       .then(setSpaces)
       .catch(() => setSpaces([]));
@@ -301,6 +338,8 @@ export function ChatWeb({ token }: { token: string }) {
     event.preventDefault();
     if (!selected || !message.trim()) return;
     await act(async () => {
+      if (answerMode === "general" && files.length)
+        throw new Error("Remova os anexos para usar o complemento geral.");
       const path = "/conversations/" + selected.id;
       let retry = pending.current;
       if (
@@ -339,6 +378,9 @@ export function ChatWeb({ token }: { token: string }) {
             message: message.trim(),
             scope: scope || null,
             mode,
+            answerMode,
+            modelRevision:
+              answerMode === "general" ? null : modelRevision || null,
             attachmentIds,
             branchFrom: branch?.parentId ?? (branch ? null : tail?.id),
           },
@@ -682,6 +724,35 @@ export function ChatWeb({ token }: { token: string }) {
                   )}
                 </details>
               )}
+              {selected.previous && (
+                <button
+                  onClick={() =>
+                    void act(async () => {
+                      const older = await call<Conversation>(
+                        token,
+                        "/conversations/" +
+                          selected.id +
+                          "?" +
+                          new URLSearchParams({ before: selected.previous! }),
+                      );
+                      setSelected((snapshot) =>
+                        snapshot?.id === selected.id
+                          ? {
+                              ...snapshot,
+                              previous: older.previous ?? null,
+                              turns: [
+                                ...(older.turns ?? []),
+                                ...(snapshot.turns ?? []),
+                              ],
+                            }
+                          : snapshot,
+                      );
+                    })
+                  }
+                >
+                  Carregar mensagens anteriores
+                </button>
+              )}
               <ol className="chat-turns" aria-label="Mensagens">
                 {selected.turns?.map((turn) => (
                   <li key={turn.id}>
@@ -691,7 +762,11 @@ export function ChatWeb({ token }: { token: string }) {
                     {turn.parentId && <small>Continuação ou ramificação</small>}
                     {turn.answer ? (
                       <div>
-                        <strong>Resposta</strong>
+                        <strong>
+                          {turn.answer.state === "general"
+                            ? "Complemento geral"
+                            : "Resposta"}
+                        </strong>
                         {turn.answer.state === "abstained" && (
                           <p>Não encontrei evidência autorizada suficiente.</p>
                         )}
@@ -784,6 +859,7 @@ export function ChatWeb({ token }: { token: string }) {
               </ol>
               {!!draft.length && (
                 <div aria-label="Resposta em andamento" aria-live="polite">
+                  {showGeneral && <strong>Complemento geral</strong>}
                   {draft.map((line, index) => (
                     <p key={index}>{line.text}</p>
                   ))}
@@ -873,6 +949,44 @@ export function ChatWeb({ token }: { token: string }) {
                   </label>
                   <details>
                     <summary>Opções de recuperação</summary>
+                    {models.some((model) => model.allows_general) && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={answerMode === "general"}
+                          onChange={(event) => {
+                            pending.current = null;
+                            setAnswerMode(
+                              event.currentTarget.checked
+                                ? "general"
+                                : "corporate",
+                            );
+                          }}
+                        />{" "}
+                        Complemento geral local
+                      </label>
+                    )}
+
+                    {models.length > 0 && (
+                      <label>
+                        Modelo{" "}
+                        <select
+                          value={modelRevision}
+                          onChange={(event) => {
+                            pending.current = null;
+                            setModelRevision(event.currentTarget.value);
+                          }}
+                        >
+                          <option value="">Padrão do escopo</option>
+                          {models.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.model} ({model.provider})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
                     <label>
                       Espaço{" "}
                       <select
