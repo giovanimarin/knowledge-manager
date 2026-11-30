@@ -122,6 +122,9 @@ async function primary() {
     token: adminA,
   });
   assert.ok(read.read_at);
+  assert.deepEqual(await request("GET", "/deliveries", { token: adminA }), []);
+  assert.deepEqual(await request("GET", "/deliveries", { token: adminB }), []);
+
   await request("PUT", "/notification-preferences/security", {
     token: adminA,
     body: { enabled: false, cadence: "daily" },

@@ -493,3 +493,9 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 - N1 · 1/4 (25%). Cadastro e credenciais [x], recebimento integrado [ ], processamento/outbox [ ], operação e recuperação [ ].
 - N2 · 0/4 (0%). Vínculo utilizável pelo canal [ ], continuidade C4 [ ], confirmação [ ], distribuição com reautorização [ ].
 - N3 · 3/4 (75%). Preferências persistidas [x], central web [x], emissão deduplicada de aviso de acesso [x], fontes restantes, despacho agendado e multimodal [ ].
+
+### Retomada após `c9bd8c5`
+
+- N1 · A migração v24 mantém estado e tentativas da inbox e acrescenta outbox transacional com chave de entrega estável, seleção concorrente, backoff, DLQ e distinção de resultado incerto. A API administrativa expõe contagens por estado e reenvio com step-up. O agendamento do consumidor e a ligação ao runtime C4/transporte ainda são necessários para considerar completas as subtarefas N1.
+- N2 · O runtime de entrega verifica instalação, geração da credencial, vínculo, empresa, membro e MFA antes do processamento e novamente antes do envio. Autorização de conteúdo, classificação, grupos, confirmações e continuidade ainda dependem da implementação C4/C6.
+- Próximo ponto de integração: `apps/api/src/channels/delivery.ts` aceita um runtime transacional para processamento e renderização autorizada. O transporte deve usar a chave de entrega estável e sinalizar resultado incerto quando o provedor não garantir repetição segura. Ainda não há runtime registrado em produção.

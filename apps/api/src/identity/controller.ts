@@ -223,7 +223,7 @@ export class IdentityController {
         new URL(req.url ?? "/", "http://localhost").searchParams.get("member"),
       );
     if (
-      /^\/v1\/(installations|channel-links|notification-preferences|notifications)(?:\/|$)/.test(
+      /^\/v1\/(installations|channel-links|notification-preferences|notifications|deliveries)(?:\/|$)/.test(
         pathname,
       )
     )

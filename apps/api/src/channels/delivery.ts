@@ -1,0 +1,200 @@
+import { randomUUID } from "node:crypto";
+import { sql, type Dependencies, type TenantTransaction } from "@km/foundation";
+import { audit } from "../identity/sessions.js";
+import { id, seal, unseal } from "../identity/security.js";
+import type { ChannelEvent } from "./channels.js";
+
+type Principal = { link_id: string; member_id: string };
+type Envelope = {
+  installation_id: string;
+  provider_event_id: string;
+  attempts: number;
+  generation: number;
+  payload: string;
+};
+type Delivery = Envelope & { id: string; link_id: string; destination: string };
+type Reply = { reference: string };
+type Outcome = "sent" | "denied" | "retry" | "uncertain";
+
+// Domain processing writes through the supplied transaction. External delivery
+// must reuse the delivery key across retries, including after a worker crashes.
+export interface ChannelRuntime {
+  process(
+    tx: TenantTransaction,
+    principal: Principal,
+    event: ChannelEvent,
+  ): Promise<Reply | null>;
+  renderAuthorized(
+    tx: TenantTransaction,
+    principal: Principal,
+    reference: string,
+    destination: string,
+  ): Promise<string | null>;
+  send(
+    installation: string,
+    credentialGeneration: number,
+    destination: string,
+    immutableKey: string,
+    text: string,
+  ): Promise<Outcome>;
+}
+
+const maxAttempts = 6;
+const delay = (attempts: number) => Math.min(300, 2 ** (attempts + 2));
+const encrypted = (tenant: string, installation: string) =>
+  `channel-outbox:${tenant}:${installation}`;
+
+async function linked(
+  tx: TenantTransaction,
+  envelope: Envelope,
+  subject: string,
+  link?: string,
+) {
+  return (
+    await sql<Principal>`
+    select l.id link_id,l.member_id from km.channel_links l
+    join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+    join km.memberships m on (m.tenant_id,m.id)=(l.tenant_id,l.member_id)
+    join km.organizations o on o.tenant_id=l.tenant_id
+    where i.id=${envelope.installation_id} and i.generation=${envelope.generation} and i.active
+    and l.provider_subject=${subject} and l.revoked_at is null and l.expires_at>clock_timestamp()
+    and (${link ?? null}::uuid is null or l.id=${link ?? null})
+    and o.state='active' and m.state='active'
+    and (m.guest_until is null or m.guest_until>clock_timestamp())
+    and (not (m.admin or o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) or m.totp_secret is not null)
+    for share of i,l,m,o`.execute(tx)
+  ).rows[0];
+}
+
+export class ChannelDelivery {
+  constructor(
+    private readonly db: Dependencies,
+    private readonly runtime: ChannelRuntime,
+  ) {}
+
+  async processNext(tenant: string) {
+    return this.db.inTenant(id(tenant), async (tx) => {
+      const row = (
+        await sql<Envelope>`select installation_id,provider_event_id,attempts,generation,payload
+        from km.channel_inbox where state='pending' and due_at<=clock_timestamp()
+        order by due_at,installation_id,provider_event_id limit 1 for update skip locked`.execute(
+          tx,
+        )
+      ).rows[0];
+      if (!row) return false;
+      const { installation_id: installation, provider_event_id: eventId } = row;
+      let state = "denied";
+      await sql`savepoint channel_process`.execute(tx);
+      try {
+        const event = JSON.parse(
+          await unseal(row.payload, `channel-inbox:${tenant}:${installation}`),
+        ) as ChannelEvent;
+        const principal = await linked(tx, row, event.senderRef);
+        if (principal) {
+          const reply = await this.runtime.process(tx, principal, event);
+          if (reply) {
+            await sql`insert into km.channel_outbox
+              (tenant_id,id,installation_id,provider_event_id,generation,link_id,destination,payload,expires_at)
+              values(${tenant},${randomUUID()},${installation},${eventId},${row.generation},${principal.link_id},
+              ${event.senderRef},${await seal(reply.reference, encrypted(tenant, installation))},
+              clock_timestamp()+interval '1 hour') on conflict do nothing`.execute(
+              tx,
+            );
+          }
+          state = "done";
+        }
+      } catch {
+        await sql`rollback to savepoint channel_process`.execute(tx);
+        state = row.attempts + 1 >= maxAttempts ? "dead" : "pending";
+      }
+      await sql`release savepoint channel_process`.execute(tx);
+      await sql`update km.channel_inbox set state=${state},attempts=attempts+1,
+        due_at=clock_timestamp()+make_interval(secs=>${delay(row.attempts)}),
+        finished_at=case when ${state}<>'pending' then clock_timestamp() end,
+        payload=case when ${state} in ('done','denied') then '' else payload end
+        where installation_id=${installation} and provider_event_id=${eventId}`.execute(
+        tx,
+      );
+      return true;
+    });
+  }
+
+  async sendNext(tenant: string) {
+    return this.db.inTenant(id(tenant), async (tx) => {
+      const row = (
+        await sql<Delivery & { expired: boolean }>`
+        select *,expires_at<=clock_timestamp() expired from km.channel_outbox
+        where state='pending' and due_at<=clock_timestamp()
+        order by due_at,id limit 1 for update skip locked`.execute(tx)
+      ).rows[0];
+      if (!row) return false;
+      let outcome: Outcome = "denied";
+      await sql`savepoint channel_send`.execute(tx);
+      try {
+        const principal =
+          !row.expired && (await linked(tx, row, row.destination, row.link_id));
+        if (principal) {
+          const reference = await unseal(
+            row.payload,
+            encrypted(tenant, row.installation_id),
+          );
+          const text = await this.runtime.renderAuthorized(
+            tx,
+            principal,
+            reference,
+            row.destination,
+          );
+          if (
+            text !== null &&
+            (await linked(tx, row, row.destination, row.link_id))
+          )
+            outcome = await this.runtime.send(
+              row.installation_id,
+              row.generation,
+              row.destination,
+              row.id,
+              text,
+            );
+        }
+      } catch {
+        await sql`rollback to savepoint channel_send`.execute(tx);
+        outcome = "uncertain";
+      }
+      await sql`release savepoint channel_send`.execute(tx);
+      const state =
+        outcome === "retry"
+          ? row.attempts + 1 >= maxAttempts
+            ? "dead"
+            : "pending"
+          : outcome;
+      await sql`update km.channel_outbox set state=${state},attempts=attempts+1,
+        due_at=clock_timestamp()+make_interval(secs=>${delay(row.attempts)}),
+        finished_at=case when ${state}<>'pending' then clock_timestamp() end,
+        payload=case when ${state} in ('sent','denied') then '' else payload end
+        where id=${row.id}`.execute(tx);
+      return true;
+    });
+  }
+}
+
+export async function retryDelivery(
+  tx: TenantTransaction,
+  tenant: string,
+  member: string,
+  delivery: string,
+) {
+  const changed =
+    await sql`update km.channel_outbox set state='pending',due_at=clock_timestamp(),
+      finished_at=null,attempts=0 where id=${id(delivery)} and state='dead'
+      and expires_at>clock_timestamp() returning id`.execute(tx);
+  if (!changed.rows.length) return false;
+  await audit(
+    tx,
+    tenant,
+    member,
+    "channel.delivery.retry",
+    "success",
+    delivery,
+  );
+  return true;
+}

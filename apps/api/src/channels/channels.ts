@@ -1,3 +1,8 @@
+import {
+  ChannelDelivery,
+  retryDelivery,
+  type ChannelRuntime,
+} from "./delivery.js";
 import { notificationCategories } from "./notifications.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
@@ -43,7 +48,14 @@ export class Channels {
     private readonly adapters: Readonly<
       Partial<Record<Provider, ChannelAdapter>>
     > = {},
-  ) {}
+    runtime?: ChannelRuntime,
+  ) {
+    this.delivery = runtime
+      ? new ChannelDelivery(sessions.dependencies, runtime)
+      : undefined;
+  }
+
+  readonly delivery: ChannelDelivery | undefined;
 
   async receive(
     tenant: string,
@@ -84,9 +96,9 @@ export class Channels {
         and o.state='active' for share of i,o`.execute(tx);
       if (!live.rows.length) throw new IdentityError(403);
       const saved =
-        await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload)
+        await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state)
         values(${tenant},${installation},${event.providerEventId},${config.generation},
-        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)})
+        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" ? "done" : "pending"})
         on conflict do nothing returning provider_event_id`.execute(tx);
       if (saved.rows.length && event.type === "link")
         await this.claim(tx, tenant, installation, event);
@@ -140,6 +152,28 @@ export class Channels {
     return this.sessions.withActor(auth, async (tx, tenant, actor) => {
       const member = localMember(actor);
       requireEnrollment(actor);
+      const delivery = /^\/v1\/deliveries(?:\/([^/]+)\/retry)?$/.exec(path);
+      if (delivery) {
+        if (!member.admin || (method !== "GET" && !member.stepped_up))
+          throw new IdentityError(403);
+        if (method === "GET" && !delivery[1]) {
+          return (
+            await sql`select 'inbox' kind,state,count(*)::integer count,
+            min(due_at) filter (where state='pending') oldest_due from km.channel_inbox group by state
+            union all
+            select 'outbox',state,count(*)::integer,
+            min(due_at) filter (where state='pending') from km.channel_outbox group by state`.execute(
+              tx,
+            )
+          ).rows;
+        }
+        if (method === "POST" && delivery[1]) {
+          if (!(await retryDelivery(tx, tenant, member.id, delivery[1])))
+            throw new IdentityError(404);
+          return { queued: true };
+        }
+        throw new IdentityError(404);
+      }
       const route =
         /^\/v1\/(installations|channel-links|notification-preferences|notifications)(?:\/([^/]+))?(\/tests)?$/.exec(
           path,
