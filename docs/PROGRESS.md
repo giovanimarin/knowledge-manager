@@ -499,3 +499,9 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 - N1 · A migração v24 mantém estado e tentativas da inbox e acrescenta outbox transacional com chave de entrega estável, seleção concorrente, backoff, DLQ e distinção de resultado incerto. A API administrativa expõe contagens por estado e reenvio com step-up. O agendamento do consumidor e a ligação ao runtime C4/transporte ainda são necessários para considerar completas as subtarefas N1.
 - N2 · O runtime de entrega verifica instalação, geração da credencial, vínculo, empresa, membro e MFA antes do processamento e novamente antes do envio. Autorização de conteúdo, classificação, grupos, confirmações e continuidade ainda dependem da implementação C4/C6.
 - Próximo ponto de integração: `apps/api/src/channels/delivery.ts` aceita um runtime transacional para processamento e renderização autorizada. O transporte deve usar a chave de entrega estável e sinalizar resultado incerto quando o provedor não garantir repetição segura. Ainda não há runtime registrado em produção.
+
+### Integração C4/C6
+
+- Hook HTTP passa o corpo original ao adaptador registrado e só responde após commit. O consumidor busca trabalho vencido por empresa e chama o runtime C4 instalado pelo controlador; a ativação externa continua bloqueada.
+- Threads privadas verificadas criam turnos C4 com origem persistida. A retomada de conversa exige step-up na sessão web e confirmação de uso único, com vínculo e proprietário ativos. O C4 limita recuperação e renderização externas a evidências públicas autorizadas e revalida o vínculo no envio.
+- Pendente: multimodal, confirmações de ações além da continuidade, destinatários coletivos, notificações agendadas e validação integrada do runtime com os transportes. O pacote continua aberto e o PKG-10 permanece aguardando.

@@ -34,6 +34,7 @@ class Retrieval {
   constructor(
     private readonly store: EditorStore,
     private readonly stillAuthenticated: () => Promise<boolean>,
+    private readonly channel = "web",
   ) {}
 
   async epoch() {
@@ -54,6 +55,22 @@ class Retrieval {
   }
 
   async allows(page: string) {
+    if (this.channel !== "web") {
+      for (const action of ["knowledge.query", "content.read"] as const) {
+        if (
+          !(await assess(this.store.tx, this.store.tenant, this.store.actor, {
+            action,
+            resource: page,
+            channel: this.channel,
+            purpose: "default",
+            external: true,
+            allowedExternalClassifications: ["public"],
+          }))
+        )
+          return false;
+      }
+      return this.stillAuthenticated();
+    }
     return (
       (await this.store.can("knowledge.query", page)) &&
       (await this.store.can("content.read", page))
@@ -301,6 +318,7 @@ export async function knowledge(
   privateAttachmentContext = "",
   allowRemote = true,
   previousQuestion = "",
+  channel = "web",
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/model-options") {
@@ -321,7 +339,7 @@ export async function knowledge(
   }
   if (method === "GET" && path === "/v1/knowledge/usage")
     return readKnowledgeUsage(store);
-  const retrieval = new Retrieval(store, stillAuthenticated);
+  const retrieval = new Retrieval(store, stillAuthenticated, channel);
   const reference =
     /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
   if (method === "GET" && reference)

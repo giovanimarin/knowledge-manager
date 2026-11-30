@@ -4,7 +4,7 @@ import { audit } from "../identity/sessions.js";
 import { id, seal, unseal } from "../identity/security.js";
 import type { ChannelEvent } from "./channels.js";
 
-type Principal = { link_id: string; member_id: string };
+export type Principal = { link_id: string; member_id: string };
 type Envelope = {
   installation_id: string;
   provider_event_id: string;
@@ -14,7 +14,7 @@ type Envelope = {
 };
 type Delivery = Envelope & { id: string; link_id: string; destination: string };
 type Reply = { reference: string };
-type Outcome = "sent" | "denied" | "retry" | "uncertain";
+export type Outcome = "sent" | "denied" | "retry" | "uncertain";
 
 // Domain processing writes through the supplied transaction. External delivery
 // must reuse the delivery key across retries, including after a worker crashes.
@@ -23,6 +23,7 @@ export interface ChannelRuntime {
     tx: TenantTransaction,
     principal: Principal,
     event: ChannelEvent,
+    installation: string,
   ): Promise<Reply | null>;
   renderAuthorized(
     tx: TenantTransaction,
@@ -31,6 +32,7 @@ export interface ChannelRuntime {
     destination: string,
   ): Promise<string | null>;
   send(
+    tenant: string,
     installation: string,
     credentialGeneration: number,
     destination: string,
@@ -49,6 +51,7 @@ async function linked(
   envelope: Envelope,
   subject: string,
   link?: string,
+  lock = false,
 ) {
   return (
     await sql<Principal>`
@@ -62,7 +65,7 @@ async function linked(
     and o.state='active' and m.state='active'
     and (m.guest_until is null or m.guest_until>clock_timestamp())
     and (not (m.admin or o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) or m.totp_secret is not null)
-    for share of i,l,m,o`.execute(tx)
+    ${lock ? sql`for share of i,l,m,o` : sql``}`.execute(tx)
   ).rows[0];
 }
 
@@ -91,7 +94,12 @@ export class ChannelDelivery {
         ) as ChannelEvent;
         const principal = await linked(tx, row, event.senderRef);
         if (principal) {
-          const reply = await this.runtime.process(tx, principal, event);
+          const reply = await this.runtime.process(
+            tx,
+            principal,
+            event,
+            installation,
+          );
           if (reply) {
             await sql`insert into km.channel_outbox
               (tenant_id,id,installation_id,provider_event_id,generation,link_id,destination,payload,expires_at)
@@ -146,9 +154,10 @@ export class ChannelDelivery {
           );
           if (
             text !== null &&
-            (await linked(tx, row, row.destination, row.link_id))
+            (await linked(tx, row, row.destination, row.link_id, true))
           )
             outcome = await this.runtime.send(
+              tenant,
               row.installation_id,
               row.generation,
               row.destination,

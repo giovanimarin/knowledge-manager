@@ -2,9 +2,10 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 -- The isolated lab runs rollback with the bootstrap operator; the runtime role lacks DDL.
-DROP TABLE IF EXISTS km.channel_outbox,km.channel_notifications,km.notification_preferences,km.channel_inbox,
+DROP FUNCTION IF EXISTS km.channel_due_tenants();
+DROP TABLE IF EXISTS km.channel_confirmations,km.channel_threads,km.channel_outbox,km.channel_notifications,km.notification_preferences,km.channel_inbox,
   km.channel_links,km.channel_installations;
-DELETE FROM km.migrations WHERE version IN (23,24);
+DELETE FROM km.migrations WHERE version IN (23,24,25);
 DROP TABLE IF EXISTS km.conversation_exports,km.conversation_shares,km.conversation_attachments,km.conversation_turns,km.conversations;
 DROP TABLE IF EXISTS km.knowledge_model_budget, km.knowledge_usage_daily, km.knowledge_evaluation_runs, km.knowledge_instruction_revisions, km.knowledge_model_profiles;
 DROP INDEX IF EXISTS km.ingest_objects_by_page;

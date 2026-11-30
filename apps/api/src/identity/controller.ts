@@ -40,11 +40,20 @@ export class IdentityController {
   private readonly chat: Chat;
   private readonly channels: Channels;
   private readonly federation: Federation;
+  private stopChannels: (() => void) | undefined;
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
     this.channels = new Channels(sessions);
     this.federation = new Federation(sessions);
+  }
+
+  onModuleInit() {
+    this.stopChannels = this.channels.start();
+  }
+
+  onModuleDestroy() {
+    this.stopChannels?.();
   }
 
   @All("*path")
@@ -61,6 +70,26 @@ export class IdentityController {
         (await publicSso(this.federation, req, res, pathname, raw))
       )
         return;
+      const hook = /^\/v1\/channels\/hooks\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (req.method === "POST" && hook) {
+        if (!req.rawBody) throw new IdentityError(400);
+        const headers: Record<string, string> = {};
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (typeof value === "string") headers[key] = value;
+        }
+        const receipt = await this.channels.receive(
+          hook[1]!,
+          hook[2]!,
+          req.rawBody,
+          headers,
+        );
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify(receipt));
+        return;
+      }
       const eventRoute = /^\/v1\/turns\/([^/]+)\/events$/.exec(pathname);
       if (req.method === "GET" && eventRoute) {
         await this.chat.stream(

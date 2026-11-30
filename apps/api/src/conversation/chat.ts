@@ -32,6 +32,7 @@ type Turn = {
   conversation_id: string;
   parent_id: string | null;
   state: TurnState;
+  origin: string;
   payload: Payload;
   result: Answer | null;
   created_at: string;
@@ -160,6 +161,88 @@ export class Chat {
       : null;
   }
 
+  async answerChannel(
+    store: EditorStore,
+    question: string,
+    channel: string,
+    fresh: AuthCheck,
+  ) {
+    if (!(await fresh())) return null;
+    return (await knowledge(
+      store,
+      "POST",
+      "/v1/knowledge/answers",
+      { question },
+      new URLSearchParams(),
+      fresh,
+      modelBudget(this.sessions.dependencies, store.tenant),
+      "",
+      false,
+      "",
+      channel,
+    )) as Answer;
+  }
+
+  async renderChannel(
+    store: EditorStore,
+    key: string,
+    channel: string,
+    fresh: AuthCheck,
+  ) {
+    let turn: Turn;
+    try {
+      turn = await this.turn(store, key);
+    } catch (error) {
+      if (error instanceof IdentityError && error.status === 404) return null;
+      throw error;
+    }
+    if (
+      turn.origin !== channel ||
+      turn.payload.attachmentIds.length ||
+      !turn.result ||
+      turn.state !== "completed" ||
+      !(await fresh())
+    )
+      return null;
+    const epoch = await this.epoch(store);
+    try {
+      for (const citation of turn.result.citations) {
+        await knowledge(
+          store,
+          "GET",
+          "/v1/knowledge/citations/" +
+            citation.pageId +
+            "/" +
+            citation.publicationId +
+            "/" +
+            citation.id,
+          {},
+          new URLSearchParams(),
+          fresh,
+          modelBudget(this.sessions.dependencies, store.tenant),
+          "",
+          false,
+          "",
+          channel,
+        );
+      }
+    } catch (error) {
+      if (
+        error instanceof IdentityError &&
+        [401, 403, 404].includes(error.status)
+      )
+        return null;
+      throw error;
+    }
+    if (!epoch || epoch !== (await this.epoch(store)) || !(await fresh()))
+      return null;
+    if (!turn.result.citations.length && turn.result.answer.length) return null;
+    return (
+      turn.result.answer.map(({ text }) => text).join("\n") ||
+      "Não encontrei evidências autorizadas para responder."
+    );
+  }
+
   async dispatch(
     auth: unknown,
     method: string,
@@ -232,6 +315,7 @@ export class Chat {
             turns.push({
               id: turn.id,
               parentId: turn.parent_id,
+              origin: turn.origin,
               message: turn.payload.message,
               feedback: turn.feedback,
               scope: turn.payload.scope,

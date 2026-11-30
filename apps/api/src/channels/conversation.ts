@@ -1,0 +1,170 @@
+import { randomUUID } from "node:crypto";
+import { sql, type TenantTransaction } from "@km/foundation";
+import { Chat } from "../conversation/chat.js";
+import { EditorStore } from "../editor/store.js";
+import { digest, id, string } from "../identity/security.js";
+import { audit, type Actor, type Sessions } from "../identity/sessions.js";
+import type { ChannelEvent, Provider } from "./channels.js";
+import type { ChannelRuntime, Principal } from "./delivery.js";
+
+type Bound = Extract<Actor, { kind: "member" }>["member"] & {
+  tenant_id: string;
+  provider: Provider;
+};
+
+async function identity(tx: TenantTransaction, principal: Principal) {
+  return (
+    await sql<Bound>`select m.*,i.provider,l.id session_id,false stepped_up,
+     (o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,o.require_sso
+     from km.channel_links l join km.channel_installations i
+       on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+     join km.memberships m on (m.tenant_id,m.id)=(l.tenant_id,l.member_id)
+     join km.organizations o on o.tenant_id=l.tenant_id
+     where l.id=${principal.link_id} and m.id=${principal.member_id}
+       and l.provider_subject is not null and l.revoked_at is null
+       and l.expires_at>clock_timestamp() and i.active and m.state='active' and o.state='active'
+       and (m.guest_until is null or m.guest_until>clock_timestamp())
+       and (not (m.admin or o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) or m.totp_secret is not null)`.execute(
+      tx,
+    )
+  ).rows[0];
+}
+
+export class ChannelConversations implements ChannelRuntime {
+  private readonly chat: Chat;
+
+  constructor(
+    sessions: Sessions,
+    readonly send: ChannelRuntime["send"],
+  ) {
+    this.chat = new Chat(sessions);
+  }
+
+  async process(
+    tx: TenantTransaction,
+    principal: Principal,
+    event: ChannelEvent,
+    installation: string,
+  ) {
+    if (
+      (event.type !== "message" && event.type !== "action") ||
+      event.direct !== true ||
+      event.attachmentRefs.length
+    )
+      return null;
+    const member = await identity(tx, principal);
+    if (!member) return null;
+    const store = new EditorStore(tx, member.tenant_id, {
+      kind: "member",
+      member,
+    });
+    const fresh = async () => !!(await identity(tx, principal));
+    // Avoid orphan conversations if two distinct messages for a new thread arrive at once.
+    await sql`select pg_advisory_xact_lock(hashtext(${member.tenant_id}),
+      hashtext(${JSON.stringify([installation, principal.link_id, event.threadId])}))`.execute(
+      tx,
+    );
+    if (event.type === "action") {
+      const nonce = /^resume:([A-Za-z0-9_-]{43})$/.exec(event.text)?.[1];
+      if (!nonce || !(await fresh())) return null;
+      const confirmation = (
+        await sql<{ conversation_id: string }>`
+        delete from km.channel_confirmations p using km.conversations c
+        where (c.tenant_id,c.id)=(p.tenant_id,p.conversation_id)
+          and c.owner_id=${member.id} and c.deleted_at is null
+          and p.link_id=${principal.link_id} and p.proof_digest=${digest(nonce)}
+          and p.expires_at>clock_timestamp() returning p.conversation_id`.execute(
+          tx,
+        )
+      ).rows[0];
+      if (!confirmation) return null;
+      await sql`insert into km.channel_threads (tenant_id,installation_id,link_id,thread_id,conversation_id)
+        values(${store.tenant},${installation},${principal.link_id},${event.threadId},${confirmation.conversation_id})
+        on conflict(tenant_id,installation_id,link_id,thread_id) do update
+        set conversation_id=excluded.conversation_id`.execute(tx);
+      await audit(
+        tx,
+        store.tenant,
+        member.id,
+        "channel.continuity.confirm",
+        "success",
+        confirmation.conversation_id,
+      );
+      return null;
+    }
+    const payload = {
+      message: string(event.text, 1000),
+      scope: null,
+      mode: "hybrid",
+      modelRevision: null,
+      branchFrom: null,
+      attachmentIds: [],
+    };
+    const binding = (
+      await sql<{ conversation_id: string }>`select conversation_id
+      from km.channel_threads where installation_id=${installation}
+        and link_id=${principal.link_id} and thread_id=${event.threadId}`.execute(
+        tx,
+      )
+    ).rows[0];
+    const conversation = binding?.conversation_id ?? randomUUID();
+    if (!binding) {
+      await sql`insert into km.conversations (tenant_id,id,owner_id,title)
+        values(${store.tenant},${conversation},${member.id},'Conversa de canal')`.execute(
+        tx,
+      );
+      await sql`insert into km.channel_threads (tenant_id,installation_id,link_id,thread_id,conversation_id)
+        values(${store.tenant},${installation},${principal.link_id},${event.threadId},${conversation})`.execute(
+        tx,
+      );
+    }
+    const parent =
+      (
+        await sql<{ id: string }>`select t.id from km.conversation_turns t
+      join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
+      where c.id=${conversation} and c.owner_id=${member.id} and c.deleted_at is null
+        and t.origin=${member.provider} and t.state='completed'
+      order by t.created_at desc,t.id desc limit 1`.execute(tx)
+      ).rows[0]?.id ?? null;
+    const turn = randomUUID();
+    const answer = await this.chat.answerChannel(
+      store,
+      payload.message,
+      member.provider,
+      fresh,
+    );
+    if (!answer || !(await fresh())) return null;
+    await sql`insert into km.conversation_turns
+      (tenant_id,id,conversation_id,parent_id,request_id,request_hash,payload,state,result,origin)
+      select c.tenant_id,${turn},c.id,${parent},${turn},${digest(event.providerEventId)},
+      ${JSON.stringify(payload)}::jsonb,'completed',${JSON.stringify(answer)}::jsonb,${member.provider}
+      from km.conversations c where c.id=${conversation} and c.owner_id=${member.id} and c.deleted_at is null`.execute(
+      tx,
+    );
+    return { reference: turn };
+  }
+
+  async renderAuthorized(
+    tx: TenantTransaction,
+    principal: Principal,
+    reference: string,
+    destination: string,
+  ) {
+    const member = await identity(tx, principal);
+    if (!member) return null;
+    const target =
+      (
+        await sql`select 1 from km.channel_links where id=${principal.link_id}
+      and member_id=${member.id} and provider_subject=${destination}`.execute(
+          tx,
+        )
+      ).rows.length > 0;
+    if (!target) return null;
+    return this.chat.renderChannel(
+      new EditorStore(tx, member.tenant_id, { kind: "member", member }),
+      id(reference),
+      member.provider,
+      async () => !!(await identity(tx, principal)),
+    );
+  }
+}
