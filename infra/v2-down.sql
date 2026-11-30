@@ -23,6 +23,11 @@ DROP FUNCTION IF EXISTS km.worker_reserve(uuid,timestamptz), km.worker_change(uu
 DROP TABLE IF EXISTS km.worker_slots, km.worker_attempts, km.worker_jobs, km.worker_policy;
 DELETE FROM km.migrations WHERE version = 3;
 DROP FUNCTION km.member_requires_mfa(uuid,uuid);
+ALTER TABLE km.session_families DROP COLUMN IF EXISTS external_identity_id;
+ALTER TABLE km.proofs DROP COLUMN IF EXISTS external_identity_id;
+DROP VIEW IF EXISTS km.effective_group_members;
+DROP TABLE IF EXISTS km.sso_attempts,km.sso_replays,km.federated_group_members,km.external_identities,km.idp_connections;
+DELETE FROM km.migrations WHERE version = 21;
 DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.identity_grants, km.service_tokens,
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,

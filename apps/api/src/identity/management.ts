@@ -223,7 +223,7 @@ export class Management {
         union select r.id,r.parent_id from km.identity_resources r join lineage l on l.parent_id=r.id
           where r.tenant_id=${tenant}
       ), groups(id) as (
-        select group_id from km.identity_group_members where tenant_id=${tenant} and member_id=${member.id}
+        select group_id from km.effective_group_members where tenant_id=${tenant} and member_id=${member.id}
         union select e.parent_id from km.identity_group_edges e join groups g on e.child_id=g.id where e.tenant_id=${tenant}
       )
       select (

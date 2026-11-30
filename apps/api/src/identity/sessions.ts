@@ -30,6 +30,8 @@ type Member = {
   pending_totp: string | null;
   totp_step: string;
   require_mfa: boolean;
+  require_sso: boolean;
+  sso_emergency: boolean;
 };
 type Identity = Member & { session_id: string; stepped_up: boolean };
 type Service = { id: string; name: string };
@@ -48,7 +50,7 @@ async function member(
     field === "email" ? sql`m.email = ${value}` : sql`m.id = ${value}`;
   return (
     await sql<Member>`
-    select m.*, (o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa from km.memberships m
+    select m.*,o.require_sso, (o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa from km.memberships m
     join km.organizations o using (tenant_id)
     where m.tenant_id = ${tenant} and ${predicate}
       and m.state='active' and o.state='active'
@@ -83,6 +85,8 @@ async function issue(
   tenant: string,
   current: Member,
   steppedUp = false,
+  externalIdentity: string | null = null,
+  externalSession: string | null = null,
 ) {
   const accessToken = token(tenant, "a");
   const refreshToken = token(tenant, "r");
@@ -93,10 +97,12 @@ async function issue(
     order by created_at desc,id offset (select session_limit-1 from km.organizations where tenant_id=${tenant})
   )`.execute(tx);
   await sql`insert into km.session_families
-    (tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at,step_until)
+    (tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at,step_until,external_identity_id,external_session_digest)
     values (${tenant},${sessionId},${current.id},${digest(accessToken)},${digest(refreshToken)},
       now()+interval '10 minutes',now()+interval '24 hours',
-      case when ${steppedUp} then now()+interval '10 minutes' end)`.execute(tx);
+      case when ${steppedUp} then now()+interval '10 minutes' end,${externalIdentity},${externalSession})`.execute(
+    tx,
+  );
   await audit(
     tx,
     tenant,
@@ -191,16 +197,72 @@ export class Sessions {
         );
         return null;
       }
-      if (!current.totp_secret) return issue(tx, tenant, current);
-      const challenge = token(tenant, "m");
-      await sql`insert into km.proofs (tenant_id,digest,kind,member_id,expires_at)
-        values (${tenant},${digest(challenge)},'login-mfa',${current.id},now()+interval '5 minutes')`.execute(
-        tx,
-      );
-      return { challenge, expiresIn: 300 };
+      if (current.require_sso && !current.sso_emergency) return null;
+      if (current.require_sso && (!current.admin || !current.totp_secret))
+        return null;
+      if (current.require_sso)
+        await audit(
+          tx,
+          tenant,
+          current.id,
+          "identity.sso-emergency",
+          "success",
+        );
+      return this.beginSession(tx, tenant, current);
     });
     if (!result) throw denied();
     return result;
+  }
+
+  private async beginSession(
+    tx: TenantTransaction,
+    tenant: string,
+    current: Member,
+    externalIdentity: string | null = null,
+    externalSession: string | null = null,
+  ) {
+    if (!current.totp_secret) {
+      if (externalIdentity && (current.require_mfa || current.admin))
+        throw denied();
+      return issue(
+        tx,
+        tenant,
+        current,
+        false,
+        externalIdentity,
+        externalSession,
+      );
+    }
+    const challenge = token(tenant, "m");
+    await sql`insert into km.proofs (tenant_id,digest,kind,member_id,expires_at,external_identity_id,payload)
+      values(${tenant},${digest(challenge)},'login-mfa',${current.id},now()+interval '5 minutes',${externalIdentity},
+      ${JSON.stringify({ externalSession })}::jsonb)`.execute(tx);
+    return { challenge, expiresIn: 300 };
+  }
+
+  async federatedSession(
+    tx: TenantTransaction,
+    tenant: string,
+    memberId: string,
+    externalId: string,
+    sessionDigest: string | null,
+  ) {
+    const current = await member(tx, tenant, "id", memberId);
+    if (!current || !(await this.federatedActive(tx, externalId)))
+      throw denied();
+    return this.beginSession(tx, tenant, current, externalId, sessionDigest);
+  }
+
+  private async federatedActive(tx: TenantTransaction, externalId: string) {
+    return (
+      (
+        await sql`select 1 from km.external_identities e
+      join km.idp_connections c on (c.tenant_id,c.id)=(e.tenant_id,e.connection_id)
+      where e.id=${externalId} and e.revoked_at is null and c.enabled and c.verified_at is not null`.execute(
+          tx,
+        )
+      ).rows.length === 1
+    );
   }
 
   async challenge(data: Record<string, unknown>) {
@@ -211,16 +273,32 @@ export class Sessions {
       const proof = (
         await sql<{
           member_id: string;
+          external_identity_id: string | null;
+          payload: { externalSession?: string } | null;
         }>`delete from km.proofs where tenant_id=${t.tenant}
-        and digest=${t.digest} and kind='login-mfa' and expires_at>now() returning member_id`.execute(
+        and digest=${t.digest} and kind='login-mfa' and expires_at>now() returning member_id,external_identity_id,payload`.execute(
           tx,
         )
       ).rows[0];
       const current =
         proof && (await member(tx, t.tenant, "id", proof.member_id));
-      if (!current || !(await consumeCode(tx, t.tenant, current, code)))
+      if (
+        !current ||
+        !proof ||
+        (proof.external_identity_id
+          ? !(await this.federatedActive(tx, proof.external_identity_id))
+          : current.require_sso && !current.sso_emergency) ||
+        !(await consumeCode(tx, t.tenant, current, code))
+      )
         throw denied();
-      return issue(tx, t.tenant, current, true);
+      return issue(
+        tx,
+        t.tenant,
+        current,
+        true,
+        proof.external_identity_id,
+        proof.payload?.externalSession ?? null,
+      );
     });
   }
 
@@ -367,11 +445,21 @@ export class Sessions {
         await sql<{
           id: string;
           refresh_digest: string;
-        }>`select id,refresh_digest from km.session_families
+          external_identity_id: string | null;
+        }>`select id,refresh_digest,external_identity_id from km.session_families
         where tenant_id=${t.tenant} and id=${initial.id} and revoked_at is null and expires_at>now()
           and last_seen>now()-interval '30 minutes' for update`.execute(tx)
       ).rows[0];
-      if (!currentSession) return null;
+      if (
+        !currentSession ||
+        (currentSession.external_identity_id
+          ? !(await this.federatedActive(
+              tx,
+              currentSession.external_identity_id,
+            ))
+          : current.require_sso && !current.sso_emergency)
+      )
+        return null;
       if (currentSession.refresh_digest !== t.digest) {
         await sql`update km.session_families set revoked_at=now() where tenant_id=${t.tenant} and id=${initial.id}`.execute(
           tx,

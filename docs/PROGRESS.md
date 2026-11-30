@@ -444,3 +444,17 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 | N4 | Migrações 19–20, regressão Foundation e provas a registrar. |
 
 A retomada de turnos ou exportações após perda do processo exige uma nova sessão do titular que reabra o turno ou consulte o recibo. Propostas com múltiplas fontes ficam em revisão e não são gravadas em um destino com autorização mais ampla. OCR/visão e voz seguem em H4 e no pacote de canais, conforme o escopo V1. A homologação H4 cobre navegadores/dispositivos, revogação real e cenário MVP integrado.
+
+## PKG-08 — Identidade federada e SSO
+
+[Contrato e marcos](packages/PKG-08.md). A branch parte de PKG-07 e reutiliza as famílias de sessão, MFA e política C1.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | N1 e N2 executáveis via OIDC/SAML com configuração por empresa, vínculo, JIT e grupos efetivos. N3 inclui painel, imposição, revogação de vínculo e logout. |
+| Automação essencial | Protocolos assinados/negativas, regressão de identidade e migrações no `verify` e nos três checks Foundation do PR. |
+| Homologação funcional | Integração de protocolo com dados sintéticos, sem contas ou serviços externos. |
+| Segurança real | Ensaio por provedor, rotação, logout e medição de propagação na fila H1. |
+| Prontidão produtiva | Depende de revisão G4, HTTPS, política de saída e configuração homologada por ambiente. |
+
+N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação e consumo único. N2 · Identidade estável, JIT opcional, mapa de grupos e revogação de concessões derivadas. N3 · Sessões existentes, MFA local, administração em step-up e conta de emergência. N4 · Regressões essenciais e homologação final em H1.
