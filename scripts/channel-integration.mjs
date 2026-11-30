@@ -245,7 +245,9 @@ try {
   assert.equal(await channels.delivery.processNext(tenant), true);
   assert.equal(await channels.delivery.sendNext(tenant), true);
   assert.equal(sends, before + 2);
-  console.log("F09-A2: abertura, pausa, sonda única, recuperação e isolamento aprovados");
+  console.log(
+    "F09-A2: abertura, pausa, sonda única, recuperação e isolamento aprovados",
+  );
 } finally {
   try {
     await remove(tenant);
