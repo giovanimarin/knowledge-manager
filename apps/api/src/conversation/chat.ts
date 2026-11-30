@@ -970,6 +970,7 @@ export class Chat {
     body: Record<string, unknown>,
     allowImages = false,
   ) {
+    const started = performance.now();
     const { attachmentInput, scanAttachment } =
       await import("../wiki/attachments.js");
     const { filename, type, bytes } = attachmentInput(body);
@@ -992,17 +993,20 @@ export class Chat {
     )
       throw new IdentityError(400);
     if ((await scanAttachment(bytes)) !== "clean") throw new IdentityError(409);
-    const content =
+    const media =
       image || voice
-        ? await this.mediaText(bytes, voice ? "transcribe" : "ocr")
-        : format
-          ? (
-              await importItem(format, {
-                title: filename.slice(0, 160),
-                data: bytes.toString("base64"),
-              })
-            ).content
-          : bytes.toString("utf8");
+        ? await this.mediaText(bytes, voice ? "transcribe" : "channel-image")
+        : null;
+    const content =
+      media?.text ??
+      (format
+        ? (
+            await importItem(format, {
+              title: filename.slice(0, 160),
+              data: bytes.toString("base64"),
+            })
+          ).content
+        : bytes.toString("utf8"));
     if (!content.trim()) throw new IdentityError(400);
     const key = randomUUID();
     await sql`delete from km.conversation_attachments where expires_at<=clock_timestamp()`.execute(
@@ -1012,15 +1016,33 @@ export class Chat {
       values(${store.tenant},${key},${conversation},${filename},${type},${content.slice(0, 48000)})`.execute(
       store.tx,
     );
+    if (allowImages) {
+      await sql`insert into km.channel_media_usage
+        (tenant_id,attachment_id,operation,input_bytes,output_bytes,duration_ms)
+        values(${store.tenant},${key},${media?.operation ?? "document"},${bytes.length},
+        ${Buffer.byteLength(content.slice(0, 48000))},${Math.round(performance.now() - started)})`.execute(
+        store.tx,
+      );
+    }
     return { id: key, filename };
   }
 
-  private async mediaText(bytes: Buffer, operation: "transcribe" | "ocr") {
+  private async mediaText(
+    bytes: Buffer,
+    operation: "transcribe" | "channel-image",
+  ) {
     const result = JSON.parse(
       (await nativeExtract(bytes, operation)).toString("utf8"),
-    ) as { text?: unknown };
-    if (typeof result?.text !== "string") throw new IdentityError(502);
-    return result.text;
+    ) as { text?: unknown; operation?: unknown };
+    const allowed =
+      operation === "transcribe" ? ["transcription"] : ["ocr", "vision"];
+    if (
+      typeof result?.text !== "string" ||
+      typeof result.operation !== "string" ||
+      !allowed.includes(result.operation)
+    )
+      throw new IdentityError(502);
+    return { text: result.text, operation: result.operation };
   }
 
   private async attachments(
