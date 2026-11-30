@@ -532,3 +532,7 @@ No head `e827d36`, a regressão obrigatória aprovou as migrações e o smoke C6
 | Prontidão produtiva | Pendente. Instalações externas desabilitadas. |
 
 Pendências de engenharia para concluir os dois itens restantes: conciliação operacional de estado incerto, circuit breaker e política de retenção da fila; unidades multimodais reais, envio direto de mídias autorizado e janelas de avisos por empresa. Este PR mantém o PKG-10 sem início.
+
+### Fila vertical — decisão #29
+
+A unidade de execução passa a ser uma feature pequena, com aceite funcional ponta a ponta e regressão direcionada. Preservar os cinco indicadores, os gates e o histórico. Não reiniciar PKG-09; conferir o delta do head e fechar apenas lacunas remanescentes. Fila inicial: F09-A1 conciliação incerta; A2 circuit breaker; A3 retenção; B1 unidades multimodais; B2 envio de mídia autorizado; B3 janelas por tenant. Cada item tem sessão independente e aceite observável; o denominador normativo 12 permanece. W01 reprodução/correção de criação de espaço pela UI com persistência após recarga; W02 criar/editar/publicar/pesquisar página; W03 consulta Chat com fonte autorizada. Falha Wiki relatada pelo proprietário, causa ainda não reproduzida. Executar em ambiente descartável, sem intervenção manual do proprietário. Decomposição dos pacotes restantes e critérios na [issue #29](https://github.com/giovanimarin/knowledge-manager/issues/29). Sem alteração de escopo ou liberação produtiva.
