@@ -478,7 +478,7 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 
 | Indicador | Estado |
 |---|---|
-| Implementação | Parcial. Instalações e credenciais, base da inbox e do vínculo, preferências e registro de avisos de acesso. |
+| Implementação | 4/12 subtarefas concluídas neste recorte (33%). A inbox verificada por provedor e o vínculo ainda dependem da integração do motor. |
 | Automação essencial | Verificação da base e da migração pelo CI Foundation. |
 | Homologação funcional | Pendente. |
 | Segurança real | Pendente. |
@@ -486,4 +486,10 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 
 - N1 · Implementados cadastro, visão administrativa, pausa e rotação auditada de instalação, porta de adaptador e persistência deduplicada de eventos antes de ACK. Pendentes outbox, processamento durável, DLQ, estados e métricas de entrega.
 - N2 · Implementadas emissão, prova, expiração e revogação de vínculo. Pendentes entrada C4, continuidade entre canais, confirmações, distribuição e reautorização de destinatários.
-- N3 · Implementadas preferências por categoria, registro e leitura de notificações individuais e evento de acesso. Pendentes central visual, cadência/resumos, fontes restantes, aprovação no canal e multimodal.
+- N3 · Implementadas preferências por categoria, registro e leitura de notificações individuais e evento de acesso. Central web disponível. Pendentes cadência/resumos, fontes restantes, aprovação no canal e multimodal.
+
+Contagem de implementação por subtarefa, com crédito somente para a subtarefa completa:
+
+- N1 · 1/4 (25%). Cadastro e credenciais [x], recebimento integrado [ ], processamento/outbox [ ], operação e recuperação [ ].
+- N2 · 0/4 (0%). Vínculo utilizável pelo canal [ ], continuidade C4 [ ], confirmação [ ], distribuição com reautorização [ ].
+- N3 · 3/4 (75%). Preferências persistidas [x], central web [x], emissão deduplicada de aviso de acesso [x], fontes restantes, despacho agendado e multimodal [ ].
