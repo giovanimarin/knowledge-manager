@@ -451,7 +451,7 @@ A retomada de turnos ou exportações após perda do processo exige uma nova ses
 
 | Indicador | Estado |
 | --- | --- |
-| Implementação | 10 capacidades funcionais auditadas. N1/N2/N3 executáveis via OIDC/SAML com configuração por empresa, vínculo próprio ou assistido, JIT, grupos efetivos, painel, imposição e logout. |
+| Implementação | 10 capacidades funcionais auditadas. N1/N2/N3 executáveis via OIDC/SAML com configuração por empresa, vínculo próprio ou assistido, consolidação protegida, JIT, grupos efetivos, painel, imposição e logout. |
 | Automação essencial | Protocolos assinados/negativas, regressão de identidade e migrações 21–22 no `verify` e nos três checks Foundation do PR. |
 | Homologação funcional | Integração de protocolo com dados sintéticos, sem contas ou serviços externos. |
 | Segurança real | Ensaio por provedor, rotação, logout e medição de propagação na fila H1. |

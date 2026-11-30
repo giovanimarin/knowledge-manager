@@ -20,7 +20,7 @@ C1 inclui `/v1/idp-connections`, `/v1/sso/{connection}/start`, callback OIDC ou 
 | GET /v1/sso/providers e GET/POST /v1/sso/{id}/start | Tenant explícito. OIDC com Code/PKCE; SAML com requisição correlacionada. POST aceita convite assistido de uso único. |
 | GET /v1/sso/{id}/callback, POST /v1/sso/{id}/acs e POST /v1/sso/redeem | Estado e cookie vinculados ao navegador, revisões fixadas e consumo único. Redireciona com handoff de 60 s, que só pode ser resgatado pelo navegador de origem. |
 | GET /v1/sso/{id}/metadata | Metadados públicos do SP SAML e certificado público quando configurado. |
-| GET/DELETE /v1/external-identities, POST /v1/external-identities/invitations | Histórico do titular, revogação em step-up, vínculo próprio com prova e convite administrativo explícito. Migração usa novo vínculo e revoga o anterior, mantendo o ID interno. |
+| GET/DELETE /v1/external-identities, POST /v1/external-identities/invitations | Histórico do titular, revogação em step-up, vínculo próprio com prova e convite administrativo explícito. Migração usa novo vínculo e revoga o anterior, mantendo o ID interno. Para consolidar um vínculo em conflito, um administrador identifica o vínculo revogado de uma conta suspensa ou encerrada, emite nova prova assistida e o titular comprova o mesmo subject. O histórico continua atribuído às identidades internas originais. |
 | GET/PATCH /v1/sso-policy | Imposição por tenant e administrador de emergência ativo com MFA. |
 | POST /v1/sso-logout, /v1/sso/{id}/backchannel e /v1/sso/{id}/slo | Revogação local imediata. OIDC logout assinado e SAML LogoutRequest assinado revogam famílias correlacionadas. Refresh revalida vínculo e conexão. |
 

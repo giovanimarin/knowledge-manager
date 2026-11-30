@@ -209,7 +209,13 @@ export class IdentityController {
     )
       return this.federation.invite(auth, body);
     const link = /^\/v1\/external-identities(?:\/([^/]+))?$/.exec(pathname);
-    if (link) return this.federation.links(auth, req.method ?? "", link[1]);
+    if (link)
+      return this.federation.links(
+        auth,
+        req.method ?? "",
+        link[1],
+        new URL(req.url ?? "/", "http://localhost").searchParams.get("member"),
+      );
     if (
       /^\/v1\/(conversations|turns|shares|conversation-exports)(?:\/|$)/.test(
         pathname,

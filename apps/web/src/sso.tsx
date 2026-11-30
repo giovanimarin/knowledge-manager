@@ -374,6 +374,8 @@ export function SsoSettings({
                     {
                       connectionId: values.get("connectionId"),
                       memberId: values.get("memberId"),
+                      supersedeIdentityId:
+                        values.get("supersedeIdentityId") || null,
                     },
                     token,
                   );
@@ -393,6 +395,10 @@ export function SsoSettings({
               </label>
               <label>
                 ID do usuário interno <input name="memberId" required />
+              </label>
+              <label>
+                ID do vínculo revogado, para consolidação{" "}
+                <input name="supersedeIdentityId" />
               </label>
               <button disabled={busy}>Gerar código de vínculo</button>
               {ticket && (

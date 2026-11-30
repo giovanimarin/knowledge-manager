@@ -52,6 +52,7 @@ type Attempt = {
   member?: string;
   sessionId?: string;
   assisted?: boolean;
+  supersedeIdentityId?: string;
 };
 type Link = { id: string; member_id: string; revoked_at: Date | null };
 
@@ -321,7 +322,10 @@ export class Federation {
     await this.sessions.limit(tenant, "sso-start:" + address, 30);
     const make = async (
       tx: TenantTransaction,
-      linked?: Pick<Attempt, "member" | "sessionId" | "assisted">,
+      linked?: Pick<
+        Attempt,
+        "member" | "sessionId" | "assisted" | "supersedeIdentityId"
+      >,
     ) => {
       const c = await this.connection(tx, key);
       if (!c.enabled || !c.verified_at) throw new IdentityError(404);
@@ -376,14 +380,22 @@ export class Federation {
       return this.sessions.dependencies.inTenant(tenant, async (tx) => {
         const c = await this.connection(tx, key);
         const row = (
-          await sql<{ payload: { member: string } }>`delete from km.sso_attempts
+          await sql<{
+            payload: { member: string; supersedeIdentityId?: string };
+          }>`delete from km.sso_attempts
           where digest=${proof.digest} and connection_id=${key} and revision=${c.revision}
             and browser='assisted' and expires_at>clock_timestamp() returning payload`.execute(
             tx,
           )
         ).rows[0];
         if (!row) throw new IdentityError(401);
-        return make(tx, { member: row.payload.member, assisted: true });
+        return make(tx, {
+          member: row.payload.member,
+          assisted: true,
+          ...(row.payload.supersedeIdentityId
+            ? { supersedeIdentityId: row.payload.supersedeIdentityId }
+            : {}),
+        });
       });
     }
     return this.sessions.dependencies.inTenant(tenant, (tx) => make(tx));
@@ -532,6 +544,46 @@ export class Federation {
         );
       if (!session.rows.length) throw new IdentityError(401);
     }
+    if (attempt.supersedeIdentityId) {
+      if (
+        !attempt.assisted ||
+        !attempt.member ||
+        !link ||
+        link.id !== attempt.supersedeIdentityId ||
+        !link.revoked_at ||
+        link.member_id === attempt.member
+      )
+        throw new IdentityError(401);
+      const predecessor = link.member_id;
+      const moved =
+        await sql`update km.external_identities e set member_id=${attempt.member}
+        where id=${link.id} and revoked_at is not null and exists(select from km.memberships
+          where id=e.member_id and state in ('suspended','closed')) returning id`.execute(
+          tx,
+        );
+      if (!moved.rows.length) throw new IdentityError(401);
+      await sql`delete from km.federated_group_members where identity_id=${link.id}`.execute(
+        tx,
+      );
+      await changeEpoch(tx, tenant);
+      await audit(
+        tx,
+        tenant,
+        attempt.member,
+        "identity.external-consolidation",
+        "success",
+        link.id,
+      );
+      await audit(
+        tx,
+        tenant,
+        attempt.member,
+        "identity.external-predecessor",
+        "success",
+        predecessor,
+      );
+      link = { ...link, member_id: attempt.member };
+    }
     if (
       (link?.revoked_at && !attempt.member) ||
       (link && attempt.member && link.member_id !== attempt.member)
@@ -653,9 +705,20 @@ export class Federation {
         member = id(body.memberId);
       const c = await this.connection(tx, key);
       if (!c.enabled || !c.verified_at) throw new IdentityError(409);
+      const supersede =
+        body.supersedeIdentityId == null ? null : id(body.supersedeIdentityId);
+      if (supersede) {
+        const valid =
+          await sql`select from km.external_identities e join km.memberships m
+          on (m.tenant_id,m.id)=(e.tenant_id,e.member_id) where e.id=${supersede} and e.connection_id=${key}
+          and e.revoked_at is not null and e.member_id<>${member} and m.state in ('suspended','closed')`.execute(
+            tx,
+          );
+        if (!valid.rows.length) throw new IdentityError(409);
+      }
       const ticket = token(tenant, "z");
       const rows = await sql`insert into km.sso_attempts
-        select ${tenant},${digest(ticket)},${key},${c.revision},'assisted',jsonb_build_object('member',id),clock_timestamp()+interval '10 minutes'
+        select ${tenant},${digest(ticket)},${key},${c.revision},'assisted',jsonb_build_object('member',id,'supersedeIdentityId',${supersede}::uuid),clock_timestamp()+interval '10 minutes'
         from km.memberships where id=${member} and state='active' returning digest`.execute(
         tx,
       );
@@ -672,15 +735,32 @@ export class Federation {
     });
   }
 
-  async links(auth: unknown, method: string, key?: string) {
+  async links(
+    auth: unknown,
+    method: string,
+    key?: string,
+    selected?: string | null,
+  ) {
     return this.sessions.withActor(auth, async (tx, tenant, actor) => {
       const current = localMember(actor);
-      if (method === "GET" && !key)
+      if (method === "GET" && !key) {
+        const member = selected ? id(selected) : current.id;
+        if (member !== current.id) {
+          await requirePermission(
+            tx,
+            tenant,
+            actor,
+            "identity.policy.manage",
+            true,
+          );
+          if (!current.admin) throw new IdentityError(403);
+        }
         return (
           await sql`select e.id,c.name,e.revoked_at from km.external_identities e
         join km.idp_connections c on (c.tenant_id,c.id)=(e.tenant_id,e.connection_id)
-        where e.member_id=${current.id} order by c.name,e.id`.execute(tx)
+        where e.member_id=${member} order by c.name,e.id`.execute(tx)
         ).rows;
+      }
       if (method !== "DELETE" || !key || !current.stepped_up)
         throw new IdentityError(403);
       const updated =

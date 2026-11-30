@@ -229,6 +229,57 @@ const second = await authenticate({ groups: [] });
 const later = await (await api("/me", { token: second.accessToken })).json();
 assert.equal(later.id, me.id);
 assert.equal(await mayRead(second.accessToken), false);
+const predecessor = await authenticate({
+  subject: "predecessor",
+  address: "predecessor@example.test",
+  groups: [],
+  session: "predecessor-session",
+});
+const old = await (await api("/me", { token: predecessor.accessToken })).json();
+const [predecessorLink] = await (
+  await api("/external-identities?member=" + old.id, { token: adminA })
+).json();
+const consolidation = {
+  connectionId: identity.id,
+  memberId: me.id,
+  supersedeIdentityId: predecessorLink.id,
+};
+await api("/external-identities/invitations", {
+  method: "POST",
+  token: adminA,
+  body: consolidation,
+  status: 409,
+});
+await api("/members/" + old.id, {
+  method: "PATCH",
+  token: adminA,
+  body: { state: "suspended" },
+});
+await api("/external-identities/" + predecessorLink.id, {
+  method: "DELETE",
+  token: adminA,
+});
+const transfer = await (
+  await api("/external-identities/invitations", {
+    method: "POST",
+    token: adminA,
+    body: consolidation,
+  })
+).json();
+const consolidated = await authenticate(
+  {
+    subject: "predecessor",
+    address: "predecessor@example.test",
+    groups: [],
+    session: "consolidated-session",
+  },
+  { invitation: transfer.ticket },
+);
+assert.equal(
+  (await (await api("/me", { token: consolidated.accessToken })).json()).id,
+  me.id,
+);
+await api("/me", { token: predecessor.accessToken, status: 401 });
 const slo = origin + "/v1" + sso + "/slo?tenant=" + tenant;
 await api(sso + "/slo?tenant=" + tenant, {
   method: "POST",
@@ -248,6 +299,7 @@ const summary = {
   groupGrantDriftReconciled: true,
   emailCollisionDenied: true,
   assistedInvitationConsumed: true,
+  supervisedConsolidation: true,
 };
 if (artifact) writeFileSync(artifact, JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary));
