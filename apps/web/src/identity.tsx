@@ -1,3 +1,4 @@
+import { ChatWeb } from "./chat";
 import { Wiki } from "./wiki";
 import { useState, type FormEvent } from "react";
 
@@ -40,6 +41,9 @@ async function call<T>(
 }
 
 export function Identity() {
+  const [workspace, setWorkspace] = useState<"wiki" | "chat">(() =>
+    new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
+  );
   const [credentials, setCredentials] = useState<Credentials>();
   const [profile, setProfile] = useState<Profile>();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -299,7 +303,33 @@ export function Identity() {
             Sair ou trocar de organização
           </button>
           {(!profile.mfaRequired || profile.mfaEnrolled) && (
-            <Wiki key={credentials.sessionId} token={credentials.accessToken} />
+            <>
+              <nav aria-label="Área de trabalho" className="chat-actions">
+                <button
+                  aria-pressed={workspace === "wiki"}
+                  onClick={() => setWorkspace("wiki")}
+                >
+                  Wiki
+                </button>
+                <button
+                  aria-pressed={workspace === "chat"}
+                  onClick={() => setWorkspace("chat")}
+                >
+                  Chat web
+                </button>
+              </nav>
+              {workspace === "chat" ? (
+                <ChatWeb
+                  key={credentials.sessionId}
+                  token={credentials.accessToken}
+                />
+              ) : (
+                <Wiki
+                  key={credentials.sessionId}
+                  token={credentials.accessToken}
+                />
+              )}
+            </>
           )}
         </>
       )}

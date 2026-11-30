@@ -298,6 +298,8 @@ export async function knowledge(
   query: URLSearchParams,
   stillAuthenticated: () => Promise<boolean>,
   reserveBudget: ReserveBudget,
+  privateAttachmentContext = "",
+  allowRemote = true,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/usage")
@@ -400,7 +402,11 @@ export async function knowledge(
           return { disposition: "abstained", indices: [] };
         const model = configured.model;
         if (model) {
-          const dispatchAllowed = () => retrieval.mayDispatch(model, entries);
+          const dispatchAllowed = () =>
+            (!allowRemote || privateAttachmentContext) &&
+            model.provider !== "ollama"
+              ? Promise.resolve(false)
+              : retrieval.mayDispatch(model, entries);
           if (!(await dispatchAllowed()))
             return { disposition: "abstained", indices: [] };
           const actor = store.actor;
@@ -416,7 +422,10 @@ export async function knowledge(
             {
               model_revision: configured.model_revision,
               instruction_revision: configured.instruction_revision,
-              preferences: configured.preferences,
+              preferences: {
+                ...configured.preferences,
+                privateAttachmentContext,
+              },
             },
             entries,
           );
@@ -443,7 +452,7 @@ export async function knowledge(
               model,
               question,
               entries,
-              configured.preferences,
+              { ...configured.preferences, privateAttachmentContext },
               {
                 cancellation,
                 reserveBudget,

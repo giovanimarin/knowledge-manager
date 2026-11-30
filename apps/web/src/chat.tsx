@@ -1,0 +1,876 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+type Citation = {
+  number?: number;
+  href: string;
+  excerpt: string;
+  section: string[];
+};
+type Line = { text: string; citation: number };
+type Answer = { state: string; answer: Line[]; citations: Citation[] };
+type Turn = {
+  id: string;
+  parentId: string | null;
+  message: string;
+  state: string;
+  scope: string | null;
+  answer: Answer | null;
+};
+type Conversation = {
+  id: string;
+  title: string;
+  favorite: boolean;
+  archived: boolean;
+  classification?: string;
+  shared?: boolean;
+  turns?: Turn[];
+};
+type Event = { seq: number; type: string; data: unknown };
+
+function auth(token: string) {
+  return { Authorization: "Bearer " + token };
+}
+
+async function call<T>(
+  token: string,
+  path: string,
+  method = "GET",
+  body?: object,
+  key?: string,
+): Promise<T> {
+  const response = await fetch("/v1" + path, {
+    method,
+    headers: {
+      ...auth(token),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok)
+    throw new Error(
+      "A operação foi recusada. Verifique seu acesso e tente novamente.",
+    );
+  return response.json() as Promise<T>;
+}
+
+async function replay(
+  token: string,
+  turn: string,
+  signal: AbortSignal,
+  receive: (event: Event) => void,
+) {
+  let cursor = 0;
+  for (let attempt = 0; attempt < 8 && !signal.aborted; attempt++) {
+    try {
+      const response = await fetch("/v1/turns/" + turn + "/events", {
+        headers: { ...auth(token), "Last-Event-ID": String(cursor) },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      });
+      if ([401, 403, 404].includes(response.status)) {
+        receive({ seq: cursor, type: "revoked", data: {} });
+        return;
+      }
+      if (!response.body || !response.ok)
+        throw new Error("Stream indisponível");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      try {
+        while (!signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending += decoder.decode(value, { stream: true });
+          let breakAt = pending.indexOf("\n\n");
+          while (breakAt >= 0) {
+            const raw = pending.slice(0, breakAt);
+            pending = pending.slice(breakAt + 2);
+            if (raw.startsWith("event: revoked")) {
+              receive({ seq: cursor, type: "revoked", data: {} });
+              return;
+            }
+            const data = raw
+              .split("\n")
+              .find((line) => line.startsWith("data: "));
+            if (data) {
+              const event = JSON.parse(data.slice(6)) as Event;
+              if (event.seq > cursor) {
+                cursor = event.seq;
+                receive(event);
+                if (["completed", "cancelled", "error"].includes(event.type))
+                  return;
+              }
+            }
+            breakAt = pending.indexOf("\n\n");
+          }
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+    } catch {
+      if (signal.aborted) return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  if (!signal.aborted) receive({ seq: cursor, type: "disconnected", data: {} });
+}
+
+const mime: Record<string, string> = {
+  txt: "text/plain",
+  md: "text/markdown",
+  csv: "text/csv",
+};
+
+export function ChatWeb({ token }: { token: string }) {
+  const [items, setItems] = useState<Conversation[]>([]);
+  const [selected, setSelected] = useState<Conversation>();
+  const [filter, setFilter] = useState("");
+  const [archived, setArchived] = useState(false);
+  const [message, setMessage] = useState("");
+  const [scope, setScope] = useState("");
+  const [spaces, setSpaces] = useState<{ id: string; title: string }[]>([]);
+  const [mode, setMode] = useState("hybrid");
+  const [branch, setBranch] = useState<Turn>();
+  const [active, setActive] = useState<string>();
+  const [draft, setDraft] = useState<Line[]>([]);
+  const [sources, setSources] = useState<Citation[]>([]);
+  const [citation, setCitation] = useState<Citation>();
+  const [files, setFiles] = useState<File[]>([]);
+  const [alert, setAlert] = useState("");
+  const [status, setStatus] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [shares, setShares] = useState<{ id: string; recipient_id: string }[]>(
+    [],
+  );
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const stream = useRef<AbortController | null>(null);
+  const current = useRef<string | undefined>(undefined);
+  const pending = useRef<{
+    conversation: string;
+    message: string;
+    body: object;
+    key: string;
+  } | null>(null);
+
+  async function refreshList() {
+    setItems(
+      await call(
+        token,
+        "/conversations?" +
+          new URLSearchParams({ q: filter, archived: String(archived) }),
+      ),
+    );
+  }
+
+  function watch(turn: string, conversation: string) {
+    stream.current?.abort();
+    const controller = new AbortController();
+    stream.current = controller;
+    setDraft([]);
+    setSources([]);
+    setActive(turn);
+    setStatus("Gerando resposta…");
+    void replay(token, turn, controller.signal, (event) => {
+      if (current.current !== conversation) return;
+      if (event.type === "delta")
+        setDraft((lines) => [...lines, event.data as Line]);
+      if (event.type === "citation")
+        setSources((all) => [...all, event.data as Citation]);
+      if (
+        ["completed", "cancelled", "error", "revoked", "disconnected"].includes(
+          event.type,
+        )
+      ) {
+        setActive(undefined);
+        setDraft([]);
+        setSources([]);
+        setStatus(event.type === "cancelled" ? "Geração cancelada." : "");
+        if (event.type === "revoked") {
+          setSelected(
+            (previous) =>
+              previous && {
+                ...previous,
+                turns: (previous.turns ?? []).map((row) =>
+                  row.id === turn
+                    ? { ...row, answer: null, state: "unavailable" }
+                    : row,
+                ),
+              },
+          );
+          setAlert("O acesso à resposta foi revogado.");
+        }
+        if (event.type === "error")
+          setAlert("A resposta falhou. Use Tentar novamente no histórico.");
+        if (event.type === "disconnected")
+          setAlert("Conexão interrompida. Reabra a conversa para retomar.");
+        if (event.type !== "disconnected" && event.type !== "revoked")
+          void load(conversation, false).catch(() =>
+            setAlert("Não foi possível atualizar o histórico."),
+          );
+      }
+    });
+  }
+
+  async function load(conversation: string, resume = true, shared = false) {
+    if (resume) {
+      stream.current?.abort();
+      setActive(undefined);
+      setDraft([]);
+      setSources([]);
+      setCitation(undefined);
+      setBranch(undefined);
+      setMessage("");
+      setFiles([]);
+      setShares([]);
+      current.current = conversation;
+    }
+    const detail = await call<Conversation>(
+      token,
+      "/conversations/" + conversation + (shared ? "?shared=true" : ""),
+    );
+    if (current.current !== conversation) return;
+    setSelected(detail);
+    if (resume) {
+      setTitle(detail.title);
+      setScope(detail.turns?.at(-1)?.scope ?? "");
+    }
+    const queued = detail.turns?.findLast((turn) =>
+      ["queued", "running"].includes(turn.state),
+    );
+    if (resume && queued && !shared) watch(queued.id, conversation);
+  }
+
+  async function act(operation: () => Promise<void>) {
+    setBusy(true);
+    setAlert("");
+    try {
+      await operation();
+    } catch (error) {
+      setAlert(error instanceof Error ? error.message : "Falha na operação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let live = true;
+    void call<Conversation[]>(
+      token,
+      "/conversations?" +
+        new URLSearchParams({ q: filter, archived: String(archived) }),
+    )
+      .then((rows) => {
+        if (live) setItems(rows);
+      })
+      .catch(() => {
+        if (live) setAlert("Não foi possível carregar as conversas.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, filter, archived]);
+
+  useEffect(() => {
+    void call<{ id: string; title: string }[]>(token, "/wiki/spaces")
+      .then(setSpaces)
+      .catch(() => setSpaces([]));
+    const shared = new URLSearchParams(location.search).get("chat");
+    if (shared && /^[a-f0-9-]{36}$/i.test(shared))
+      void load(shared, true, true).catch(() =>
+        setAlert("O compartilhamento não está disponível."),
+      );
+    return () => {
+      stream.current?.abort();
+      current.current = undefined;
+    };
+    // A change of identity must discard any stream from the previous session.
+  }, [token]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !message.trim()) return;
+    await act(async () => {
+      const path = "/conversations/" + selected.id;
+      let retry = pending.current;
+      if (
+        !retry ||
+        retry.conversation !== selected.id ||
+        retry.message !== message
+      ) {
+        const attachmentIds = [];
+        for (const file of files) {
+          if (file.size > 48000)
+            throw new Error("Cada anexo deve ter até 48 KB.");
+          const type = mime[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
+          if (!type) throw new Error("Escolha arquivos TXT, Markdown ou CSV.");
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const fileResult = await call<{ id: string }>(
+            token,
+            path + "/attachments",
+            "POST",
+            {
+              filename: file.name,
+              contentType: type,
+              data: btoa(
+                Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""),
+              ),
+            },
+          );
+          attachmentIds.push(fileResult.id);
+        }
+        const tail = selected.turns?.at(-1);
+        retry = {
+          conversation: selected.id,
+          message,
+          key: crypto.randomUUID(),
+          body: {
+            message: message.trim(),
+            scope: scope || null,
+            mode,
+            attachmentIds,
+            branchFrom: branch?.parentId ?? (branch ? null : tail?.id),
+          },
+        };
+        pending.current = retry;
+      }
+      const turn = await call<{ turnId: string }>(
+        token,
+        path + "/turns",
+        "POST",
+        retry.body,
+        retry.key,
+      );
+      pending.current = null;
+      setMessage("");
+      setBranch(undefined);
+      setFiles([]);
+      await load(selected.id, false);
+      watch(turn.turnId, selected.id);
+      await refreshList();
+    });
+  }
+
+  async function exportConversation(format: "markdown" | "pdf") {
+    if (!selected) return;
+    const job = await call<{ jobId: string }>(
+      token,
+      "/conversations/" + selected.id + "/exports",
+      "POST",
+      { format },
+    );
+    const file = await call<{ filename: string; data: string }>(
+      token,
+      "/conversation-exports/" + job.jobId,
+    );
+    const bytes = Uint8Array.from(atob(file.data), (value) =>
+      value.charCodeAt(0),
+    );
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([bytes], {
+        type: format === "pdf" ? "application/pdf" : "text/markdown",
+      }),
+    );
+    link.download = file.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function cite(source: Citation) {
+    void act(async () => {
+      setCitation(undefined);
+      if (
+        !/^\/v1\/knowledge\/citations\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9]{64}$/i.test(
+          source.href,
+        )
+      )
+        throw new Error("Referência inválida.");
+      setCitation(await call<Citation>(token, source.href.slice(3)));
+    });
+  }
+
+  return (
+    <section aria-labelledby="chat-title" className="chat">
+      <h2 id="chat-title">Chat com o conhecimento</h2>
+      <div className="chat-grid">
+        <aside aria-label="Histórico de conversas">
+          <button
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const row = await call<Conversation>(
+                  token,
+                  "/conversations",
+                  "POST",
+                  {},
+                );
+                await load(row.id);
+                await refreshList();
+              })
+            }
+          >
+            Nova conversa
+          </button>
+          <label>
+            Buscar conversas{" "}
+            <input
+              value={filter}
+              onChange={(event) => setFilter(event.currentTarget.value)}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(event) => setArchived(event.currentTarget.checked)}
+            />{" "}
+            Arquivadas
+          </label>
+          {!items.length && <p>Nenhuma conversa neste filtro.</p>}
+          <ul>
+            {items.map((row) => (
+              <li key={row.id}>
+                <button
+                  aria-current={selected?.id === row.id ? "true" : undefined}
+                  onClick={() => void act(() => load(row.id))}
+                >
+                  {row.favorite ? "★ " : ""}
+                  {row.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <div className="chat-content">
+          {alert && <p role="alert">{alert}</p>}
+          <p role="status" aria-live="polite">
+            {status || (busy ? "Processando…" : "")}
+          </p>
+          {!selected ? (
+            <p>Crie ou abra uma conversa para começar.</p>
+          ) : (
+            <>
+              <h3>{selected.title}</h3>
+              {!selected.shared && (
+                <details>
+                  <summary>Organizar e compartilhar</summary>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void act(async () => {
+                        await call(
+                          token,
+                          "/conversations/" + selected.id,
+                          "PATCH",
+                          { title },
+                        );
+                        await load(selected.id, false);
+                        await refreshList();
+                      });
+                    }}
+                  >
+                    <label>
+                      Título{" "}
+                      <input
+                        maxLength={120}
+                        value={title}
+                        onChange={(event) =>
+                          setTitle(event.currentTarget.value)
+                        }
+                      />
+                    </label>
+                    <button disabled={busy}>Salvar título</button>
+                  </form>
+                  <div className="chat-actions">
+                    {[
+                      [
+                        "favorite",
+                        !selected.favorite,
+                        selected.favorite ? "Desfavoritar" : "Favoritar",
+                      ],
+                      [
+                        "archived",
+                        !selected.archived,
+                        selected.archived ? "Desarquivar" : "Arquivar",
+                      ],
+                    ].map(([field, value, label]) => (
+                      <button
+                        key={String(field)}
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () => {
+                            await call(
+                              token,
+                              "/conversations/" + selected.id,
+                              "PATCH",
+                              { [String(field)]: value },
+                            );
+                            await load(selected.id, false);
+                            await refreshList();
+                          })
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm("Excluir esta conversa?")) return;
+                        void act(async () => {
+                          await call(
+                            token,
+                            "/conversations/" + selected.id,
+                            "DELETE",
+                          );
+                          stream.current?.abort();
+                          current.current = undefined;
+                          setSelected(undefined);
+                          setActive(undefined);
+                          await refreshList();
+                        });
+                      }}
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                  <label>
+                    Classificação{" "}
+                    <select
+                      value={selected.classification ?? "restricted"}
+                      onChange={(event) => {
+                        const classification = event.currentTarget.value;
+                        void act(async () => {
+                          await call(
+                            token,
+                            "/conversations/" + selected.id,
+                            "PATCH",
+                            { classification },
+                          );
+                          await load(selected.id, false);
+                        });
+                      }}
+                    >
+                      <option value="restricted">Restrita</option>
+                      <option value="confidential">Confidencial</option>
+                      <option value="internal">Interna</option>
+                    </select>
+                  </label>
+                  {selected.classification === "internal" && (
+                    <>
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void act(async () => {
+                            await call(
+                              token,
+                              "/conversations/" + selected.id + "/shares",
+                              "POST",
+                              { recipientId: recipient },
+                            );
+                            setRecipient("");
+                            setShares(
+                              await call(
+                                token,
+                                "/conversations/" + selected.id + "/shares",
+                              ),
+                            );
+                            setStatus("Acesso concedido ao destinatário.");
+                          });
+                        }}
+                      >
+                        <label>
+                          Identificador do destinatário{" "}
+                          <input
+                            value={recipient}
+                            onChange={(event) =>
+                              setRecipient(event.currentTarget.value)
+                            }
+                            required
+                          />
+                        </label>
+                        <button disabled={busy}>Compartilhar</button>
+                      </form>
+                      <div className="chat-actions">
+                        <button
+                          onClick={() =>
+                            void act(async () => {
+                              setShares(
+                                await call(
+                                  token,
+                                  "/conversations/" + selected.id + "/shares",
+                                ),
+                              );
+                            })
+                          }
+                        >
+                          Ver acessos
+                        </button>
+                        <button
+                          onClick={() =>
+                            void act(async () => {
+                              const link = new URL(location.href);
+                              link.searchParams.set("chat", selected.id);
+                              await navigator.clipboard.writeText(link.href);
+                              setStatus("Link copiado.");
+                            })
+                          }
+                        >
+                          Copiar link
+                        </button>
+                        <button
+                          onClick={() =>
+                            void act(() => exportConversation("markdown"))
+                          }
+                        >
+                          Exportar Markdown
+                        </button>
+                        <button
+                          onClick={() =>
+                            void act(() => exportConversation("pdf"))
+                          }
+                        >
+                          Exportar PDF
+                        </button>
+                      </div>
+                      {shares.map((share) => (
+                        <p key={share.id}>
+                          {share.recipient_id}{" "}
+                          <button
+                            onClick={() =>
+                              void act(async () => {
+                                await call(
+                                  token,
+                                  "/shares/" + share.id,
+                                  "DELETE",
+                                );
+                                setShares((rows) =>
+                                  rows.filter((row) => row.id !== share.id),
+                                );
+                              })
+                            }
+                          >
+                            Revogar acesso
+                          </button>
+                        </p>
+                      ))}
+                    </>
+                  )}
+                </details>
+              )}
+              <ol className="chat-turns" aria-label="Mensagens">
+                {selected.turns?.map((turn) => (
+                  <li key={turn.id}>
+                    <p>
+                      <strong>Você</strong> {turn.message}
+                    </p>
+                    {turn.parentId && <small>Continuação ou ramificação</small>}
+                    {turn.answer ? (
+                      <div>
+                        <strong>Resposta</strong>
+                        {turn.answer.state === "abstained" && (
+                          <p>Não encontrei evidência autorizada suficiente.</p>
+                        )}
+                        {turn.answer.answer.map((line, index) => (
+                          <p key={index}>
+                            {line.text}{" "}
+                            {turn.answer?.citations[line.citation - 1] && (
+                              <button
+                                onClick={() =>
+                                  cite(
+                                    turn.answer!.citations[line.citation - 1]!,
+                                  )
+                                }
+                                aria-label={"Abrir citação " + line.citation}
+                              >
+                                [{line.citation}]
+                              </button>
+                            )}
+                          </p>
+                        ))}
+                      </div>
+                    ) : turn.state === "unavailable" ? (
+                      <p>Resposta indisponível.</p>
+                    ) : turn.state === "error" ? (
+                      <p>Falha na resposta.</p>
+                    ) : turn.state === "cancelled" ? (
+                      <p>Geração cancelada.</p>
+                    ) : (
+                      <p>Resposta pendente.</p>
+                    )}
+                    {!selected.shared && (
+                      <div className="chat-actions">
+                        <button
+                          disabled={!!active}
+                          onClick={() => {
+                            pending.current = null;
+                            setBranch(turn);
+                            setScope(turn.scope ?? "");
+                            setMessage(turn.message);
+                          }}
+                        >
+                          {["error", "cancelled"].includes(turn.state)
+                            ? "Tentar novamente"
+                            : "Editar em novo ramo"}
+                        </button>
+                        {turn.state === "completed" &&
+                          ["helpful", "unhelpful"].map((value) => (
+                            <button
+                              key={value}
+                              onClick={() =>
+                                void act(async () => {
+                                  await call(
+                                    token,
+                                    "/turns/" + turn.id + "/feedback",
+                                    "POST",
+                                    { value },
+                                  );
+                                  setStatus("Avaliação registrada.");
+                                })
+                              }
+                            >
+                              {value === "helpful" ? "Útil" : "Pouco útil"}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {!!draft.length && (
+                <div aria-label="Resposta em andamento" aria-live="polite">
+                  {draft.map((line, index) => (
+                    <p key={index}>{line.text}</p>
+                  ))}
+                  {sources.map((source) => (
+                    <button key={source.href} onClick={() => cite(source)}>
+                      Fonte {source.number}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {citation && (
+                <aside aria-label="Fonte verificada" className="chat-citation">
+                  <button onClick={() => setCitation(undefined)}>
+                    Fechar fonte
+                  </button>
+                  <p>{citation.section.join(" › ")}</p>
+                  <blockquote>{citation.excerpt}</blockquote>
+                </aside>
+              )}
+              {!selected.shared && (
+                <form
+                  onSubmit={(event) => void submit(event)}
+                  className="chat-compose"
+                >
+                  {branch && (
+                    <p>
+                      Nova versão da pergunta{" "}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pending.current = null;
+                          setBranch(undefined);
+                          setMessage("");
+                        }}
+                      >
+                        Sair do ramo
+                      </button>
+                    </p>
+                  )}
+                  <label>
+                    Mensagem{" "}
+                    <textarea
+                      value={message}
+                      maxLength={1000}
+                      onChange={(event) => {
+                        pending.current = null;
+                        setMessage(event.currentTarget.value);
+                      }}
+                      required
+                    />
+                  </label>
+                  <details>
+                    <summary>Opções de recuperação</summary>
+                    <label>
+                      Espaço{" "}
+                      <select
+                        value={scope}
+                        onChange={(event) => {
+                          pending.current = null;
+                          setScope(event.currentTarget.value);
+                        }}
+                      >
+                        <option value="">Todos os espaços autorizados</option>
+                        {spaces.map((space) => (
+                          <option key={space.id} value={space.id}>
+                            {space.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Modo{" "}
+                      <select
+                        value={mode}
+                        onChange={(event) => {
+                          pending.current = null;
+                          setMode(event.currentTarget.value);
+                        }}
+                      >
+                        <option value="hybrid">Híbrido</option>
+                        <option value="lexical">Lexical</option>
+                        <option value="semantic">Semântico</option>
+                      </select>
+                    </label>
+                  </details>
+                  <label>
+                    Anexar texto{" "}
+                    <input
+                      type="file"
+                      accept=".txt,.md,.csv"
+                      multiple
+                      onChange={(event) => {
+                        pending.current = null;
+                        setFiles(
+                          Array.from(event.currentTarget.files ?? []).slice(
+                            0,
+                            3,
+                          ),
+                        );
+                      }}
+                    />
+                  </label>
+                  {!!files.length && (
+                    <p>{files.map((file) => file.name).join(", ")}</p>
+                  )}
+                  <button disabled={busy || !!active || !message.trim()}>
+                    Enviar mensagem
+                  </button>
+                  {active && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void act(async () => {
+                          await call(
+                            token,
+                            "/turns/" + active + "/generation",
+                            "DELETE",
+                          );
+                        })
+                      }
+                    >
+                      Cancelar geração
+                    </button>
+                  )}
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

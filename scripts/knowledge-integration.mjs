@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
@@ -281,8 +281,111 @@ assert.equal(
   ),
   "0",
 );
+const chat = await request("POST", "/v1/conversations", adminA, 200, {
+  title: "Synthetic chat regression",
+});
+const conversation = "/v1/conversations/" + chat.id;
+await request("GET", conversation, adminB, 404);
+const member = randomUUID();
+const token = tenant + ".a." + randomBytes(32).toString("base64url");
+const hash = createHash("sha256").update(token).digest("hex");
+db(`insert into km.identity_grants(tenant_id,id,role_id,resource_id,member_id,effect)
+  values('${tenant}','${grant}','${role}','${space}','${adminMemberA}','allow');
+  insert into km.memberships(tenant_id,id,email,name,password_hash)
+    values('${tenant}','${member}','${member}@example.test','Chat recipient','disposable');
+  insert into km.session_families(tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at)
+    values('${tenant}',gen_random_uuid(),'${member}','${hash}','${randomUUID()}',now()+interval '5 min',now()+interval '5 min');`);
+const input = { scope: space, mode: "lexical", message: documents[0].q };
+const idempotency = randomUUID();
+async function send(payload, key, status) {
+  const result = await fetch(base + conversation + "/turns", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + adminA,
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(result.status, status);
+  return result.json();
+}
+const firstTurn = await send(input, idempotency, 202);
+assert.equal((await send(input, idempotency, 202)).turnId, firstTurn.turnId);
+await send({ ...input, message: "modified" }, idempotency, 409);
+const events = async (turn, cursor, who = adminA) => {
+  const response = await fetch(base + "/v1/turns/" + turn + "/events", {
+    headers: {
+      Authorization: "Bearer " + who,
+      "Last-Event-ID": String(cursor),
+    },
+    signal: AbortSignal.timeout(14000),
+  });
+  return { status: response.status, text: await response.text() };
+};
+const firstStream = await events(firstTurn.turnId, 0);
+assert.equal(firstStream.status, 200);
+assert.match(firstStream.text, /"type":"delta"/);
+assert.match(firstStream.text, /"type":"citation"/);
+assert.match(firstStream.text, /"type":"completed"/);
+assert.doesNotMatch(
+  (await events(firstTurn.turnId, 2)).text,
+  /id: 1\n|id: 2\n/,
+);
+assert.equal((await events(firstTurn.turnId, 0, adminB)).status, 404);
+await request("PATCH", conversation, adminA, 200, {
+  classification: "internal",
+});
+const share = await request("POST", conversation + "/shares", adminA, 200, {
+  recipientId: member,
+});
+await request("GET", conversation + "?shared=true", token, 404);
+const delegated = randomUUID();
+db(`insert into km.identity_grants(tenant_id,id,role_id,resource_id,member_id,effect)
+  values('${tenant}','${delegated}','${role}','${space}','${member}','allow');`);
+assert.equal(
+  (await request("GET", conversation + "?shared=true", token, 200)).turns[0].id,
+  firstTurn.turnId,
+);
+await request("DELETE", "/v1/shares/" + share.id, adminA, 200);
+await request("GET", conversation + "?shared=true", token, 404);
+for (const format of ["markdown", "pdf"]) {
+  const job = await request("POST", conversation + "/exports", adminA, 202, {
+    format,
+  });
+  const exportPath = "/v1/conversation-exports/" + job.jobId;
+  const downloaded = await request("GET", exportPath, adminA, 200);
+  assert.match(
+    Buffer.from(downloaded.data, "base64").toString(),
+    format === "pdf" ? /^%PDF-/ : /Synthetic chat regression/,
+  );
+  await request("GET", exportPath, adminB, 404);
+}
+const branch = await send(
+  { ...input, branchFrom: firstTurn.turnId },
+  randomUUID(),
+  202,
+);
+assert.match((await events(branch.turnId, 0)).text, /"type":"completed"/);
+assert.equal(
+  (await request("GET", conversation, adminA, 200)).turns[1].parentId,
+  firstTurn.turnId,
+);
+db(`delete from km.identity_grants where tenant_id='${tenant}' and id in ('${grant}','${delegated}');
+  update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}';`);
+const afterWithdrawal = await events(firstTurn.turnId, 1);
+assert.match(afterWithdrawal.text, /event: revoked/);
+assert.doesNotMatch(afterWithdrawal.text, /"type":"delta"|"type":"citation"/);
+assert.equal(
+  (await request("GET", conversation, adminA, 200)).turns[0].answer,
+  null,
+);
+await request("DELETE", conversation, adminA, 200);
+await request("GET", conversation, adminA, 404);
 const metrics = {
   fixture: corpus.version,
+  conversationReplayWithAclAndDistribution: true,
   evidenceMode: "no-model",
   corpusDocuments: corpus.documents.length,
   byLanguage,
