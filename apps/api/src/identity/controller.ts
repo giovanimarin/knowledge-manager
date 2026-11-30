@@ -148,8 +148,11 @@ export class IdentityController {
         ),
       );
     const key = `${req.method} ${pathname}`;
+    const markRead =
+      req.method === "PATCH" && pathname.startsWith("/v1/notifications/");
     const body =
-      ["POST", "PUT", "PATCH"].includes(req.method ?? "") ||
+      (["POST", "PUT", "PATCH"].includes(req.method ?? "") &&
+        !(markRead && raw === undefined)) ||
       (req.method === "DELETE" &&
         raw !== undefined &&
         pathname.startsWith("/v1/editor/"))
