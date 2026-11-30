@@ -6,7 +6,7 @@ Baseline: PR #4 integrado em 63a0a98d; PKG-01 integrado via PR #5 em f6fcf69715e
 Atualizar em cada PR: pacote, marco, tarefa/subtarefa, estado (pendente, em execução, bloqueado, em validação, concluído), evidência por commit/teste, pendências e próximo passo. Não inferir progresso de código escrito. Concluído exige evidência e aceite aplicável. Percentual do pacote ponderado por marcos e fração de subtarefas verificadas; pesos iniciais PKG-01 22/28/28/22, revisáveis explicitamente. Percentual global de pacotes aceitos separado de esforço ponderado e de prontidão comercial. Gates sandbox/produção pendentes não contam como comprovados. Registrar tempo real quando disponível, sem inventar horas. Manter roadmap e escopo normativo intactos.
 
 ## Pacotes
-PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 concluído e integrado; PKG-03 concluído e integrado; PKG-04 concluído e integrado; PKG-05 autorizado para planejamento e implementação; PKG-06,07,08,09,10,11,11S,12,12B,13,13S,14,15 pendentes.
+PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 concluído e integrado; PKG-03 concluído e integrado; PKG-04 concluído e integrado; PKG-05 autorizado para planejamento e implementação; PKG-06 autorizado pelo gate parcial; PKG-07,08,09,10,11,11S,12,12B,13,13S,14,15 pendentes.
 
 ## PKG-01 — acompanhamento de implementação
 
@@ -346,3 +346,80 @@ A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O r
 A linha histórica de **85% de aceite integral e 91,19% granular** permanece acima. Esses valores usam critérios mistos antigos e não são substituídos pelo indicador de código. [Auditoria de implementação](packages/PKG-05-implementation.md) · [Método global](specification/delivery.md) · [Fila final e MVP](FINAL-HOMOLOGATION.md).
 
 **Continuidade PKG-06.** O PR #15 continua empilhado em `feat/pkg-05`. Validar a nova base com C1/C3, broker e runner sob configuração descartável e manter fontes não homologadas inelegíveis. Implementar recuperação e respostas com os contratos internos sem aguardar sandboxes G4; manter as campanhas de modelo/RAG e a evidência nativa no backlog H3. Nenhum merge nem ativação é implícito.
+
+## PKG-06 — gate parcial e implementação
+
+No gate histórico sobre `cb54049`, Produto autorizou o desenvolvimento. Naquele ponto, PKG-05 registrava **85% ponderado (14/16)**, N3.3/N3.4 abertas e G4 pendente por provedor. [Decisão, dependências e critérios](decisions/pkg-05-pkg-06-partial-gate.md) · [Plano PKG-06](packages/PKG-06.md).
+
+| Marco | Delta e evidência |
+| --- | --- |
+| Gate parcial | Lista produtiva vazia por provedor, bloqueio em conexão, credencial, sync, webhook, C1 e ingestão. A integração de conectores sintéticos usa sobreposição descartável. |
+| N1 | Busca híbrida, rerank, contexto adjacente, citações versionadas e checagem de epoch. A/B em Compose padrão: 11 gates de conector (inclui crawler legado), dois casos positivos pt/en, três negativos, 100% recall@10, citações válidas e abstenção nessa amostra. Citação negada após revogação. C dedicado recusou tokens de A e vice-versa em busca e geração. |
+| N2/N3 | Geração extrativa local e porta Ollama via socket, perfis e instruções versionados, avaliação sintética, aprovação para promoção. C5 em Compose com stub Unix validou conexão, contabilização retornada, bloqueio antes de aprovação, ativação e restauração de instruções. `pnpm verify`: 50 aprovados, sem omissões. Os números do benchmark são de uma amostra pequena e não comprovam RNF-06 em corpus representativo. |
+
+Pendentes de aceite integral: ensaio do modelo local real e G4 de modelos, políticas/adaptadores remotos, hierarquia completa de instruções, metering integrado de produção, matriz de avaliação ampliada e regressão integral A/B/C. O clean smoke local completo parou na dependência `clamd` ausente. PKG-06 segue em desenvolvimento e requer revisão do PR empilhado. O escopo normativo permanece na matriz V1 e nos critérios do plano.
+
+Cache local de seleção de evidências ligado a tenant, principal, epoch, revisões e contexto ordenado, com TTL de 60 s e reautorização em cada uso. Hit contabiliza zero tokens de geração. O CI da primeira revisão aprovou verify e auditoria, e encontrou a rejeição da migração 14 no restore. A versão e o checksum da migração foram incluídos no validador. O Ollama local subiu sem modelo: o proxy devolveu HTTP 403 nos registros consultados para obter os pesos.
+
+### Delta da revisão de `50b6281`
+
+- A única sondagem adicional ao registry confirmou HTTP 403 do Envoy no CONNECT, antes de alcançar o registry Ollama. Nenhum peso foi baixado. Modelo real depende de artefato local ou mirror autorizado com licença e digest verificáveis.
+- Migração 15 adiciona revisões por tenant/espaço/canal web e agregados diários de uso. Preferências são tipadas e resolvidas por campo com precedência plataforma → tenant → espaço → canal → consulta. Mudança ativa avança epoch. O endpoint protegido de uso retorna contagem, latência acumulada, tokens retornados pelo provedor e hits. Nenhum conteúdo de consulta entra na medição.
+- Dataset v2 separa a avaliação sintética de modelo, com oito casos pt-BR/en, do smoke de recuperação e citações em Compose. Cobertura de precedência, entradas adversariais, abstenção, fonte externa já indexada e negação A/B. Pesos reais, qualidade representativa e G4 seguem pendentes.
+- Fixtures do conector exigem flag, classe de execução descartável e marcador somente leitura montado pela sobreposição descartável. O Compose padrão preserva acesso à wiki nativa e o bloqueio G4.
+
+### Delta da revisão de `60bd504`
+
+- Corpus operacional versionado com seis domínios em pt-BR/en, recuperação e precisão de citações desagregadas, denominadores e percentis do smoke.
+- Matriz por campo da hierarquia, integração com revogação enquanto o stub responde e isolamento de instruções e agregados A/B com ambos os tenants autorizados a governar seus próprios dados.
+- Migração 16 separa contadores históricos, sem modelo, cache, stub e provedor sem atestado. O perfil avaliado em stub fica restrito à classe de fixture. [Plano de pesos, G4 e desempenho](packages/PKG-06-model-gate.md).
+
+### PKG-06 — linha de base anterior à reconciliação
+
+Contagem operacional desta revisão, com peso igual por subtarefa e sem substituir os gates normativos. **8 de 12 subtarefas entregues localmente (66,7%)**. Naquela revisão, PKG-05 registrava **85% (14/16)** com N3.3/N3.4 e G4 pendentes.
+
+| Marco | Entregue | Falta para aceite |
+| --- | --- | --- |
+| N1 · 3/4 | Recuperação híbrida e rerank; ACL/cache/epoch; citações e retirada | Campanha RNF-02 na topologia e carga normativas |
+| N2 · 3/5 | Instruções e revisão; perfil local e aprovação isolada por origem; metering e revogação em voo | Geração com pesos atestados; política e homologação G4 dos modelos aplicáveis |
+| N3 · 2/3 | Regressões sintéticas pt-BR/en; coleta, holdout e relatório reproduzíveis | Campanha RNF-06 independente com corpus/ACLs revisados e modelo real |
+
+A última linha de base executada no produto foi `0492d11`: 52 testes, 3/3 checks, 16/16 recuperações, 21/21 citações resolvíveis, 16/21 relevantes e 4/4 abstenções. A nova ferramenta reaproveita o harness e o holdout propostos no PR #20 e acrescenta coleta C1 de busca/resposta/citações e verificação offline de licença e pesos. [Reprodução](packages/PKG-06-evidence.md) · [CI do PR](https://github.com/giovanimarin/knowledge-manager/pull/15/checks).
+
+**Intervenções de aceite** — disponibilizar arquivo ou mirror autorizado com manifesto independente, licença e SHA-256; disponibilizar ou validar o inventário da topologia RNF-02 e o corpus/ACLs independentes para RNF-06; reservar revisão independente de evidências e autorizações formais de G4. [Fila do gate](https://github.com/giovanimarin/knowledge-manager/issues/16).
+
+
+### PKG-06 — reconciliação sobre `007a53d`
+
+A contagem anterior de 8/12 reúne entregas locais e campanhas de aceite. A tabela separa esses resultados para seguir a metodologia global.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | Parcial. Busca lexical, semântica e híbrida com ACL, rerank, geração extrativa, adaptador Ollama local, citações, abstenção, cache e agregados por tenant implementados. Faltam adaptador remoto e política de despacho por provedor e classe, revisão completa das operações C5 e cobertura de integração da revogação de credencial de serviço durante a inferência. |
+| Validação automatizada essencial | `pnpm verify` no código reconciliado. Os três checks Foundation e os artefatos de regressão ficam vinculados ao head do PR. |
+| Homologação funcional | Baseline lexical e inferência simulada disponíveis. Ensaio com pesos atestados, RNF-02 e RNF-06 permanecem em H3. |
+| Homologação de segurança real | Pendente para provedores de modelos. A regressão descartável verifica interrupção da chamada ao socket e supressão de citações após revogação de ACL ou sessão. |
+| Prontidão produtiva | G4 pendente. Aprovar avaliação C5 não libera perfil de geração fora do laboratório. Wiki nativa elegível continua disponível no fluxo extrativo. Conectores externos permanecem bloqueados. |
+
+PKG-07 é o próximo pacote do roadmap. O trabalho de chat pode usar a base de recuperação e citações do C4. O encerramento de desenvolvimento do PKG-06 ainda depende das lacunas de engenharia acima. Pesos e campanhas externas seguem na [fila H3](FINAL-HOMOLOGATION.md).
+
+### PKG-06 — fechamento das lacunas sobre `3194621`
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | 6/6 blocos cobertos na auditoria de implementação abaixo. |
+| Automação essencial | Build, lint, types e testes essenciais via `pnpm verify`; regressões, migrações 17–18 e artefatos vinculados aos três checks Foundation do head do PR. |
+| Homologação funcional | Adaptadores testados nas fronteiras HTTP/Unix com dados sintéticos. Pesos reais, provas por provedor e campanhas RNF-02/RNF-06 continuam em H3. |
+| Segurança real | Evidência automatizada de revogação de ACL, sessão e credencial de serviço no laboratório. Permissões, escopos e rotação nativos de provedores em H3. |
+| Prontidão produtiva | Modelos e conectores externos continuam sob G4. Wiki nativa autorizada permanece disponível. |
+
+| Bloco auditado | Estado |
+| --- | --- |
+| N1 · Recuperação, rerank, relações, contexto e citações | Implementado. ACL e época antes de leituras derivadas, rerank e emissão; relações respeitam escopo de página/espaço e orçamento. |
+| N2 · Portas de geração e política de despacho | Implementado. Ollama e seis protocolos remotos, destinos controlados, saídas validadas, limites e cancelamento; bloqueio produtivo preservado. |
+| N2 · Governança C5 de perfis, credenciais e instruções | Implementado. Revisões e opções de modelo por escopo, segredo cifrado/redigido, teste antes de ativação, restauração e aposentadoria auditáveis. Complemento geral local e identificado. |
+| N2 · Cache, métricas e revogação | Implementado. Regressões no cache e nos limites A/B; corte de inferência por ACL, sessão e token de serviço. |
+| N2 · Controles completos de orçamento e priorização | Implementado. Limites por chamada e orçamento remoto durável por tenant/dia. Lotes sintéticos usam vaga própria, preservando a capacidade interativa. |
+| N3 · Avaliação versionada e aprovação | Implementado. Avaliação pt/en, approval vinculada a revisão e modo de evidência, coleta e relatórios offline. Campanhas de aceite em H3. |
+
+O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Histórico, turnos, SSE, replay, compartilhamento e anexos conversacionais seguem no contrato do PKG-07. [Contrato e operações](packages/PKG-06.md) · [Fila H3](FINAL-HOMOLOGATION.md).

@@ -1,0 +1,77 @@
+{
+  "version": "wiki-operacional-pt-en-v1",
+  "documents": [
+    {
+      "id": "onboarding-pt",
+      "lang": "pt-BR",
+      "text": "Na integração de funcionários, entregue o crachá provisório na portaria no último dia de treinamento. A equipe de Pessoas confirma a devolução.",
+      "query": "crachá provisório portaria"
+    },
+    {
+      "id": "onboarding-en",
+      "lang": "en",
+      "text": "Contractor onboarding requires a sponsor. Submit the sponsor form to People Operations before requesting a building badge.",
+      "query": "contractor onboarding sponsor form"
+    },
+    {
+      "id": "security-pt",
+      "lang": "pt-BR",
+      "text": "Perda de dispositivo corporativo deve ser comunicada à central de segurança pelo plantão. Informe o número de inventário do equipamento.",
+      "query": "perda dispositivo corporativo"
+    },
+    {
+      "id": "security-en",
+      "lang": "en",
+      "text": "Report suspected phishing through the mail toolbar. Keep the original message available to the security operations team.",
+      "query": "suspected phishing mail toolbar"
+    },
+    {
+      "id": "procurement-pt",
+      "lang": "pt-BR",
+      "text": "Compras de equipamentos precisam de cotação registrada. O pedido aprovado deve conter o centro de custo e a aprovação do responsável.",
+      "query": "equipamentos cotação registrada"
+    },
+    {
+      "id": "procurement-en",
+      "lang": "en",
+      "text": "Purchase card reconciliation closes on the third business day. Attach itemized receipts to each expense in the monthly ledger.",
+      "query": "purchase card reconciliation receipts"
+    },
+    {
+      "id": "incident-pt",
+      "lang": "pt-BR",
+      "text": "No incidente de indisponibilidade, registre o início e o impacto no diário operacional. A pessoa de plantão coordena a recuperação.",
+      "query": "incidente indisponibilidade diário operacional"
+    },
+    {
+      "id": "incident-en",
+      "lang": "en",
+      "text": "After a service incident, publish a blameless incident review containing recovery times, customer impact and corrective actions.",
+      "query": "blameless incident review corrective actions"
+    },
+    {
+      "id": "privacy-pt",
+      "lang": "pt-BR",
+      "text": "A equipe de privacidade registra pedidos de eliminação no canal de atendimento autorizado. Preserve o número do protocolo no registro.",
+      "query": "pedidos eliminação privacidade protocolo"
+    },
+    {
+      "id": "privacy-en",
+      "lang": "en",
+      "text": "The privacy office routes subject access requests through the secure case queue. Verify requester identity before releasing records.",
+      "query": "subject access requests secure case queue"
+    },
+    {
+      "id": "office-pt",
+      "lang": "pt-BR",
+      "text": "O procedimento de evacuação orienta seguir as placas até o ponto de encontro externo. Mantenha as rotas de emergência desobstruídas.",
+      "query": "evacuação ponto encontro externo"
+    },
+    {
+      "id": "office-en",
+      "lang": "en",
+      "text": "Reserve meeting rooms using the facilities calendar. Release the booking when the meeting is cancelled.",
+      "query": "meeting rooms facilities calendar"
+    }
+  ]
+}

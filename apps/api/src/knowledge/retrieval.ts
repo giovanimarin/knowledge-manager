@@ -1,0 +1,490 @@
+import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
+import { setTimeout as pause } from "node:timers/promises";
+import { readKnowledgeUsage, recordKnowledgeUsage } from "./usage.js";
+import type { Selection } from "./model.js";
+import { instructionPreferences } from "./instructions.js";
+import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
+import { activeConfiguration } from "./config.js";
+import { generalComplement, generateSelection } from "./model.js";
+import { assess } from "../identity/policy.js";
+import type { ModelProfile } from "./remote-model.js";
+import { currentEmbedding, sql } from "@km/foundation";
+import { EditorStore } from "../editor/store.js";
+import { IdentityError, id, string } from "../identity/security.js";
+import {
+  authorizedPipeline,
+  citation,
+  rerank,
+  type Evidence,
+} from "./pipeline.js";
+
+const clean = sql`(c.attachment_id is null or exists (
+  select from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
+    =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))`;
+
+const chunks = sql`from km.ingest_eligible g join km.ingest_chunks c using (tenant_id,page_id)
+  join km.editor_publications p on (p.tenant_id,p.page_id,p.id)=(g.tenant_id,g.page_id,g.publication_id)`;
+
+const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordinal,c.digest,
+  c.content,c.heading,c.attachment_id,c.start_offset,c.end_offset,p.published_at`;
+
+type SearchMode = "hybrid" | "lexical" | "semantic";
+
+class Retrieval {
+  constructor(
+    private readonly store: EditorStore,
+    private readonly stillAuthenticated: () => Promise<boolean>,
+  ) {}
+
+  async epoch() {
+    if (!(await this.stillAuthenticated())) return undefined;
+    return (
+      await sql<{
+        epoch: string;
+      }>`select policy_epoch::text epoch from km.organizations
+      where tenant_id=${this.store.tenant} and state='active'`.execute(
+        this.store.tx,
+      )
+    ).rows[0]?.epoch;
+  }
+
+  private validEpoch(epoch: string) {
+    return sql`exists(select 1 from km.organizations o where o.tenant_id=${this.store.tenant}
+      and o.state='active' and o.policy_epoch=${epoch}::bigint)`;
+  }
+
+  async allows(page: string) {
+    return (
+      (await this.store.can("knowledge.query", page)) &&
+      (await this.store.can("content.read", page))
+    );
+  }
+
+  async pages(
+    space: string | null,
+    category: string | null,
+    tag: string | null,
+  ) {
+    // List opaque candidates without loading titles, snippets, text or vectors.
+    const candidates = await sql<{ page_id: string }>`select g.page_id
+      from km.ingest_eligible g join km.wiki_pages p
+      on (g.tenant_id,g.page_id)=(p.tenant_id,p.id)
+      where (${space}::uuid is null or p.space_id=${space})
+        and (${category}::text is null or p.category=${category})
+        and (${tag}::text is null or ${tag}=any(p.tags))
+      order by g.page_id`.execute(this.store.tx);
+    const pages = [];
+    for (const { page_id } of candidates.rows)
+      if (await this.allows(page_id)) pages.push(page_id);
+    return pages;
+  }
+
+  async retrieve(question: string, pages: string[], mode: SearchMode) {
+    const embedding = await currentEmbedding(this.store.tx);
+    const vector =
+      mode === "lexical"
+        ? null
+        : "[" + (await embedding.vector(question)).join(",") + "]";
+    // Recheck authorization after query embedding and before loading any evidence.
+    const epoch = await this.epoch();
+    if (!epoch) return [];
+    const authorized = [];
+    for (const page of pages)
+      if (await this.allows(page)) authorized.push(page);
+    if (!authorized.length) return [];
+
+    return (
+      await sql<Evidence>`
+      with candidates as materialized (
+        select ${columns}, ts_rank_cd(to_tsvector('simple',c.content),
+          plainto_tsquery('simple',${question})) lexical,
+          coalesce(1 - (v.embedding <=> ${vector}::public.vector),0) similarity
+        ${chunks}
+        join km.ingest_vectors v on (c.tenant_id,c.profile,c.digest)=(v.tenant_id,v.profile,v.digest)
+        where g.tenant_id=${this.store.tenant} and c.page_id=any(${authorized}::uuid[])
+          and g.profile=${embedding.profile} and c.profile=g.profile and ${clean} and ${this.validEpoch(epoch)}
+      ), lexical as (
+        select page_id,id,row_number() over(order by lexical desc,page_id,id)::int lexical_rank
+        from candidates where ${mode !== "semantic"} and lexical>0 order by lexical desc,page_id,id limit 30
+      ), semantic as (
+        select page_id,id,row_number() over(order by similarity desc,page_id,id)::int vector_rank
+        from candidates where ${mode !== "lexical"} and similarity>=0.32 order by similarity desc,page_id,id limit 30
+      )
+      select c.*,l.lexical_rank,v.vector_rank from candidates c
+      left join lexical l using(page_id,id) left join semantic v using(page_id,id)
+      where l.lexical_rank is not null or v.vector_rank is not null
+      order by least(l.lexical_rank,v.vector_rank),c.page_id,c.id`.execute(
+        this.store.tx,
+      )
+    ).rows;
+  }
+
+  async expand(question: string, ranked: Evidence[], space: string | null) {
+    const epoch = await this.epoch();
+    if (!epoch || !(await this.revalidate(ranked))) return [];
+    const anchors = ranked
+      .slice(0, 2)
+      .map(({ page_id, publication_id, block_id, ordinal }) => ({
+        page_id,
+        publication_id,
+        block_id,
+        ordinal,
+      }));
+    const adjacent = (
+      await sql<Evidence>`
+      select distinct ${columns},null lexical_rank,null vector_rank,0 similarity ${chunks}
+      join jsonb_to_recordset(${JSON.stringify(anchors)}::jsonb) as a(page_id uuid,publication_id uuid,block_id uuid,ordinal int)
+        on (g.page_id,g.publication_id,c.block_id)=(a.page_id,a.publication_id,a.block_id)
+      where g.tenant_id=${this.store.tenant} and abs(c.ordinal-a.ordinal)=1
+        and ${clean} and ${this.validEpoch(epoch)}
+      order by c.page_id,c.ordinal,c.id`.execute(this.store.tx)
+    ).rows;
+    // Resolve only opaque relationship endpoints before checking page access.
+    const related = (
+      await sql<{ page_id: string }>`select distinct
+        case when source_id=any(${anchors.map((anchor) => anchor.page_id)}::uuid[])
+          then target_id else source_id end page_id
+        from km.wiki_relations where tenant_id=${this.store.tenant}
+        and (source_id=any(${anchors.map((anchor) => anchor.page_id)}::uuid[])
+          or target_id=any(${anchors.map((anchor) => anchor.page_id)}::uuid[]))
+        order by page_id limit 32`.execute(this.store.tx)
+    ).rows;
+    const rankedPages = new Set(ranked.map((entry) => entry.page_id));
+    const linkedEpoch = related.length ? await this.epoch() : undefined;
+    const linked = [];
+    for (const { page_id } of related) {
+      if (
+        !rankedPages.has(page_id) &&
+        (await this.allows(page_id)) &&
+        (space === null ||
+          (
+            await sql`select 1 from km.wiki_pages where id=${page_id} and space_id=${space}`.execute(
+              this.store.tx,
+            )
+          ).rows.length)
+      )
+        linked.push(page_id);
+    }
+    const linkedEntries =
+      linkedEpoch && linked.length
+        ? (
+            await sql<Evidence>`
+      select distinct on (c.page_id) ${columns},null lexical_rank,null vector_rank,0 similarity
+      ${chunks}
+      where g.tenant_id=${this.store.tenant} and c.page_id=any(${linked}::uuid[])
+        and ${clean} and ${this.validEpoch(linkedEpoch)}
+      order by c.page_id, ts_rank_cd(to_tsvector('simple',c.content),plainto_tsquery('simple',${question})) desc, c.ordinal,c.id
+    `.execute(this.store.tx)
+          ).rows
+        : [];
+    if (linkedEntries.length && !(await this.revalidate(linkedEntries)))
+      return [];
+    const context = [...ranked];
+    const included = new Set(ranked.map((row) => row.digest));
+    let budget =
+      4800 -
+      ranked.reduce(
+        (size, row) => size + Buffer.byteLength(JSON.stringify(row)),
+        0,
+      );
+    for (const row of [...adjacent, ...rerank(question, linkedEntries)]) {
+      if (included.has(row.digest) || context.length >= 10) continue;
+      const bytes = Buffer.byteLength(JSON.stringify(row));
+      if (bytes > budget) continue;
+      budget -= bytes;
+      included.add(row.digest);
+      context.push(row);
+    }
+    return context;
+  }
+
+  async revalidate(evidence: Evidence[]) {
+    const epoch = await this.epoch();
+    if (!epoch) return false;
+    const pages = new Set(evidence.map((row) => row.page_id));
+    for (const page of pages) if (!(await this.allows(page))) return false;
+    const expected = JSON.stringify(
+      evidence.map((row) => ({
+        id: row.id,
+        page_id: row.page_id,
+        publication_id: row.publication_id,
+        digest: row.digest,
+      })),
+    );
+    const valid = await sql<{ count: number }>`
+      select count(*)::int ${chunks}
+      join jsonb_to_recordset(${expected}::jsonb) as e(id text,page_id uuid,publication_id uuid,digest text)
+        on (c.id,c.page_id,g.publication_id,c.digest)=(e.id,e.page_id,e.publication_id,e.digest)
+      where g.tenant_id=${this.store.tenant} and ${clean} and ${this.validEpoch(epoch)}`.execute(
+      this.store.tx,
+    );
+    return valid.rows[0]?.count === evidence.length;
+  }
+
+  async mayDispatch(profile: ModelProfile, entries: Evidence[]) {
+    if (profile.provider === "ollama") return true;
+    const allowed = profile.settings.allowedClassifications ?? [];
+    // User queries and their glossary are treated as at least internal.
+    if (!allowed.includes("internal")) return false;
+    for (const resource of new Set(entries.map((entry) => entry.page_id))) {
+      for (const action of ["knowledge.query", "content.read"] as const) {
+        if (
+          !(await assess(this.store.tx, this.store.tenant, this.store.actor, {
+            action,
+            resource,
+            channel: "web",
+            purpose: "default",
+            external: true,
+            allowedExternalClassifications: allowed,
+          }))
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+
+  async resolve(page: string, publication: string, chunk: string) {
+    const epoch = await this.epoch();
+    if (!epoch || !(await this.allows(page))) throw new IdentityError(404);
+    const evidence = (
+      await sql<Evidence>`
+      select ${columns},null lexical_rank,null vector_rank,0 similarity ${chunks}
+      where g.tenant_id=${this.store.tenant} and g.page_id=${page} and g.publication_id=${publication}
+        and c.id=${chunk} and ${clean} and ${this.validEpoch(epoch)}`.execute(
+        this.store.tx,
+      )
+    ).rows[0];
+    if (!evidence || !(await this.revalidate([evidence])))
+      throw new IdentityError(404);
+    return citation(evidence);
+  }
+}
+
+async function whileAuthorized<T>(
+  allowed: () => Promise<boolean>,
+  operation: (cancellation: AbortSignal) => Promise<T>,
+) {
+  if (!(await allowed())) return null;
+  const finished = new AbortController();
+  const authorized = new AbortController();
+  const monitor = (async () => {
+    try {
+      while (!finished.signal.aborted) {
+        await pause(200, undefined, { signal: finished.signal });
+        if (!(await allowed())) {
+          authorized.abort();
+          return;
+        }
+      }
+    } catch {
+      if (!finished.signal.aborted) authorized.abort();
+    }
+  })();
+  try {
+    const result = await operation(authorized.signal).catch(() => null);
+    return !authorized.signal.aborted && (await allowed()) ? result : null;
+  } finally {
+    finished.abort();
+    await monitor;
+  }
+}
+
+export async function knowledge(
+  store: EditorStore,
+  method: string,
+  path: string,
+  body: Record<string, unknown>,
+  query: URLSearchParams,
+  stillAuthenticated: () => Promise<boolean>,
+  reserveBudget: ReserveBudget,
+) {
+  const started = performance.now();
+  if (method === "GET" && path === "/v1/knowledge/usage")
+    return readKnowledgeUsage(store);
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  const reference =
+    /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
+  if (method === "GET" && reference)
+    return retrieval.resolve(id(reference[1]), id(reference[2]), reference[3]!);
+  const search = method === "GET" && path === "/v1/search";
+  const answer = method === "POST" && path === "/v1/knowledge/answers";
+  const general = method === "POST" && path === "/v1/knowledge/general";
+  if (!search && !answer && !general) throw new IdentityError(404);
+  const question = string(search ? query.get("q") : body.question, 1000);
+  const scope = search ? query.get("scope") : body.scope;
+  const space = scope == null ? null : id(scope);
+  const category = search ? query.get("category") : null;
+  const tag = search ? query.get("tag") : null;
+  const pages = async () =>
+    (await stillAuthenticated())
+      ? retrieval.pages(
+          space,
+          category === null ? null : string(category, 80),
+          tag === null ? null : string(tag, 80),
+        )
+      : [];
+  const mode = (search ? query.get("mode") : body.mode) ?? "hybrid";
+  if (mode !== "hybrid" && mode !== "lexical" && mode !== "semantic")
+    throw new IdentityError(400);
+  const retrieve = (authorized: string[]) =>
+    retrieval.retrieve(question, authorized, mode);
+  const revalidate = (entries: Evidence[]) => retrieval.revalidate(entries);
+  const preferences =
+    answer && body.preferences !== undefined
+      ? instructionPreferences(body.preferences)
+      : {};
+  if (general) {
+    const epoch = await retrieval.epoch();
+    const allowed = async () =>
+      !!epoch &&
+      epoch === (await retrieval.epoch()) &&
+      (await assess(store.tx, store.tenant, store.actor, {
+        action: "knowledge.query",
+        resource: space,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      }));
+    if (!(await allowed())) throw new IdentityError(403);
+    const { model } = await activeConfiguration(store, space, {});
+    if (
+      !model ||
+      model.provider !== "ollama" ||
+      !model.settings.allowGeneralComplement
+    )
+      throw new IdentityError(409);
+    await reserveGenerationSlot(store.tx, store.tenant);
+    const result = await whileAuthorized(allowed, (signal) =>
+      generalComplement(model, question, signal),
+    );
+    if (!(await allowed())) throw new IdentityError(403);
+    if (!result) throw new IdentityError(502);
+    await recordKnowledgeUsage(
+      store,
+      "answer",
+      started,
+      result.usage,
+      model.id,
+    );
+    if (!(await allowed())) throw new IdentityError(403);
+    return { source: "general", ...result, citations: [] };
+  }
+  if (answer) {
+    const extract = (entries: Evidence[]): Selection => ({
+      disposition: "partial",
+      indices: entries.slice(0, 3).map((_, index) => index),
+    });
+    let usage: Selection["usage"];
+    let meteredModel: string | undefined;
+    let lastEvidence: Evidence[] = [];
+    const check = async (entries: Evidence[]) => {
+      lastEvidence = entries;
+      return revalidate(entries);
+    };
+    const result = await authorizedPipeline(question, {
+      authorizedPages: pages,
+      retrieve,
+      revalidate: check,
+      expand: (entries) => retrieval.expand(question, entries, space),
+      generate: async (entries) => {
+        const epoch = await retrieval.epoch();
+        if (!epoch) return { disposition: "abstained", indices: [] };
+        const configured = await activeConfiguration(
+          store,
+          space,
+          preferences,
+          body.modelRevision == null ? null : id(body.modelRevision),
+        );
+        if (!(await revalidate(entries)))
+          return { disposition: "abstained", indices: [] };
+        const model = configured.model;
+        if (model) {
+          const dispatchAllowed = () => retrieval.mayDispatch(model, entries);
+          if (!(await dispatchAllowed()))
+            return { disposition: "abstained", indices: [] };
+          const actor = store.actor;
+          const principal =
+            actor.kind === "member"
+              ? "member:" + actor.member.id
+              : "service:" + actor.service.id;
+          const key = cacheKey(
+            store.tenant,
+            principal,
+            epoch,
+            question,
+            {
+              model_revision: configured.model_revision,
+              instruction_revision: configured.instruction_revision,
+              preferences: configured.preferences,
+            },
+            entries,
+          );
+          if (
+            !(await revalidate(entries)) ||
+            !(await dispatchAllowed()) ||
+            epoch !== (await retrieval.epoch())
+          )
+            return { disposition: "abstained", indices: [] };
+          const cached = cachedSelection(key);
+          if (cached) {
+            usage = cached.usage;
+            meteredModel = model.id;
+            return cached;
+          }
+          await reserveGenerationSlot(store.tx, store.tenant);
+          const allowed = async () =>
+            epoch === (await retrieval.epoch()) &&
+            (await revalidate(entries)) &&
+            (await dispatchAllowed());
+          const fresh = await whileAuthorized(allowed, (cancellation) =>
+            generateSelection(
+              store.tenant,
+              model,
+              question,
+              entries,
+              configured.preferences,
+              {
+                cancellation,
+                reserveBudget,
+                authorize: allowed,
+              },
+            ),
+          );
+          if (!fresh) {
+            if (model.settings.allowExtractiveFallback && (await allowed()))
+              return extract(entries);
+            return { disposition: "abstained", indices: [] };
+          }
+          usage = fresh.usage;
+          meteredModel = model.id;
+          if (
+            !(await revalidate(entries)) ||
+            !(await dispatchAllowed()) ||
+            epoch !== (await retrieval.epoch())
+          )
+            return { disposition: "abstained", indices: [] };
+          cacheSelection(key, fresh);
+          return fresh;
+        }
+        return extract(entries);
+      },
+    });
+    await recordKnowledgeUsage(store, "answer", started, usage, meteredModel);
+    if (result.citations.length && !(await revalidate(lastEvidence))) {
+      return { state: "abstained", answer: [], citations: [] };
+    }
+    return result;
+  }
+  const authorized = await pages();
+  const results = authorized.length ? await retrieve(authorized) : [];
+  const ranked =
+    results.length && (await revalidate(results))
+      ? rerank(question, results)
+      : [];
+  await recordKnowledgeUsage(store, "search", started);
+  return {
+    results:
+      ranked.length && (await revalidate(ranked)) ? ranked.map(citation) : [],
+  };
+}

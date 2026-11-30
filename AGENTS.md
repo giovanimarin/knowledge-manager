@@ -12,3 +12,7 @@ Aplique isolamento shared/dedicated em control/data plane, sem acesso implícito
 Antes de implementar cada pacote, revise contratos verificáveis por operação e decomponha as capacidades com fixtures positivas e negativas conforme o PKG-00B. Publique evidências dos checks obrigatórios do head e mantenha gates locais, sandbox e rollout conforme o roadmap.
 
 Use os cinco indicadores da [metodologia de execução](docs/specification/delivery.md) para separar implementação, automação essencial, homologação funcional, segurança real e prontidão. Avance a V1 quando as dependências técnicas e checks essenciais estiverem prontos. Registre os ensaios externos e manuais no [backlog final](docs/FINAL-HOMOLOGATION.md); preserve os gates e as proteções produtivas.
+
+## Economia de tokens
+
+Comece por `docs/PROGRESS.md`, pelo contrato do pacote e pelo delta desde o último head validado. Localize símbolos e evidências com buscas direcionadas e leia apenas os trechos necessários. Agrupe consultas independentes, mantenha logs completos como artefatos e traga para a conversa apenas contagens, erros acionáveis, links e SHAs. Registre decisões e checkpoints em PROGRESS; ao retomar, use esse registro e o diff. Preserve escopo, testes e evidências dos gates.
