@@ -155,6 +155,7 @@ export class Channels {
         for (const { tenant_id } of tenants.rows) {
           if (stopped) break;
           try {
+            await this.delivery.sweep(tenant_id);
             await this.delivery.processNext(tenant_id);
             await this.delivery.queueNotification(tenant_id);
             await this.delivery.sendNext(tenant_id);
@@ -476,6 +477,53 @@ export class Channels {
           tx,
         );
         return { followed: true };
+      }
+      const schedule = /^\/v1\/notification-preferences\/([^/]+)\/schedule$/.exec(
+        path,
+      );
+      if (schedule && (method === "GET" || method === "PUT")) {
+        const category = schedule[1]!;
+        if (!notificationCategories.includes(category)) throw new IdentityError(404);
+        if (method === "GET") {
+          const saved = (
+            await sql`select schedule_zone timezone,schedule_hour hour,schedule_weekday weekday
+              from km.notification_preferences where member_id=${member.id} and category=${category}`.execute(
+              tx,
+            )
+          ).rows[0];
+          if (!saved) throw new IdentityError(404);
+          return saved;
+        }
+        const { timezone, hour, weekday } = body;
+        if (
+          typeof timezone !== "string" ||
+          timezone.length > 80 ||
+          typeof hour !== "number" ||
+          !Number.isInteger(hour) ||
+          hour < 0 ||
+          hour > 23 ||
+          typeof weekday !== "number" ||
+          !Number.isInteger(weekday) ||
+          weekday < 1 ||
+          weekday > 7
+        )
+          throw new IdentityError(400);
+        const valid = (
+          await sql`select name from pg_catalog.pg_timezone_names where name=${timezone}`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!valid) throw new IdentityError(400);
+        const saved = (
+          await sql`update km.notification_preferences set schedule_zone=${timezone},
+            schedule_hour=${hour},schedule_weekday=${weekday}
+            where member_id=${member.id} and category=${category}
+            returning schedule_zone timezone,schedule_hour hour,schedule_weekday weekday`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!saved) throw new IdentityError(404);
+        return saved;
       }
       const target = /^\/v1\/notification-preferences\/([^/]+)\/delivery$/.exec(
         path,
