@@ -138,3 +138,40 @@ test("SAML requires exact response destination and a current signed bearer addre
     { status: 401 },
   );
 });
+
+test("SAML finishes a genuinely signed assertion and rejects certificate, audience and correlation tampering", async () => {
+  const { certificate, signedResponse } =
+    await import("../scripts/federation/saml-fixture.mjs");
+  const { samlFinish } =
+    await import("../apps/api/dist/federation/protocol.js");
+  const identity = certificate(),
+    wrong = certificate();
+  const args = {
+    ...identity,
+    issuer: "urn:km:idp:fixture",
+    audience: "urn:km:sp:fixture",
+    acs,
+    request: "_request",
+  };
+  const c = configFrom("saml", {
+    issuer: args.issuer,
+    entry: "https://idp.example.test/saml",
+    clientId: args.audience,
+    certificates: [identity.cert],
+    responseSigned: false,
+  });
+  const response = signedResponse(args);
+  const finish = (body, config = c, request = args.request) =>
+    samlFinish(config, acs, body, request, new Date().toISOString());
+  assert.deepEqual((await finish(response)).principal, {
+    subject: "stable-person",
+    email: "federated@example.test",
+    groups: ["readers"],
+    session: "fixture-session",
+  });
+  await assert.rejects(finish(response, { ...c, certificates: [wrong.cert] }));
+  await assert.rejects(finish(response, c, "_wrong"));
+  await assert.rejects(
+    finish(signedResponse({ ...args, audience: "urn:other:sp" })),
+  );
+});

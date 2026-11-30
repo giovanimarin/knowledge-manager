@@ -222,8 +222,6 @@ export class Sessions {
     externalSession: string | null = null,
   ) {
     if (!current.totp_secret) {
-      if (externalIdentity && (current.require_mfa || current.admin))
-        throw denied();
       return issue(
         tx,
         tenant,
@@ -270,6 +268,9 @@ export class Sessions {
     const code = string(data.code, 128);
     await this.limit(t.tenant, `mfa:${t.digest}`, 5);
     return this.dependencies.inTenant(t.tenant, async (tx) => {
+      await sql`select pg_advisory_xact_lock(71189021,hashtext(${t.tenant}))`.execute(
+        tx,
+      );
       const proof = (
         await sql<{
           member_id: string;

@@ -15,7 +15,7 @@ export async function publicSso(
 ) {
   const query = new URL(req.url ?? "/", "http://localhost").searchParams;
   const route =
-    /^\/v1\/sso\/([^/]+)\/(start|callback|acs|metadata|backchannel)$/.exec(
+    /^\/v1\/sso\/([^/]+)\/(start|callback|acs|metadata|backchannel|slo)$/.exec(
       path,
     );
   const browser = () => {
@@ -49,7 +49,7 @@ export async function publicSso(
   }
   if (!route) return false;
   const key = id(route[1]);
-  if (route[2] === "start" && req.method === "GET") {
+  if (route[2] === "start" && (req.method === "GET" || req.method === "POST")) {
     publicOrigin();
     if (
       req.headers["sec-fetch-site"] &&
@@ -63,6 +63,7 @@ export async function publicSso(
       binding,
       req.socket.remoteAddress ?? "unknown",
       req.headers.authorization,
+      req.method === "POST" ? input(raw).invitation : undefined,
     );
     res.setHeader("Set-Cookie", cookie + binding + attributes + "360");
     send(result);
@@ -76,6 +77,17 @@ export async function publicSso(
         "Cache-Control": "no-store",
       })
       .end(xml);
+    return true;
+  }
+  if (route[2] === "slo" && req.method === "POST") {
+    send(
+      await federation.backchannel(
+        id(query.get("tenant")),
+        key,
+        input(raw).SAMLRequest,
+        "saml",
+      ),
+    );
     return true;
   }
   if (route[2] === "backchannel" && req.method === "POST") {

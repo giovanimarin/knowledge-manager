@@ -22,12 +22,14 @@ DELETE FROM km.migrations WHERE version IN (4,5,6,7,8,9,10,11,12,13,14,15,16,17,
 DROP FUNCTION IF EXISTS km.worker_reserve(uuid,timestamptz), km.worker_change(uuid,timestamptz,boolean);
 DROP TABLE IF EXISTS km.worker_slots, km.worker_attempts, km.worker_jobs, km.worker_policy;
 DELETE FROM km.migrations WHERE version = 3;
+DROP TRIGGER IF EXISTS identity_keep_emergency ON km.memberships;
+DROP FUNCTION IF EXISTS km.protect_sso_emergency();
 DROP FUNCTION km.member_requires_mfa(uuid,uuid);
 ALTER TABLE km.session_families DROP COLUMN IF EXISTS external_identity_id;
 ALTER TABLE km.proofs DROP COLUMN IF EXISTS external_identity_id;
 DROP VIEW IF EXISTS km.effective_group_members;
 DROP TABLE IF EXISTS km.sso_attempts,km.sso_replays,km.federated_group_members,km.external_identities,km.idp_connections;
-DELETE FROM km.migrations WHERE version = 21;
+DELETE FROM km.migrations WHERE version IN (21,22);
 DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.identity_grants, km.service_tokens,
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,

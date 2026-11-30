@@ -203,6 +203,11 @@ export class IdentityController {
       );
     if (pathname === "/v1/sso-logout" && req.method === "POST")
       return this.federation.logout(auth);
+    if (
+      pathname === "/v1/external-identities/invitations" &&
+      req.method === "POST"
+    )
+      return this.federation.invite(auth, body);
     const link = /^\/v1\/external-identities(?:\/([^/]+))?$/.exec(pathname);
     if (link) return this.federation.links(auth, req.method ?? "", link[1]);
     if (

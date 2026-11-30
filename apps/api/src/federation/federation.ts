@@ -26,6 +26,9 @@ import {
   randomSecret,
   samlFinish,
   samlStart,
+  samlLogout,
+  samlLogoutUrl,
+  validateSigningKey,
   type Config,
   type Principal,
   type Protocol,
@@ -48,6 +51,7 @@ type Attempt = {
   started: string;
   member?: string;
   sessionId?: string;
+  assisted?: boolean;
 };
 type Link = { id: string; member_id: string; revoked_at: Date | null };
 
@@ -176,7 +180,7 @@ export class Federation {
       if (method === "GET" && !action)
         return (
           await sql`select id,name,protocol,enabled,verified_at,revision,
-          credential is not null as has_credential,config - 'certificates' as config from km.idp_connections
+          credential is not null as has_credential,config - 'certificates' - 'signingCert' as config from km.idp_connections
           where (${key}::uuid is null or id=${key}) order by name,id limit 100`.execute(
             tx,
           )
@@ -212,6 +216,13 @@ export class Federation {
                   string(body.credential, 10000),
                   purpose(tenant, target),
                 );
+        if (protocol === "saml")
+          validateSigningKey(
+            config,
+            credential
+              ? await unseal(credential, purpose(tenant, target))
+              : null,
+          );
         if (existing) {
           await sql`update km.idp_connections set name=${name},config=${JSON.stringify(config)}::jsonb,
             credential=${credential},enabled=false,verified_at=null,revision=revision+1 where id=${target}`.execute(
@@ -305,11 +316,12 @@ export class Federation {
     browser: string,
     address: string,
     auth?: unknown,
+    invitation?: unknown,
   ) {
     await this.sessions.limit(tenant, "sso-start:" + address, 30);
     const make = async (
       tx: TenantTransaction,
-      linked?: { member: string; sessionId: string },
+      linked?: Pick<Attempt, "member" | "sessionId" | "assisted">,
     ) => {
       const c = await this.connection(tx, key);
       if (!c.enabled || !c.verified_at) throw new IdentityError(404);
@@ -338,6 +350,9 @@ export class Federation {
               callback(key, c.protocol),
               state,
               attempt.requestId,
+              c.credential
+                ? await unseal(c.credential, purpose(tenant, key))
+                : null,
             );
       await sql`delete from km.sso_attempts where expires_at<clock_timestamp()`.execute(
         tx,
@@ -355,6 +370,22 @@ export class Federation {
           throw new IdentityError(403);
         return make(tx, { member: member.id, sessionId: member.session_id });
       });
+    if (invitation !== undefined) {
+      const proof = parseToken(invitation, ["z"]);
+      if (proof.tenant !== tenant) throw new IdentityError(401);
+      return this.sessions.dependencies.inTenant(tenant, async (tx) => {
+        const c = await this.connection(tx, key);
+        const row = (
+          await sql<{ payload: { member: string } }>`delete from km.sso_attempts
+          where digest=${proof.digest} and connection_id=${key} and revision=${c.revision}
+            and browser='assisted' and expires_at>clock_timestamp() returning payload`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!row) throw new IdentityError(401);
+        return make(tx, { member: row.payload.member, assisted: true });
+      });
+    }
     return this.sessions.dependencies.inTenant(tenant, (tx) => make(tx));
   }
 
@@ -493,7 +524,7 @@ export class Federation {
         tx,
       )
     ).rows[0];
-    if (attempt.member) {
+    if (attempt.member && !attempt.assisted) {
       const session =
         await sql`select 1 from km.session_families where id=${attempt.sessionId} and member_id=${attempt.member}
         and revoked_at is null and expires_at>clock_timestamp() and step_until>clock_timestamp()`.execute(
@@ -581,6 +612,9 @@ export class Federation {
   async redeem(value: unknown, browser: string) {
     const proof = parseToken(value, ["y"]);
     return this.sessions.dependencies.inTenant(proof.tenant, async (tx) => {
+      await sql`select pg_advisory_xact_lock(71189021,hashtext(${proof.tenant}))`.execute(
+        tx,
+      );
       const row = (
         await sql<{
           connection_id: string;
@@ -602,6 +636,39 @@ export class Federation {
         row.payload.identity,
         row.payload.session,
       );
+    });
+  }
+
+  async invite(auth: unknown, body: Record<string, unknown>) {
+    return this.sessions.withActor(auth, async (tx, tenant, actor) => {
+      const admin = await requirePermission(
+        tx,
+        tenant,
+        actor,
+        "identity.policy.manage",
+        true,
+      );
+      if (!admin.admin) throw new IdentityError(403);
+      const key = id(body.connectionId),
+        member = id(body.memberId);
+      const c = await this.connection(tx, key);
+      if (!c.enabled || !c.verified_at) throw new IdentityError(409);
+      const ticket = token(tenant, "z");
+      const rows = await sql`insert into km.sso_attempts
+        select ${tenant},${digest(ticket)},${key},${c.revision},'assisted',jsonb_build_object('member',id),clock_timestamp()+interval '10 minutes'
+        from km.memberships where id=${member} and state='active' returning digest`.execute(
+        tx,
+      );
+      if (!rows.rows.length) throw new IdentityError(404);
+      await audit(
+        tx,
+        tenant,
+        admin.id,
+        "identity.external-invitation",
+        "success",
+        member,
+      );
+      return { ticket, expiresIn: 600 };
     });
   }
 
@@ -646,15 +713,32 @@ export class Federation {
     });
   }
 
-  async backchannel(tenant: string, key: string, value: unknown) {
+  async backchannel(
+    tenant: string,
+    key: string,
+    value: unknown,
+    protocol: Protocol = "oidc",
+  ) {
     await this.sessions.limit(tenant, "sso-backchannel:" + key, 60);
     const c = await this.sessions.dependencies.inTenant(tenant, (tx) =>
       this.connection(tx, key),
     );
-    if (!c.enabled || c.protocol !== "oidc") throw new IdentityError(404);
+    if (!c.enabled || c.protocol !== protocol) throw new IdentityError(404);
     let event;
     try {
-      event = await oidcLogout(c.config, string(value, 32000));
+      event =
+        protocol === "oidc"
+          ? await oidcLogout(c.config, string(value, 32000))
+          : await samlLogout(
+              c.config,
+              callback(key, "saml"),
+              publicOrigin() +
+                "/v1/sso/" +
+                key +
+                "/slo?" +
+                new URLSearchParams({ tenant }),
+              string(value, 90000),
+            );
     } catch {
       throw new IdentityError(401);
     }
@@ -700,7 +784,11 @@ export class Federation {
       const row = (
         await sql<{
           config: Config | null;
-        }>`select c.config from km.session_families s left join km.external_identities e
+          protocol: Protocol | null;
+          subject: string | null;
+          connection_id: string | null;
+          credential: string | null;
+        }>`select c.config,c.protocol,e.subject,c.id connection_id,c.credential from km.session_families s left join km.external_identities e
         on (e.tenant_id,e.id)=(s.tenant_id,s.external_identity_id) left join km.idp_connections c
         on (c.tenant_id,c.id)=(e.tenant_id,e.connection_id) where s.id=${current.session_id}`.execute(
           tx,
@@ -718,12 +806,38 @@ export class Federation {
         "success",
         current.session_id,
       );
-      return {
-        loggedOut: true,
-        ...(row?.config?.logoutUrl
-          ? { url: allowedUrl(row.config.logoutUrl).href }
-          : {}),
-      };
+      let url: string | null = null;
+      // Provider logout is secondary to durable local revocation.
+      if (row?.config?.logoutUrl) {
+        try {
+          if (row.protocol === "saml" && row.subject && row.connection_id)
+            url = await samlLogoutUrl(
+              row.config,
+              callback(row.connection_id, "saml"),
+              row.subject,
+              row.credential
+                ? await unseal(
+                    row.credential,
+                    purpose(tenant, row.connection_id),
+                  )
+                : null,
+            );
+          if (row.protocol === "oidc") {
+            const target = allowedUrl(row.config.logoutUrl);
+            if (!target.searchParams.has("client_id"))
+              target.searchParams.set("client_id", row.config.clientId);
+            if (!target.searchParams.has("post_logout_redirect_uri"))
+              target.searchParams.set(
+                "post_logout_redirect_uri",
+                publicOrigin() + "/",
+              );
+            url = target.href;
+          }
+        } catch {
+          /* A provider configuration error never retains a local session. */
+        }
+      }
+      return { loggedOut: true, ...(url ? { url } : {}) };
     });
   }
 }

@@ -36,14 +36,15 @@ export async function enterSso(
   tenant: string,
   provider: string,
   token?: string,
+  invitation?: string,
 ) {
   const result = await federationRequest<{ url: string }>(
     "/sso/" +
       encodeURIComponent(provider) +
       "/start?" +
       new URLSearchParams({ tenant }),
-    "GET",
-    undefined,
+    invitation ? "POST" : "GET",
+    invitation ? { invitation } : undefined,
     token,
   );
   const url = new URL(result.url);
@@ -52,12 +53,22 @@ export async function enterSso(
 }
 
 export function SsoLogin({ tenant }: { tenant: string }) {
+  const [invitation, setInvitation] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   return (
     <details>
       <summary>Entrar com SSO</summary>
+      <label>
+        Código de vínculo assistido, se recebido{" "}
+        <input
+          type="password"
+          autoComplete="off"
+          value={invitation}
+          onChange={(event) => setInvitation(event.currentTarget.value)}
+        />
+      </label>
       <button
         type="button"
         disabled={busy || !tenant.trim()}
@@ -85,7 +96,12 @@ export function SsoLogin({ tenant }: { tenant: string }) {
               disabled={busy}
               onClick={() => {
                 setBusy(true);
-                void enterSso(tenant, row.id).catch(() => {
+                void enterSso(
+                  tenant,
+                  row.id,
+                  undefined,
+                  invitation.trim() || undefined,
+                ).catch(() => {
                   setBusy(false);
                   setStatus("Não foi possível iniciar o SSO.");
                 });
@@ -120,6 +136,7 @@ export function SsoSettings({
   const [protocol, setProtocol] = useState<"oidc" | "saml">("oidc");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ticket, setTicket] = useState("");
   const [formVersion, setFormVersion] = useState(0);
 
   async function refresh() {
@@ -202,10 +219,12 @@ export function SsoSettings({
               tokenUrl: field("tokenUrl"),
               jwksUrl: field("jwksUrl"),
               domain: field("domain") || null,
+              tokenAuth: field("tokenAuth") || "post",
               tenantClaim: field("tenantClaim") || null,
             }
           : {
               certificates,
+              signingCert: field("signingCert") || null,
               subjectAttribute: field("subjectAttribute") || null,
               emailAttribute: field("emailAttribute") || null,
               responseSigned: form.has("responseSigned"),
@@ -343,6 +362,44 @@ export function SsoSettings({
               {policy ? "Permitir login local" : "Exigir SSO"}
             </button>
           </div>
+          {!!available.length && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const values = new FormData(event.currentTarget);
+                void act(async () => {
+                  const result = await federationRequest<{ ticket: string }>(
+                    "/external-identities/invitations",
+                    "POST",
+                    {
+                      connectionId: values.get("connectionId"),
+                      memberId: values.get("memberId"),
+                    },
+                    token,
+                  );
+                  setTicket(result.ticket);
+                }, "Código válido por 10 minutos. Entregue-o ao titular pelo canal aprovado.");
+              }}
+            >
+              <label>
+                Provedor do vínculo assistido{" "}
+                <select name="connectionId">
+                  {available.map((p) => (
+                    <option value={p.id} key={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                ID do usuário interno <input name="memberId" required />
+              </label>
+              <button disabled={busy}>Gerar código de vínculo</button>
+              {ticket && (
+                <output aria-label="Código de vínculo">{ticket}</output>
+              )}
+            </form>
+          )}
           <ul>
             {connections.map((row) => (
               <li key={row.id}>
@@ -462,6 +519,16 @@ export function SsoSettings({
                 {field("domain", "Domínio Workspace")}
                 {field("tenantClaim", "Tenant Entra")}
                 <label>
+                  Autenticação no endpoint de tokens{" "}
+                  <select
+                    name="tokenAuth"
+                    defaultValue={value("tokenAuth") || "post"}
+                  >
+                    <option value="post">Formulário</option>
+                    <option value="basic">HTTP Basic</option>
+                  </select>
+                </label>
+                <label>
                   Segredo do cliente{" "}
                   <input name="credential" type="password" autoComplete="off" />
                 </label>
@@ -478,6 +545,20 @@ export function SsoSettings({
                   Certificados do IdP em PEM{" "}
                   <textarea name="certificates" required />
                 </label>
+                <label>
+                  Certificado público do SP em PEM{" "}
+                  <textarea name="signingCert" />
+                </label>
+                <label>
+                  Chave privada do SP em PEM{" "}
+                  <textarea name="credential" autoComplete="off" />
+                </label>
+                {!!editing?.has_credential && (
+                  <label>
+                    <input name="clearCredential" type="checkbox" /> Remover
+                    chave anterior
+                  </label>
+                )}
                 {field("subjectAttribute", "Atributo estável do usuário")}
                 {field("emailAttribute", "Atributo de e-mail")}
                 <label>

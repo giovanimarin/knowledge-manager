@@ -1,5 +1,10 @@
 import { SaxesParser } from "saxes";
-import { randomBytes, X509Certificate } from "node:crypto";
+import {
+  createPrivateKey,
+  createPublicKey,
+  randomBytes,
+  X509Certificate,
+} from "node:crypto";
 import {
   SAML,
   ValidateInResponseTo,
@@ -23,6 +28,8 @@ export type Config = {
   jit: boolean;
   groups: Record<string, string>;
   responseSigned?: boolean;
+  signingCert?: string;
+  tokenAuth?: "post" | "basic";
   logoutUrl?: string;
 };
 export type Protocol = "oidc" | "saml";
@@ -98,6 +105,7 @@ export function configFrom(protocol: Protocol, raw: unknown): Config {
   if (protocol === "oidc") {
     allowedUrl(config.issuer);
     config.tokenUrl = allowedUrl(data.tokenUrl).href;
+    config.tokenAuth = data.tokenAuth === "basic" ? "basic" : "post";
     config.jwksUrl = allowedUrl(data.jwksUrl).href;
     if (data.domain != null)
       config.domain = string(data.domain, 253).toLowerCase();
@@ -122,6 +130,15 @@ export function configFrom(protocol: Protocol, raw: unknown): Config {
     if (data.emailAttribute != null)
       config.emailAttribute = string(data.emailAttribute, 255);
     config.responseSigned = data.responseSigned !== false;
+    if (data.signingCert != null) {
+      try {
+        config.signingCert = new X509Certificate(
+          string(data.signingCert, 16000),
+        ).toString();
+      } catch {
+        throw new IdentityError(400);
+      }
+    }
   }
   return config;
 }
@@ -233,8 +250,22 @@ export async function oidcFinish(
     redirect_uri: callback,
     code_verifier: verifier,
   });
-  if (secret) body.set("client_secret", secret);
-  const tokens = await jsonRequest(config.tokenUrl!, { method: "POST", body });
+  if (secret && config.tokenAuth !== "basic") body.set("client_secret", secret);
+  const basic =
+    secret && config.tokenAuth === "basic"
+      ? "Basic " +
+        Buffer.from(
+          encodeURIComponent(config.clientId) +
+            ":" +
+            encodeURIComponent(secret),
+        ).toString("base64")
+      : null;
+  if (basic) body.delete("client_id");
+  const tokens = await jsonRequest(config.tokenUrl!, {
+    method: "POST",
+    body,
+    ...(basic ? { headers: { Authorization: basic } } : {}),
+  });
   return verifyOidcToken(
     config,
     string(tokens.id_token, 32000),
@@ -261,9 +292,28 @@ function samlClient(
   callback: string,
   cacheProvider: InMemoryCacheProvider,
   requestId: string,
+  privateKey?: string | null,
+  logoutCallback?: string,
 ) {
+  const now = Date.now();
+  const certificates = config.certificates?.filter((value) => {
+    const cert = new X509Certificate(value);
+    return Date.parse(cert.validFrom) <= now && Date.parse(cert.validTo) > now;
+  });
+  if (!certificates?.length) throw new IdentityError(401);
   return new SAML({
-    idpCert: config.certificates!,
+    ...(privateKey
+      ? {
+          privateKey,
+          signatureAlgorithm: "sha256" as const,
+          digestAlgorithm: "sha256",
+        }
+      : {}),
+    ...(config.logoutUrl
+      ? { logoutUrl: allowedUrl(config.logoutUrl).href }
+      : {}),
+    ...(logoutCallback ? { logoutCallbackUrl: logoutCallback } : {}),
+    idpCert: certificates,
     issuer: config.clientId,
     audience: config.clientId,
     idpIssuer: config.issuer,
@@ -287,12 +337,14 @@ export function samlStart(
   callback: string,
   state: string,
   requestId: string,
+  privateKey?: string | null,
 ) {
   return samlClient(
     config,
     callback,
     new InMemoryCacheProvider({}),
     requestId,
+    privateKey,
   ).getAuthorizeUrlAsync(state, undefined);
 }
 
@@ -458,5 +510,84 @@ export function spMetadata(config: Config, url: string) {
     url,
     new InMemoryCacheProvider({}),
     "metadata",
-  ).generateServiceProviderMetadata(null);
+  ).generateServiceProviderMetadata(null, config.signingCert ?? null);
+}
+
+export function validateSigningKey(config: Config, key: string | null) {
+  if (!config.signingCert && !key) return;
+  if (!config.signingCert || !key) throw new IdentityError(400);
+  try {
+    const actual = createPublicKey(createPrivateKey(key)).export({
+      type: "spki",
+      format: "der",
+    });
+    const expected = new X509Certificate(config.signingCert).publicKey.export({
+      type: "spki",
+      format: "der",
+    });
+    if (!actual.equals(expected)) throw new Error("Private key mismatch");
+  } catch {
+    throw new IdentityError(400);
+  }
+}
+
+export async function samlLogout(
+  config: Config,
+  acs: string,
+  url: string,
+  request: string,
+) {
+  xmlScope(
+    Buffer.from(request, "base64").toString("utf8"),
+    "LogoutRequest",
+    protocolNamespace,
+    (path, attrs) => {
+      if (path.length !== 1) return;
+      if (
+        attrs.Destination !== url ||
+        !attrs.IssueInstant ||
+        Math.abs(Date.now() - Date.parse(attrs.IssueInstant)) > 300000 ||
+        !Number.isFinite(Date.parse(attrs.IssueInstant))
+      )
+        throw new IdentityError(401);
+    },
+  );
+  const { profile, loggedOut } = await samlClient(
+    config,
+    acs,
+    new InMemoryCacheProvider({}),
+    randomSecret(),
+    null,
+    url,
+  ).validatePostRequestAsync({ SAMLRequest: request });
+  if (!loggedOut || !profile || profile.issuer !== config.issuer)
+    throw new IdentityError(401);
+  const session = profile.sessionIndex ?? null;
+  const subject = config.subjectAttribute ? null : profile.nameID;
+  if (!session && !subject) throw new IdentityError(401);
+  return { event: string(profile.ID, 512), session, subject };
+}
+
+export async function samlLogoutUrl(
+  config: Config,
+  acs: string,
+  name: string,
+  key?: string | null,
+) {
+  if (!config.logoutUrl || config.subjectAttribute) return null;
+  return samlClient(
+    config,
+    acs,
+    new InMemoryCacheProvider({}),
+    "_" + randomSecret(),
+    key,
+  ).getLogoutUrlAsync(
+    {
+      issuer: config.issuer,
+      nameID: name,
+      nameIDFormat: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+    },
+    "",
+    {},
+  );
 }

@@ -144,6 +144,8 @@ http_status() {
   curl --noproxy '*' -sS --max-time 8 -o "$scratch/response.json" -w '%{http_code}' "$KM_BASE_URL/$1"
 }
 
+export KM_SSO_PUBLIC_ORIGIN=https://km.example.test
+export KM_SSO_PROVIDER_ORIGINS=https://idp.example.test
 use_project source
 make setup
 [[ "$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.Internal}}')" == true ]]
@@ -151,6 +153,7 @@ make setup
 echo "Isolamento Compose confirmado: rede interna e bridge web sem NAT"
 make smoke
 node scripts/identity-integration.mjs primary "$scratch/identity"
+node scripts/federation-integration.mjs "$scratch/identity" "$artifacts/federation.json"
 node scripts/knowledge-integration.mjs "$scratch/identity" "$artifacts/knowledge-baseline.json"
 node scripts/knowledge-revocation-integration.mjs fixture "$KM_OCR_DIR" &
 knowledge_stub_pid=$!
