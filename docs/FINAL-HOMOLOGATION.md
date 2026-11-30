@@ -21,3 +21,5 @@ Cada fila conserva os requisitos originais, contratos, gate e dados necessários
 6. Restaura um snapshot em stack isolado, repete negativos, executa testes de desempenho e segurança, registra falhas, correções, novo SHA e decisão de liberação.
 
 O MVP é a primeira caminhada ponta a ponta. A validação manual e os ensaios G4/G5 cobrem depois todo o escopo V1, inclusive itens e provedores não usados nessa caminhada. [Escopo da V1](PRODUCT.md) · [Critérios](specification/quality.md).
+
+O PKG-UX deve concluir N2 antes da homologação V1. Em H1, incluir entrada local em instalação atualizada, convite, SSO, autenticação obrigatória e recuperação. Em H4, incluir a navegação e o design revisados em Wiki, editor, chat e administração, com temas claro/escuro, teclado e mobile.

@@ -63,7 +63,7 @@ export function Identity() {
     void fetch("/access-context", { signal: abort.signal })
       .then(async (response) => {
         if (!response.ok) return;
-        const context = (await response.json()) as { defaultWorkspace?: boolean };
+        const context: { defaultWorkspace?: boolean } = await response.json();
         setHasDefault(context.defaultWorkspace === true);
       })
       .catch(() => {});
@@ -80,7 +80,9 @@ export function Identity() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
-  const [invitation, setInvitation] = useState("");
+  const [invitation, setInvitation] = useState(
+    () => new URLSearchParams(location.hash.slice(1)).get("convite") ?? "",
+  );
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -132,384 +134,401 @@ export function Identity() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void run(async () => {
-      const result = await call<Login>(
-        "/sessions",
-        "POST",
-        { ...Object.fromEntries(data), orgHint: organizationHint },
-      );
+      const result = await call<Login>("/sessions", "POST", {
+        ...Object.fromEntries(data),
+        orgHint: organizationHint,
+      });
       if ("challenge" in result) setChallenge(result.challenge);
       else await load(result);
     });
   }
+
+  const content = (
+    <section className="km-access" aria-labelledby="identity-title">
+      <h1 id="identity-title">
+        {onboarding
+          ? profile || challenge
+            ? "Verificação de acesso"
+            : "Entrar"
+          : "Área de trabalho"}
+      </h1>
+      {message && <p className="km-alert" role="alert">{message}</p>}
+      {busy && <p role="status">Aguarde…</p>}
+      {notice && <p role="status">{notice}</p>}
+      {!credentials && !challenge && (
+        <form onSubmit={login}>
+          <label hidden={hasDefault && !chooseOrganization && !organization}>
+            Organização{" "}
+            <input
+              name="orgHint"
+              aria-label="Identificador da organização"
+              placeholder="Link ou código de acesso"
+              value={organization}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                try {
+                  const link = new URL(value);
+                  setOrganization(
+                    link.searchParams.get("organizacao") ?? value,
+                  );
+                } catch {
+                  setOrganization(value);
+                }
+              }}
+              required={!hasDefault}
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            E-mail{" "}
+            <input type="email" name="email" required autoComplete="username" />
+          </label>
+          <label>
+            Senha{" "}
+            <input
+              type="password"
+              name="password"
+              required
+              autoComplete="current-password"
+            />
+          </label>
+          <button disabled={busy}>Entrar</button>
+          {hasDefault && !chooseOrganization && !organization && (
+            <button
+              className="km-secondary"
+              type="button"
+              onClick={() => setChooseOrganization(true)}
+            >
+              Usar outra organização
+            </button>
+          )}
+        </form>
+      )}
+      {!credentials && !challenge && <SsoLogin tenant={organizationHint} />}
+      {challenge && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () =>
+              load(
+                await call<Credentials>("/mfa/challenge", "POST", {
+                  challenge,
+                  code,
+                }),
+              ),
+            );
+          }}
+        >
+          <label>
+            Código de verificação{" "}
+            <input
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+            />
+          </label>
+          <button disabled={busy}>Confirmar acesso</button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setChallenge(undefined);
+              setCode("");
+            }}
+          >
+            Voltar
+          </button>
+        </form>
+      )}
+      {profile && credentials && (
+        <>
+          <p>
+            {profile.name} · {profile.email}
+          </p>
+          {profile.mfaRequired && !profile.mfaEnrolled && (
+            <p>
+              Sua organização exige autenticação em dois fatores. Configure um
+              aplicativo autenticador para liberar a Wiki e o Chat Web.
+            </p>
+          )}
+          {!profile.mfaEnrolled && !uri && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setUri(
+                    (
+                      await call<{ uri: string }>(
+                        "/mfa/enroll",
+                        "POST",
+                        {},
+                        credentials.accessToken,
+                      )
+                    ).uri,
+                  );
+                })
+              }
+            >
+              Configurar autenticação em dois fatores
+            </button>
+          )}
+          {uri && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  setCodes(
+                    (
+                      await call<{ recoveryCodes: string[] }>(
+                        "/mfa/confirm",
+                        "POST",
+                        { code },
+                        credentials.accessToken,
+                      )
+                    ).recoveryCodes,
+                  );
+                  setUri(undefined);
+                  await load(credentials);
+                  setNotice(
+                    "Verificação ativada. Sua área de trabalho está pronta.",
+                  );
+                });
+              }}
+            >
+              <TotpSetup uri={uri} />
+              <label>
+                Código de seis dígitos{" "}
+                <input
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  autoComplete="one-time-code"
+                />
+              </label>
+              <button disabled={busy}>Ativar segundo fator</button>
+            </form>
+          )}
+          {codes.length > 0 && (
+            <details>
+              <summary>Códigos de recuperação · guarde em local seguro</summary>
+              <ul>
+                {codes.map((value) => (
+                  <li key={value}>{value}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <>
+              <button
+                onClick={() => setShowSso(!showSso)}
+                aria-expanded={showSso}
+              >
+                Gerenciar SSO
+              </button>
+              {showSso && (
+                <SsoSettings
+                  tenant={profile.tenant}
+                  token={credentials.accessToken}
+                  member={profile.id}
+                  admin={profile.ssoAdmin}
+                />
+              )}
+            </>
+          )}
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setSessions(
+                    await call<Session[]>(
+                      "/sessions",
+                      "GET",
+                      undefined,
+                      credentials.accessToken,
+                    ),
+                  );
+                })
+              }
+            >
+              Ver sessões
+            </button>
+          )}
+          {sessions.length > 0 && (
+            <ul>
+              {sessions.map((session) => (
+                <li key={session.id}>
+                  {new Date(session.created_at).toLocaleString("pt-BR")}
+                  {session.id === credentials.sessionId ? (
+                    " · atual"
+                  ) : (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await call(
+                            `/sessions/${session.id}`,
+                            "DELETE",
+                            undefined,
+                            credentials.accessToken,
+                          );
+                          setSessions(
+                            sessions.filter((item) => item.id !== session.id),
+                          );
+                        })
+                      }
+                    >
+                      Revogar
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const logout = await federationRequest<{ url?: string }>(
+                  "/sso-logout",
+                  "POST",
+                  {},
+                  credentials.accessToken,
+                );
+                setCredentials(undefined);
+                setProfile(undefined);
+                setUri(undefined);
+                setCodes([]);
+                setSessions([]);
+                setInvitation("");
+                if (logout.url) location.assign(logout.url);
+              })
+            }
+          >
+            Sair ou trocar de organização
+          </button>
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <>
+              <button
+                onClick={() => setShowSso(!showSso)}
+                aria-expanded={showSso}
+              >
+                Gerenciar SSO
+              </button>
+              {showSso && (
+                <SsoSettings
+                  tenant={profile.tenant}
+                  token={credentials.accessToken}
+                  member={profile.id}
+                  admin={profile.ssoAdmin}
+                />
+              )}
+            </>
+          )}
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <>
+              <button
+                className="km-secondary"
+                onClick={() =>
+                  void run(async () => {
+                    const link = new URL("/", location.origin);
+                    link.searchParams.set("organizacao", profile.tenant);
+                    if (!navigator.clipboard) {
+                      setNotice(link.href);
+                      return;
+                    }
+                    await navigator.clipboard.writeText(link.href);
+                    setNotice("Link da organização copiado.");
+                  })
+                }
+              >
+                Copiar link da organização
+              </button>
+              <nav aria-label="Área de trabalho" className="chat-actions">
+                <button
+                  aria-pressed={workspace === "wiki"}
+                  onClick={() => setWorkspace("wiki")}
+                >
+                  Wiki
+                </button>
+                <button
+                  aria-pressed={workspace === "chat"}
+                  onClick={() => setWorkspace("chat")}
+                >
+                  Chat web
+                </button>
+              </nav>
+              {workspace === "chat" ? (
+                <ChatWeb
+                  key={credentials.sessionId}
+                  token={credentials.accessToken}
+                />
+              ) : (
+                <Wiki
+                  key={credentials.sessionId}
+                  token={credentials.accessToken}
+                />
+              )}
+            </>
+          )}
+        </>
+      )}
+      {!credentials && !challenge && (
+        <details open={invitation ? true : undefined}>
+          <summary>Aceitar convite</summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = Object.fromEntries(
+                new FormData(event.currentTarget),
+              );
+              void run(async () => {
+                await call("/invitations/accept", "POST", data);
+                setNotice(
+                  "Convite aceito. Entre com seu e-mail e a nova senha.",
+                );
+                const tenant = invitation.split(".")[0];
+                if (tenant) setOrganization(tenant);
+                const loginUrl = location.pathname + location.search;
+                history.replaceState(null, "", loginUrl);
+                setInvitation("");
+              });
+            }}
+          >
+            <label>
+              Código do convite{" "}
+              <input
+                value={invitation}
+                onChange={(e) => setInvitation(e.target.value)}
+                name="proof"
+                required
+              />
+            </label>
+            <label>
+              Nova senha{" "}
+              <input
+                name="password"
+                type="password"
+                minLength={12}
+                required
+                autoComplete="new-password"
+              />
+            </label>
+            <button disabled={busy}>Aceitar convite</button>
+          </form>
+        </details>
+      )}
+    </section>
+  );
 
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
       <header className="km-header">
         <Brand />
       </header>
-      <section className="km-access" aria-labelledby="identity-title">
-        <h1 id="identity-title">
-          {onboarding
-            ? profile || challenge
-              ? "Verificação de acesso"
-              : "Entrar"
-            : "Área de trabalho"}
-        </h1>
-        {message && <p className="km-alert" role="alert">{message}</p>}
-        {busy && <p role="status">Aguarde…</p>}
-        {notice && <p role="status">{notice}</p>}
-        {!credentials && !challenge && (
-          <form onSubmit={login}>
-            <label hidden={hasDefault && !chooseOrganization && !organization}>
-              Organização{" "}
-              <input
-                name="orgHint"
-                aria-label="Identificador da organização"
-                placeholder="Link ou código de acesso"
-                value={organization}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  try {
-                    const link = new URL(value);
-                    setOrganization(
-                      link.searchParams.get("organizacao") ?? value,
-                    );
-                  } catch {
-                    setOrganization(value);
-                  }
-                }}
-                required={!hasDefault}
-                autoComplete="off"
-              />
-            </label>
-            <label>
-              E-mail{" "}
-              <input
-                type="email"
-                name="email"
-                required
-                autoComplete="username"
-              />
-            </label>
-            <label>
-              Senha{" "}
-              <input
-                type="password"
-                name="password"
-                required
-                autoComplete="current-password"
-              />
-            </label>
-            <button disabled={busy}>Entrar</button>
-            {hasDefault && !chooseOrganization && !organization && (
-              <button
-                className="km-secondary"
-                type="button"
-                onClick={() => setChooseOrganization(true)}
-              >
-                Usar outra organização
-              </button>
-            )}
-          </form>
-        )}
-        {!credentials && !challenge && <SsoLogin tenant={organizationHint} />}
-        {challenge && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(async () =>
-                load(
-                  await call<Credentials>("/mfa/challenge", "POST", {
-                    challenge,
-                    code,
-                  }),
-                ),
-              );
-            }}
-          >
-            <label>
-              Código de verificação{" "}
-              <input
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                autoComplete="one-time-code"
-              />
-            </label>
-            <button disabled={busy}>Confirmar acesso</button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setChallenge(undefined);
-                setCode("");
-              }}
-            >
-              Voltar
-            </button>
-          </form>
-        )}
-        {profile && credentials && (
-          <>
-            <p>
-              {profile.name} · {profile.email}
-            </p>
-            {profile.mfaRequired && !profile.mfaEnrolled && (
-              <p>
-                Sua organização exige autenticação em dois fatores. Configure um
-                aplicativo autenticador para liberar a Wiki e o Chat Web.
-              </p>
-            )}
-            {!profile.mfaEnrolled && !uri && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    setUri(
-                      (
-                        await call<{ uri: string }>(
-                          "/mfa/enroll",
-                          "POST",
-                          {},
-                          credentials.accessToken,
-                        )
-                      ).uri,
-                    );
-                  })
-                }
-              >
-                Configurar autenticação em dois fatores
-              </button>
-            )}
-            {uri && (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void run(async () => {
-                    setCodes(
-                      (
-                        await call<{ recoveryCodes: string[] }>(
-                          "/mfa/confirm",
-                          "POST",
-                          { code },
-                          credentials.accessToken,
-                        )
-                      ).recoveryCodes,
-                    );
-                    setUri(undefined);
-                    await load(credentials);
-                    setNotice(
-                      "Verificação ativada. Sua área de trabalho está pronta.",
-                    );
-                  });
-                }}
-              >
-                <TotpSetup uri={uri} />
-                <label>
-                  Código de seis dígitos{" "}
-                  <input
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    autoComplete="one-time-code"
-                  />
-                </label>
-                <button disabled={busy}>Ativar segundo fator</button>
-              </form>
-            )}
-            {codes.length > 0 && (
-              <details>
-                <summary>Códigos de recuperação · guarde em local seguro</summary>
-                <ul>
-                  {codes.map((value) => (
-                    <li key={value}>{value}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            {(!profile.mfaRequired || profile.mfaEnrolled) && (
-              <>
-                <button
-                  onClick={() => setShowSso(!showSso)}
-                  aria-expanded={showSso}
-                >
-                  Gerenciar SSO
-                </button>
-                {showSso && (
-                  <SsoSettings
-                    tenant={profile.tenant}
-                    token={credentials.accessToken}
-                    member={profile.id}
-                    admin={profile.ssoAdmin}
-                  />
-                )}
-              </>
-            )}
-            {(!profile.mfaRequired || profile.mfaEnrolled) && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    setSessions(
-                      await call<Session[]>(
-                        "/sessions",
-                        "GET",
-                        undefined,
-                        credentials.accessToken,
-                      ),
-                    );
-                  })
-                }
-              >
-                Ver sessões
-              </button>
-            )}
-            {sessions.length > 0 && (
-              <ul>
-                {sessions.map((session) => (
-                  <li key={session.id}>
-                    {new Date(session.created_at).toLocaleString("pt-BR")}
-                    {session.id === credentials.sessionId ? (
-                      " · atual"
-                    ) : (
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            await call(
-                              `/sessions/${session.id}`,
-                              "DELETE",
-                              undefined,
-                              credentials.accessToken,
-                            );
-                            setSessions(
-                              sessions.filter((item) => item.id !== session.id),
-                            );
-                          })
-                        }
-                      >
-                        Revogar
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const logout = await federationRequest<{ url?: string }>(
-                    "/sso-logout",
-                    "POST",
-                    {},
-                    credentials.accessToken,
-                  );
-                  setCredentials(undefined);
-                  setProfile(undefined);
-                  setUri(undefined);
-                  setCodes([]);
-                  setSessions([]);
-                  setInvitation("");
-                  if (logout.url) location.assign(logout.url);
-                })
-              }
-            >
-              Sair ou trocar de organização
-            </button>
-            {(!profile.mfaRequired || profile.mfaEnrolled) && (
-              <>
-                <button
-                  onClick={() => setShowSso(!showSso)}
-                  aria-expanded={showSso}
-                >
-                  Gerenciar SSO
-                </button>
-                {showSso && (
-                  <SsoSettings
-                    tenant={profile.tenant}
-                    token={credentials.accessToken}
-                    member={profile.id}
-                    admin={profile.ssoAdmin}
-                  />
-                )}
-              </>
-            )}
-            {(!profile.mfaRequired || profile.mfaEnrolled) && (
-              <>
-                <nav aria-label="Área de trabalho" className="chat-actions">
-                  <button
-                    aria-pressed={workspace === "wiki"}
-                    onClick={() => setWorkspace("wiki")}
-                  >
-                    Wiki
-                  </button>
-                  <button
-                    aria-pressed={workspace === "chat"}
-                    onClick={() => setWorkspace("chat")}
-                  >
-                    Chat web
-                  </button>
-                </nav>
-                {workspace === "chat" ? (
-                  <ChatWeb
-                    key={credentials.sessionId}
-                    token={credentials.accessToken}
-                  />
-                ) : (
-                  <Wiki
-                    key={credentials.sessionId}
-                    token={credentials.accessToken}
-                  />
-                )}
-              </>
-            )}
-          </>
-        )}
-        {!credentials && !challenge && (
-          <details>
-            <summary>Aceitar convite</summary>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = Object.fromEntries(
-                  new FormData(event.currentTarget),
-                );
-                void run(async () => {
-                  await call("/invitations/accept", "POST", data);
-                  setNotice(
-                    "Convite aceito. Entre com seu e-mail e a nova senha.",
-                  );
-                  const tenant = invitation.split(".")[0];
-                  if (tenant) setOrganization(tenant);
-                  setInvitation("");
-                });
-              }}
-            >
-              <label>
-                Prova do convite{" "}
-                <input
-                  value={invitation}
-                  onChange={(e) => setInvitation(e.target.value)}
-                  name="proof"
-                  required
-                />
-              </label>
-              <label>
-                Nova senha{" "}
-                <input
-                  name="password"
-                  type="password"
-                  minLength={12}
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
-              <button disabled={busy}>Aceitar convite</button>
-            </form>
-          </details>
-        )}
-      </section>
+      {content}
       {onboarding && (
         <footer className="km-footer">
           <a href="/diagnostico">Diagnóstico</a>

@@ -35,9 +35,8 @@ test("organization login rejects invalid credentials without exposing tenant dat
   page,
 }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "Estado do ambiente" }),
-  ).toHaveCount(0);
+  const diagnostics = page.getByRole("heading", { name: "Estado do ambiente" });
+  await expect(diagnostics).toHaveCount(0);
   await page
     .getByLabel("Identificador da organização")
     .fill("91c4c9d5-f45e-4f78-ab8f-fcf2337d86fb");
@@ -107,14 +106,11 @@ test("local MFA setup renders a QR and opens a manual fallback", async ({
   await expect(
     page.getByRole("button", { name: "Usar outra organização" }),
   ).toBeVisible();
-  await page
-    .getByLabel("E-mail", { exact: true })
-    .fill("fixture@example.invalid");
+  await page.locator('[name="email"]').fill("fixture@example.invalid");
   await page.getByLabel("Senha", { exact: true }).fill("fixture-password");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(
-    page.getByText(/Sua organização exige autenticação/),
-  ).toBeVisible();
+  const required = page.getByText(/Sua organização exige autenticação/);
+  await expect(required).toBeVisible();
   await page
     .getByRole("button", { name: "Configurar autenticação em dois fatores" })
     .click();
