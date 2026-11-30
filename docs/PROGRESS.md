@@ -512,3 +512,5 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 - Confirmação de aprovação ou rejeição usa prova web vinculada ao vínculo ativo, à revisão pendente e à decisão explícita. O consumo no canal reavalia a ACL atual e chama o fluxo de revisão do editor na mesma transação.
 
 - Para instalação com `KM_CHANNEL_PUBLIC_ORIGIN` HTTPS configurado, a entrega sem texto distribuível pode oferecer link temporário à conversa. A resolução exige sessão do proprietário, vínculo ativo e turno dentro da janela; a leitura subsequente continua no C4.
+
+- O despacho de avisos usa opt-in por categoria e vínculo, fila persistente e reautorização antes do envio. O aviso externo é genérico, sem título ou prévia de documento. Ensaios reais de consentimento, templates e janelas continuam associados aos transportes oficiais.

@@ -1,3 +1,4 @@
+import { assess } from "../identity/policy.js";
 import { Lifecycle } from "../editor/lifecycle.js";
 import { randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
@@ -242,6 +243,41 @@ export class ChannelConversations implements ChannelRuntime {
         )
       ).rows.length > 0;
     if (!target) return null;
+    const notification = /^km-notification:([a-f0-9-]{36})$/.exec(
+      reference,
+    )?.[1];
+    if (notification) {
+      const current = (
+        await sql<{
+          resource_id: string | null;
+        }>`select n.resource_id from km.channel_notifications n
+        join km.notification_preferences p using (tenant_id,member_id,category)
+        join km.channel_notification_targets t using (tenant_id,member_id,category)
+        where n.id=${id(notification)} and n.member_id=${member.id} and t.link_id=${principal.link_id}
+          and n.read_at is null and (n.critical or p.enabled)`.execute(tx)
+      ).rows[0];
+      if (!current) return null;
+      const store = new EditorStore(
+        tx,
+        member.tenant_id,
+        { kind: "member", member },
+        member.provider,
+      );
+      if (
+        current.resource_id &&
+        !(await assess(tx, member.tenant_id, store.actor, {
+          action: "content.read",
+          resource: current.resource_id,
+          channel: member.provider,
+          purpose: "default",
+          external: true,
+          allowedExternalClassifications: ["public"],
+        }))
+      )
+        return null;
+      if (!(await identity(tx, principal))) return null;
+      return "Há uma notificação na central do Knowledge Manager.";
+    }
     const text = await this.chat.renderChannel(
       new EditorStore(tx, member.tenant_id, { kind: "member", member }),
       id(reference),

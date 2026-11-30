@@ -75,6 +75,51 @@ export class ChannelDelivery {
     private readonly runtime: ChannelRuntime,
   ) {}
 
+  async queueNotification(tenant: string) {
+    return this.db.inTenant(id(tenant), async (tx) => {
+      const row = (
+        await sql<{
+          id: string;
+          member_id: string;
+          category: string;
+          cadence: string;
+          available_at: Date;
+          link_id: string;
+          provider_subject: string;
+          installation_id: string;
+          generation: number;
+        }>`select n.id,n.member_id,n.category,n.cadence,n.available_at,t.link_id,
+        l.provider_subject,i.id installation_id,i.generation
+        from km.channel_notifications n
+        join km.channel_notification_targets t using (tenant_id,member_id,category)
+        join km.notification_preferences p using (tenant_id,member_id,category)
+        join km.channel_links l on (l.tenant_id,l.id)=(t.tenant_id,t.link_id)
+        join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+        where not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
+          and (n.critical or p.enabled) and l.member_id=n.member_id and l.revoked_at is null
+          and l.expires_at>clock_timestamp() and l.provider_subject is not null and i.active
+        order by n.critical desc,n.available_at,n.id limit 1 for update of n skip locked`.execute(
+          tx,
+        )
+      ).rows[0];
+      if (!row) return false;
+      const work = "km-notification:" + row.id;
+      await sql`insert into km.channel_inbox
+        (tenant_id,installation_id,provider_event_id,generation,payload,state,finished_at)
+        values(${tenant},${row.installation_id},${work},${row.generation},'','done',clock_timestamp())`.execute(
+        tx,
+      );
+      await sql`insert into km.channel_outbox
+        (tenant_id,id,installation_id,provider_event_id,generation,link_id,destination,payload,expires_at)
+        values(${tenant},${randomUUID()},${row.installation_id},${work},${row.generation},${row.link_id},
+          ${row.provider_subject},${await seal(work, encrypted(tenant, row.installation_id))},
+          clock_timestamp()+interval '1 day')`.execute(tx);
+      await sql`update km.channel_notifications set queued_externally=true
+        where id=${row.id}`.execute(tx);
+      return true;
+    });
+  }
+
   async processNext(tenant: string) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (

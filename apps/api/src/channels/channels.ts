@@ -109,6 +109,7 @@ export class Channels {
           if (stopped) break;
           try {
             await this.delivery.processNext(tenant_id);
+            await this.delivery.queueNotification(tenant_id);
             await this.delivery.sendNext(tenant_id);
           } catch {
             console.warn(
@@ -171,6 +172,8 @@ export class Channels {
       await unseal(config.credential, channelKey(tenant, installation)),
     );
     string(event.providerEventId, 240);
+    if (event.providerEventId.startsWith("km-notification:"))
+      throw new IdentityError(400);
     string(event.senderRef, 240);
     string(event.threadId, 240);
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
@@ -336,6 +339,43 @@ export class Channels {
           conversation,
         );
         return { proof, expiresIn: 300 };
+      }
+      const target = /^\/v1\/notification-preferences\/([^/]+)\/delivery$/.exec(
+        path,
+      );
+      if (target && (method === "PUT" || method === "DELETE")) {
+        if (!member.stepped_up) throw new IdentityError(403);
+        const category = target[1]!;
+        if (!notificationCategories.includes(category))
+          throw new IdentityError(404);
+        if (method === "PUT") {
+          const link = id(body.linkId);
+          const saved =
+            await sql`insert into km.channel_notification_targets(tenant_id,member_id,category,link_id)
+            select p.tenant_id,p.member_id,p.category,l.id from km.notification_preferences p
+            join km.channel_links l on (l.tenant_id,l.member_id)=(p.tenant_id,p.member_id)
+            join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+            where l.id=${link} and p.member_id=${member.id} and p.category=${category} and p.enabled
+              and l.provider_subject is not null and l.revoked_at is null
+              and l.expires_at>clock_timestamp() and i.active
+            on conflict(tenant_id,member_id,category) do update set link_id=excluded.link_id
+            returning link_id`.execute(tx);
+          if (!saved.rows.length) throw new IdentityError(404);
+          await audit(
+            tx,
+            tenant,
+            member.id,
+            "channel.notification.opt-in",
+            "success",
+            link,
+          );
+          return { category, linkId: link };
+        }
+        await sql`delete from km.channel_notification_targets where member_id=${member.id} and category=${category}`.execute(
+          tx,
+        );
+        await audit(tx, tenant, member.id, "channel.notification.opt-out");
+        return { category };
       }
       const route =
         /^\/v1\/(installations|channel-links|notification-preferences|notifications)(?:\/([^/]+))?(\/tests)?$/.exec(
