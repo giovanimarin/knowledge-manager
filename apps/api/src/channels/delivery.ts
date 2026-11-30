@@ -37,7 +37,9 @@ export interface ChannelRuntime {
     reference: string,
     destination: string,
   ): Promise<
-    string | { text: string; group?: GroupAudience; media?: ChannelMedia } | null
+    | string
+    | { text: string; group?: GroupAudience; media?: ChannelMedia }
+    | null
   >;
   send(
     tenant: string,
@@ -187,13 +189,21 @@ export class ChannelDelivery {
       await sql`update km.channel_outbox set payload='',
         state=case when state='pending' then 'denied' else state end,
         finished_at=coalesce(finished_at,clock_timestamp())
-        where expires_at<=clock_timestamp() and state<>'sending' and payload<>''`.execute(tx);
+        where expires_at<=clock_timestamp() and state<>'sending' and payload<>''`.execute(
+        tx,
+      );
       await sql`update km.channel_inbox set payload='',
         state=case when state='pending' then 'denied' else state end,
         finished_at=coalesce(finished_at,clock_timestamp())
-        where received_at<=clock_timestamp()-interval '24 hours' and payload<>''`.execute(tx);
-      await sql`delete from km.channel_confirmations where expires_at<=clock_timestamp()`.execute(tx);
-      await sql`delete from km.channel_contribution_proofs where expires_at<=clock_timestamp()`.execute(tx);
+        where received_at<=clock_timestamp()-interval '24 hours' and payload<>''`.execute(
+        tx,
+      );
+      await sql`delete from km.channel_confirmations where expires_at<=clock_timestamp()`.execute(
+        tx,
+      );
+      await sql`delete from km.channel_contribution_proofs where expires_at<=clock_timestamp()`.execute(
+        tx,
+      );
     });
   }
 
@@ -220,7 +230,9 @@ export class ChannelDelivery {
       ).rows[0];
       if (!slot?.locked) return undefined;
       const unhealthy = (
-        await sql<{ open: boolean }>`select count(*)>=5 open from km.channel_delivery_attempts a
+        await sql<{
+          open: boolean;
+        }>`select count(*)>=5 open from km.channel_delivery_attempts a
         join km.channel_outbox o on (o.tenant_id,o.id)=(a.tenant_id,a.delivery_id)
         where o.installation_id=${candidate.installation_id}
           and a.outcome in ('retry','uncertain') and a.occurred_at>clock_timestamp()-interval '1 minute'`.execute(
@@ -233,7 +245,9 @@ export class ChannelDelivery {
         return undefined;
       }
       return (
-        await sql<{ id: string }>`update km.channel_outbox o set state='sending',send_fence=${fence},
+        await sql<{
+          id: string;
+        }>`update km.channel_outbox o set state='sending',send_fence=${fence},
         send_until=clock_timestamp()+interval '2 minutes' where o.id=${candidate.id}
         and not exists(select 1 from km.channel_outbox peer
           where peer.installation_id=o.installation_id and peer.state='sending') returning o.id`.execute(
@@ -328,7 +342,9 @@ export async function retryDelivery(
   const changed =
     await sql`update km.channel_outbox set state='pending',due_at=clock_timestamp(),
       finished_at=null,attempts=0,provider_status=null where id=${id(delivery)} and state='dead'
-      and payload<>'' and expires_at>clock_timestamp() returning id`.execute(tx);
+      and payload<>'' and expires_at>clock_timestamp() returning id`.execute(
+      tx,
+    );
   if (!changed.rows.length) return false;
   await audit(
     tx,

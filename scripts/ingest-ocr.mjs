@@ -235,7 +235,11 @@ async function imageExtraction(bytes, signal) {
         48000,
         folder,
       );
-      return { text: result.toString("utf8").trim(), operation: "vision", units: 1 };
+      return {
+        text: result.toString("utf8").trim(),
+        operation: "vision",
+        units: 1,
+      };
     });
   }
   return { text: await recognize(bytes, signal), operation: "ocr", units: 1 };
@@ -250,7 +254,7 @@ function wavDuration(bytes) {
     throw new Error("Invalid WAV");
   let byteRate = 0;
   let dataLength = 0;
-  for (let offset = 12; offset + 8 <= bytes.length; ) {
+  for (let offset = 12; offset + 8 <= bytes.length;) {
     const kind = bytes.toString("ascii", offset, offset + 4);
     const length = bytes.readUInt32LE(offset + 4);
     const from = offset + 8;

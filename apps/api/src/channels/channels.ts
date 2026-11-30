@@ -362,7 +362,9 @@ export class Channels {
             sum(units)::text units,sum(input_bytes)::text input_bytes,
             sum(output_bytes)::text output_bytes,sum(duration_ms)::text duration_ms
             from km.channel_media_usage where occurred_at>=clock_timestamp()-interval '30 days'
-            group by operation,unit_type order by operation,unit_type`.execute(tx)
+            group by operation,unit_type order by operation,unit_type`.execute(
+            tx,
+          )
         ).rows;
       }
       const delivery =
@@ -518,12 +520,12 @@ export class Channels {
         );
         return { followed: true };
       }
-      const schedule = /^\/v1\/notification-preferences\/([^/]+)\/schedule$/.exec(
-        path,
-      );
+      const schedule =
+        /^\/v1\/notification-preferences\/([^/]+)\/schedule$/.exec(path);
       if (schedule && (method === "GET" || method === "PUT")) {
         const category = schedule[1]!;
-        if (!notificationCategories.includes(category)) throw new IdentityError(404);
+        if (!notificationCategories.includes(category))
+          throw new IdentityError(404);
         if (method === "GET") {
           const saved = (
             await sql`select schedule_zone timezone,schedule_hour hour,schedule_weekday weekday

@@ -144,8 +144,7 @@ try {
   retryNext = true;
   assert.equal(await channels.delivery.sendNext(tenant), true);
   const queued = await scoped(async (tx) => {
-    const { rows } =
-      await sql`update km.channel_outbox set due_at=now()
+    const { rows } = await sql`update km.channel_outbox set due_at=now()
         where installation_id=${installation} and provider_event_id='queued-retry'
           and state='pending' returning id`.execute(tx);
     return rows[0].id;

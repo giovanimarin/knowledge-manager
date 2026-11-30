@@ -85,22 +85,26 @@ export class ChannelConversations implements ChannelRuntime {
     )
       return null;
     return (
-      await sql<{
-        publication_id: string;
-        id: string;
-        filename: string;
-        content_type: string;
-        bytes: Buffer | null;
-        digest: string;
-      }>`select f.publication_id,f.id,f.filename,f.content_type,f.bytes,f.digest
+      (
+        await sql<{
+          publication_id: string;
+          id: string;
+          filename: string;
+          content_type: string;
+          bytes: Buffer | null;
+          digest: string;
+        }>`select f.publication_id,f.id,f.filename,f.content_type,f.bytes,f.digest
         from km.ingest_clean_files f join km.ingest_eligible g
         on (g.tenant_id,g.page_id,g.publication_id)=(f.tenant_id,f.page_id,f.publication_id)
         join km.wiki_attachments w on (w.tenant_id,w.page_id,w.id)=(f.tenant_id,f.page_id,f.id)
         where f.page_id=${page} and f.id=${attachment}
           and (${publication ?? null}::uuid is null or f.publication_id=${publication ?? null})
           and f.content_type in ('application/pdf','image/png','image/jpeg','image/webp')
-          and coalesce(w.object_size,octet_length(f.bytes))<=1048576`.execute(tx)
-    ).rows[0] ?? null;
+          and coalesce(w.object_size,octet_length(f.bytes))<=1048576`.execute(
+          tx,
+        )
+      ).rows[0] ?? null
+    );
   }
 
   private async audience(tx: TenantTransaction, member: Bound, thread: string) {
@@ -183,7 +187,9 @@ export class ChannelConversations implements ChannelRuntime {
       ...event,
       threadId: (collective ? "group:" : "direct:") + originalThread,
     };
-    const file = /^\/arquivo ([a-f0-9-]{36}) ([a-f0-9-]{36})$/i.exec(event.text);
+    const file = /^\/arquivo ([a-f0-9-]{36}) ([a-f0-9-]{36})$/i.exec(
+      event.text,
+    );
     if (event.type === "message" && file) {
       if (collective || event.attachmentRefs.length)
         return { reference: "km-use-private" };
@@ -436,9 +442,10 @@ export class ChannelConversations implements ChannelRuntime {
         )
       ).rows.length > 0;
     if (!target) return null;
-    const file = /^km-media:([a-f0-9-]{36}):([a-f0-9-]{36}):([a-f0-9-]{36})$/.exec(
-      reference,
-    );
+    const file =
+      /^km-media:([a-f0-9-]{36}):([a-f0-9-]{36}):([a-f0-9-]{36})$/.exec(
+        reference,
+      );
     if (file) {
       const page = id(file[1]);
       const record = await this.publishedMedia(
@@ -459,12 +466,22 @@ export class ChannelConversations implements ChannelRuntime {
       const fresh = await identity(tx, principal);
       if (
         !fresh ||
-        !(await this.publishedMedia(tx, fresh, page, record.id, record.publication_id))
+        !(await this.publishedMedia(
+          tx,
+          fresh,
+          page,
+          record.id,
+          record.publication_id,
+        ))
       )
         return null;
       return {
         text: "",
-        media: { filename: record.filename, contentType: record.content_type, bytes },
+        media: {
+          filename: record.filename,
+          contentType: record.content_type,
+          bytes,
+        },
       };
     }
     if (reference === "km-use-private") return usePrivate;
