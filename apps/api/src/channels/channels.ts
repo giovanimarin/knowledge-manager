@@ -258,6 +258,37 @@ export class Channels {
         }
         throw new IdentityError(404);
       }
+      const approval = /^\/v1\/channel-links\/([^/]+)\/approvals$/.exec(path);
+      if (approval && method === "POST") {
+        if (!member.stepped_up) throw new IdentityError(403);
+        if (typeof body.approved !== "boolean") throw new IdentityError(400);
+        const link = id(approval[1]);
+        const page = id(body.pageId);
+        const review = id(body.reviewId);
+        const proof = randomBytes(32).toString("base64url");
+        const store = new EditorStore(tx, tenant, actor);
+        await store.require("content.approve", page);
+        const saved = await sql`insert into km.channel_confirmations
+          (tenant_id,link_id,proof_digest,review_page_id,review_id,approved,expires_at)
+          select l.tenant_id,l.id,${digest(proof)},r.page_id,r.id,${body.approved},clock_timestamp()+interval '5 minutes'
+          from km.channel_links l join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+          join km.editor_reviews r on r.tenant_id=l.tenant_id and r.reviewer_id=l.member_id
+          where l.id=${link} and l.member_id=${member.id} and i.active
+            and l.provider_subject is not null and l.revoked_at is null and l.expires_at>clock_timestamp()
+            and r.id=${review} and r.page_id=${page} and r.status='pending' returning link_id`.execute(
+          tx,
+        );
+        if (!saved.rows.length) throw new IdentityError(404);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "channel.review.issue",
+          "success",
+          review,
+        );
+        return { proof, expiresIn: 300 };
+      }
       const continuation = /^\/v1\/channel-links\/([^/]+)\/continuations$/.exec(
         path,
       );

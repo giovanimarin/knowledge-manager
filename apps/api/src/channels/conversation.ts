@@ -1,3 +1,4 @@
+import { Lifecycle } from "../editor/lifecycle.js";
 import { randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
 import { Chat } from "../conversation/chat.js";
@@ -71,6 +72,48 @@ export class ChannelConversations implements ChannelRuntime {
     );
     if (event.type === "action") {
       if (event.attachmentRefs.length) return null;
+      const approval = /^review:([A-Za-z0-9_-]{43})$/.exec(event.text)?.[1];
+      if (approval) {
+        if (!(await fresh())) return null;
+        const proof = (
+          await sql<{
+            review_page_id: string;
+            review_id: string;
+            approved: boolean;
+          }>`
+          delete from km.channel_confirmations p where p.link_id=${principal.link_id}
+            and p.proof_digest=${digest(approval)} and p.review_id is not null
+            and p.expires_at>clock_timestamp() returning p.review_page_id,p.review_id,p.approved`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!proof) return null;
+        const reviewStore = new EditorStore(
+          tx,
+          member.tenant_id,
+          store.actor,
+          member.provider,
+        );
+        if (
+          !(await reviewStore.can("content.approve", proof.review_page_id)) ||
+          !(await fresh())
+        )
+          return null;
+        await new Lifecycle(reviewStore).dispatch(
+          "POST",
+          `/v1/editor/pages/${proof.review_page_id}/reviews/${proof.review_id}/decision`,
+          { approved: proof.approved },
+        );
+        await audit(
+          tx,
+          store.tenant,
+          member.id,
+          "channel.review.confirm",
+          "success",
+          proof.review_id,
+        );
+        return null;
+      }
       const nonce = /^resume:([A-Za-z0-9_-]{43})$/.exec(event.text)?.[1];
       if (!nonce || !(await fresh())) return null;
       const confirmation = (

@@ -508,3 +508,5 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 
 - Anexos privados de canal passam pelo scanner e pela retenção temporária do C4. Documentos são extraídos, imagens podem usar OCR local e WAV pode usar `whisper-cli` no serviço de extração com `KM_CHANNEL_WHISPER_MODEL` apontando para um modelo local. O contexto privado não é despachado externamente.
 - Cadência diária/semanal e resumo web usam janelas UTC. Os eventos de revisão do editor são emitidos na transação e a central reautoriza o documento na leitura. Ainda faltam fontes de aviso restantes, despacho externo, visão e metering multimodal, destinatários coletivos e outras confirmações.
+
+- Confirmação de aprovação ou rejeição usa prova web vinculada ao vínculo ativo, à revisão pendente e à decisão explícita. O consumo no canal reavalia a ACL atual e chama o fluxo de revisão do editor na mesma transação.
