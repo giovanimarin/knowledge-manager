@@ -14,7 +14,7 @@ try {
   const result = await extractText(document, { mergePages: true });
   const text = result.text.trim();
   if (text.length > 50000) throw new Error("Text too long");
-  parentPort.postMessage({ text });
+  parentPort.postMessage({ text, pages: document.numPages });
 } catch {
   parentPort.postMessage({ error: true });
 }

@@ -150,7 +150,9 @@ function wordText(bytes: Uint8Array) {
   return result.join("").trimEnd();
 }
 
-function pdfText(bytes: Buffer): Promise<string> {
+export function measuredPdf(
+  bytes: Buffer,
+): Promise<{ text: string; pages: number }> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./pdf-extract.js", import.meta.url), {
       workerData: new Uint8Array(bytes),
@@ -158,14 +160,20 @@ function pdfText(bytes: Buffer): Promise<string> {
       stdout: true,
       stderr: true,
     });
-    const finish = (text?: string) => {
+    const finish = (result?: { text: string; pages: number }) => {
       clearTimeout(timer);
       void worker.terminate();
-      if (text === undefined) reject(invalid());
-      else resolve(text);
+      if (result === undefined) reject(invalid());
+      else resolve(result);
     };
     const timer = setTimeout(() => finish(), 2500);
-    worker.once("message", (result: { text?: string }) => finish(result.text));
+    worker.once("message", (result: { text?: string; pages?: number }) => {
+      finish(
+        typeof result.text === "string" && typeof result.pages === "number"
+          ? { text: result.text, pages: result.pages }
+          : undefined,
+      );
+    });
     worker.once("error", () => finish());
     worker.once("exit", () => finish());
   });
@@ -183,7 +191,8 @@ export async function importItem(
   else if (format === "html")
     content = htmlText(string(item.content, textLimit));
   else if (format === "word") content = wordText(decodeFile(item.data));
-  else if (format === "pdf") content = await pdfText(decodeFile(item.data));
+  else if (format === "pdf")
+    content = (await measuredPdf(decodeFile(item.data))).text;
   else throw invalid();
   if (content.length > textLimit || (format === "pdf" && !content))
     throw invalid();

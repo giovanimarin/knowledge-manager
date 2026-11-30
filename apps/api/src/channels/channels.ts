@@ -4,6 +4,7 @@ import {
   ChannelDelivery,
   retryDelivery,
   type GroupAudience,
+  type ChannelMedia,
   type Outcome,
 } from "./delivery.js";
 import { notificationCategories } from "./notifications.js";
@@ -58,6 +59,13 @@ export interface ChannelAdapter {
     text: string,
     signal: AbortSignal,
   ): Promise<Outcome>;
+  sendMedia?(
+    credential: string,
+    destination: string,
+    immutableKey: string,
+    media: ChannelMedia,
+    signal: AbortSignal,
+  ): Promise<Outcome>;
   // Adapters own provider deadlines and return uncertain if delivery may have
   // happened and the provider cannot deduplicate the immutable key.
   send(
@@ -92,6 +100,7 @@ export class Channels {
           key,
           text,
           group,
+          media,
         ) => {
           const record = await this.installation(tenant, installation);
           const adapter = record && this.adapters[record.provider];
@@ -101,6 +110,16 @@ export class Channels {
             record.credential,
             channelKey(tenant, installation),
           );
+          if (media) {
+            if (!adapter.sendMedia) return "denied";
+            return adapter.sendMedia(
+              credential,
+              destination,
+              key,
+              media,
+              AbortSignal.timeout(10000),
+            );
+          }
           if (group) {
             if (!adapter.sendGroup) return "denied";
             return adapter.sendGroup(
@@ -325,6 +344,16 @@ export class Channels {
         if (!row) throw new IdentityError(404);
         return { conversationId: row.conversation_id };
       }
+      if (path === "/v1/deliveries/media-usage" && method === "GET") {
+        if (!member.admin) throw new IdentityError(403);
+        return (
+          await sql`select operation,unit_type,count(*)::integer operations,
+            sum(units)::text units,sum(input_bytes)::text input_bytes,
+            sum(output_bytes)::text output_bytes,sum(duration_ms)::text duration_ms
+            from km.channel_media_usage where occurred_at>=clock_timestamp()-interval '30 days'
+            group by operation,unit_type order by operation,unit_type`.execute(tx)
+        ).rows;
+      }
       const delivery =
         /^\/v1\/deliveries(?:\/([^/]+)\/(retry|attempts))?$/.exec(path);
       if (delivery) {
@@ -350,7 +379,7 @@ export class Channels {
           ).rows[0];
           if (!entry) throw new IdentityError(404);
           const attempts = (
-            await sql`select attempt,outcome,duration_ms,occurred_at
+            await sql`select attempt,outcome,duration_ms,transferred_bytes,occurred_at
             from km.channel_delivery_attempts where delivery_id=${key} order by attempt desc limit 100`.execute(
               tx,
             )

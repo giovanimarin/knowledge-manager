@@ -15,6 +15,11 @@ type Envelope = {
 type Delivery = Envelope & { id: string; link_id: string; destination: string };
 type Reply = { reference: string };
 export type GroupAudience = { thread: string; subjects: readonly string[] };
+export type ChannelMedia = {
+  filename: string;
+  contentType: string;
+  bytes: Buffer;
+};
 export type Outcome = "sent" | "denied" | "retry" | "uncertain";
 
 // Domain processing writes through the supplied transaction. External delivery
@@ -31,7 +36,9 @@ export interface ChannelRuntime {
     principal: Principal,
     reference: string,
     destination: string,
-  ): Promise<string | { text: string; group: GroupAudience } | null>;
+  ): Promise<
+    string | { text: string; group?: GroupAudience; media?: ChannelMedia } | null
+  >;
   send(
     tenant: string,
     installation: string,
@@ -40,6 +47,7 @@ export interface ChannelRuntime {
     immutableKey: string,
     text: string,
     group?: GroupAudience,
+    media?: ChannelMedia,
   ): Promise<Outcome>;
 }
 
@@ -246,6 +254,7 @@ export class ChannelDelivery {
       if (!row) return false;
       const started = performance.now();
       let outcome: Outcome = "denied";
+      let transferredBytes = 0;
       await sql`savepoint channel_send`.execute(tx);
       try {
         const principal =
@@ -261,6 +270,12 @@ export class ChannelDelivery {
             reference,
             row.destination,
           );
+          if (text !== null) {
+            transferredBytes =
+              typeof text === "string"
+                ? Buffer.byteLength(text)
+                : (text.media?.bytes.length ?? Buffer.byteLength(text.text));
+          }
           if (
             text !== null &&
             (await linked(tx, row, row.destination, row.link_id, true))
@@ -273,6 +288,7 @@ export class ChannelDelivery {
               row.id,
               typeof text === "string" ? text : text.text,
               typeof text === "string" ? undefined : text.group,
+              typeof text === "string" ? undefined : text.media,
             );
         }
       } catch {
@@ -286,8 +302,9 @@ export class ChannelDelivery {
             ? "dead"
             : "pending"
           : outcome;
-      await sql`insert into km.channel_delivery_attempts(tenant_id,delivery_id,attempt,outcome,duration_ms)
-        select ${tenant},${row.id},coalesce(max(attempt),0)+1,${outcome},${Math.round(performance.now() - started)}
+      await sql`insert into km.channel_delivery_attempts(tenant_id,delivery_id,attempt,outcome,duration_ms,transferred_bytes)
+        select ${tenant},${row.id},coalesce(max(attempt),0)+1,${outcome},${Math.round(performance.now() - started)},
+        ${outcome === "sent" ? transferredBytes : 0}
         from km.channel_delivery_attempts where delivery_id=${row.id}`.execute(
         tx,
       );

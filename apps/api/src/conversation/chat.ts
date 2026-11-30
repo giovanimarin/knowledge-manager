@@ -14,7 +14,7 @@ import {
 import { assess, localMember, requireEnrollment } from "../identity/policy.js";
 import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
-import { importItem, pdf } from "../wiki/conversions.js";
+import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
 import { knowledge } from "../knowledge/retrieval.js";
 import { turnEvents, type Answer, type TurnState } from "./protocol.js";
@@ -1016,8 +1016,11 @@ export class Chat {
       image || voice
         ? await this.mediaText(bytes, voice ? "transcribe" : "channel-image")
         : null;
+    const measured =
+      allowImages && format === "pdf" ? await measuredPdf(bytes) : null;
     const content =
       media?.text ??
+      measured?.text ??
       (format
         ? (
             await importItem(format, {
@@ -1037,9 +1040,10 @@ export class Chat {
     );
     if (allowImages) {
       await sql`insert into km.channel_media_usage
-        (tenant_id,attachment_id,operation,input_bytes,output_bytes,duration_ms)
+        (tenant_id,attachment_id,operation,input_bytes,output_bytes,duration_ms,units,unit_type)
         values(${store.tenant},${key},${media?.operation ?? "document"},${bytes.length},
-        ${Buffer.byteLength(content.slice(0, 48000))},${Math.round(performance.now() - started)})`.execute(
+        ${Buffer.byteLength(content.slice(0, 48000))},${Math.round(performance.now() - started)},
+        ${media?.units ?? measured?.pages ?? 1},${media?.operation === "transcription" ? "milliseconds_audio" : media ? "images" : measured ? "pages" : "files"})`.execute(
         store.tx,
       );
     }
@@ -1052,16 +1056,24 @@ export class Chat {
   ) {
     const result = JSON.parse(
       (await nativeExtract(bytes, operation)).toString("utf8"),
-    ) as { text?: unknown; operation?: unknown };
+    ) as { text?: unknown; operation?: unknown; units?: unknown };
     const allowed =
       operation === "transcribe" ? ["transcription"] : ["ocr", "vision"];
     if (
       typeof result?.text !== "string" ||
       typeof result.operation !== "string" ||
-      !allowed.includes(result.operation)
+      !allowed.includes(result.operation) ||
+      typeof result.units !== "number" ||
+      !Number.isInteger(result.units) ||
+      result.units < 1 ||
+      result.units > 120000
     )
       throw new IdentityError(502);
-    return { text: result.text, operation: result.operation };
+    return {
+      text: result.text,
+      operation: result.operation,
+      units: result.units,
+    };
   }
 
   private async attachments(

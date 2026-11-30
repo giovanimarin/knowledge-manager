@@ -80,6 +80,7 @@ const server = createServer(async (req, res) => {
               ? {
                   text: await transcribe(bytes, signal),
                   operation: "transcription",
+                  units: wavDuration(bytes),
                 }
               : req.url === "/channel-image"
                 ? await imageExtraction(bytes, signal)
@@ -234,13 +235,46 @@ async function imageExtraction(bytes, signal) {
         48000,
         folder,
       );
-      return { text: result.toString("utf8").trim(), operation: "vision" };
+      return { text: result.toString("utf8").trim(), operation: "vision", units: 1 };
     });
   }
-  return { text: await recognize(bytes, signal), operation: "ocr" };
+  return { text: await recognize(bytes, signal), operation: "ocr", units: 1 };
+}
+
+function wavDuration(bytes) {
+  if (
+    bytes.length < 44 ||
+    bytes.toString("ascii", 0, 4) !== "RIFF" ||
+    bytes.toString("ascii", 8, 12) !== "WAVE"
+  )
+    throw new Error("Invalid WAV");
+  let byteRate = 0;
+  let dataLength = 0;
+  for (let offset = 12; offset + 8 <= bytes.length; ) {
+    const kind = bytes.toString("ascii", offset, offset + 4);
+    const length = bytes.readUInt32LE(offset + 4);
+    const from = offset + 8;
+    if (from + length > bytes.length) throw new Error("Invalid WAV chunk");
+    if (kind === "fmt " && length >= 16) {
+      const format = bytes.readUInt16LE(from);
+      if (format !== 1) throw new Error("Unsupported WAV encoding");
+      const sampleRate = bytes.readUInt32LE(from + 4);
+      const block = bytes.readUInt16LE(from + 12);
+      byteRate = sampleRate * block;
+      if (byteRate !== bytes.readUInt32LE(from + 8))
+        throw new Error("Invalid WAV rate");
+    }
+    if (kind === "data") dataLength += length;
+    offset = from + length + (length % 2);
+  }
+  const duration = Math.ceil((dataLength / byteRate) * 1000);
+  if (!Number.isFinite(duration) || duration < 1 || duration > 120000)
+    throw new Error("WAV duration exceeds limit");
+  return duration;
 }
 
 async function transcribe(bytes, signal) {
+  wavDuration(bytes);
   const model = process.env.KM_CHANNEL_WHISPER_MODEL;
   if (
     !model?.startsWith("/") ||
