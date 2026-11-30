@@ -111,10 +111,10 @@ try {
     type: "receipt",
     receipt: { deliveryId: interrupted, status: "failed" },
   });
-  assert.equal(
-    await scoped((tx) => retryDelivery(tx, tenant, member, interrupted)),
-    false,
+  const retried = await scoped((tx) =>
+    retryDelivery(tx, tenant, member, interrupted),
   );
+  assert.equal(retried, false);
   assert.equal(await channels.delivery.sendNext(tenant), false);
   assert.equal(sends, 2);
 
@@ -136,9 +136,8 @@ try {
       tx,
     ),
   );
-  assert.deepEqual(acknowledged.rows, [
-    { state: "sent", provider_status: "read" },
-  ]);
+  const expected = { state: "sent", provider_status: "read" };
+  assert.deepEqual(acknowledged.rows, [expected]);
 
   await receive("queued-retry");
   assert.equal(await channels.delivery.processNext(tenant), true);
