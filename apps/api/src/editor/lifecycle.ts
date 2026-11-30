@@ -1,3 +1,4 @@
+import { recordNotification } from "../channels/notifications.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { IdentityError, id } from "../identity/security.js";
@@ -49,6 +50,14 @@ export class Lifecycle {
       values(${this.tenant},${page},${publication},${version},${kind},${target})`.execute(
       this.tx,
     );
+    if (target && (kind === "review.requested" || kind === "review.decided")) {
+      await recordNotification(this.tx, this.tenant, target, {
+        key: `editor:${kind}:${page}:${version}`,
+        category: kind === "review.requested" ? "review" : "approval",
+        critical: false,
+        resource: page,
+      });
+    }
     await audit(
       this.tx,
       this.tenant,

@@ -1,3 +1,4 @@
+export { nativeExtract } from "./native-extract.js";
 import {
   access,
   mkdir,

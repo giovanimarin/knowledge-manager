@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
-import { sql } from "@km/foundation";
+import { nativeExtract, sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import {
   IdentityError,
@@ -161,13 +161,27 @@ export class Chat {
       : null;
   }
 
+  async attachChannelDocument(
+    store: EditorStore,
+    conversation: string,
+    body: Record<string, unknown>,
+  ) {
+    await this.owner(store, conversation);
+    return this.upload(store, conversation, body, true);
+  }
+
   async answerChannel(
     store: EditorStore,
     question: string,
     channel: string,
     fresh: AuthCheck,
+    conversation: string,
+    attachments: string[],
   ) {
     if (!(await fresh())) return null;
+    const privateContext = attachments.length
+      ? await this.attachments(store, conversation, attachments)
+      : "";
     return (await knowledge(
       store,
       "POST",
@@ -176,7 +190,7 @@ export class Chat {
       new URLSearchParams(),
       fresh,
       modelBudget(this.sessions.dependencies, store.tenant),
-      "",
+      privateContext,
       false,
       "",
       channel,
@@ -954,6 +968,7 @@ export class Chat {
     store: EditorStore,
     conversation: string,
     body: Record<string, unknown>,
+    allowImages = false,
   ) {
     const { attachmentInput, scanAttachment } =
       await import("../wiki/attachments.js");
@@ -965,21 +980,29 @@ export class Chat {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           ? "word"
           : null;
+    const image =
+      allowImages && ["image/png", "image/jpeg", "image/webp"].includes(type);
+    const voice = allowImages && type === "audio/wav";
     if (
       (!format &&
+        !image &&
+        !voice &&
         !["text/plain", "text/markdown", "text/csv"].includes(type)) ||
-      bytes.length > 48000
+      bytes.length > (voice ? 1024 * 1024 : 48000)
     )
       throw new IdentityError(400);
     if ((await scanAttachment(bytes)) !== "clean") throw new IdentityError(409);
-    const content = format
-      ? (
-          await importItem(format, {
-            title: filename.slice(0, 160),
-            data: bytes.toString("base64"),
-          })
-        ).content
-      : bytes.toString("utf8");
+    const content =
+      image || voice
+        ? await this.mediaText(bytes, voice ? "transcribe" : "ocr")
+        : format
+          ? (
+              await importItem(format, {
+                title: filename.slice(0, 160),
+                data: bytes.toString("base64"),
+              })
+            ).content
+          : bytes.toString("utf8");
     if (!content.trim()) throw new IdentityError(400);
     const key = randomUUID();
     await sql`delete from km.conversation_attachments where expires_at<=clock_timestamp()`.execute(
@@ -990,6 +1013,14 @@ export class Chat {
       store.tx,
     );
     return { id: key, filename };
+  }
+
+  private async mediaText(bytes: Buffer, operation: "transcribe" | "ocr") {
+    const result = JSON.parse(
+      (await nativeExtract(bytes, operation)).toString("utf8"),
+    ) as { text?: unknown };
+    if (typeof result?.text !== "string") throw new IdentityError(502);
+    return result.text;
   }
 
   private async attachments(

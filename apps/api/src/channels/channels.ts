@@ -1,3 +1,4 @@
+import { EditorStore } from "../editor/store.js";
 import { ChannelConversations } from "./conversation.js";
 import { ChannelDelivery, retryDelivery, type Outcome } from "./delivery.js";
 import { notificationCategories } from "./notifications.js";
@@ -33,6 +34,11 @@ export interface ChannelAdapter {
     credential: string,
   ): Promise<ChannelEvent>;
   test(credential: string): Promise<void>;
+  fetchAttachment?(
+    credential: string,
+    attachmentRef: string,
+    signal: AbortSignal,
+  ): Promise<{ filename: string; contentType: string; bytes: Buffer }>;
   // Adapters own provider deadlines and return uncertain if delivery may have
   // happened and the provider cannot deduplicate the immutable key.
   send(
@@ -69,6 +75,17 @@ export class Channels {
             destination,
             key,
             text,
+          );
+        },
+        async (tenant, installation, reference) => {
+          const record = await this.installation(tenant, installation);
+          const adapter = record && this.adapters[record.provider];
+          if (!record || !adapter?.fetchAttachment)
+            throw new IdentityError(409);
+          return adapter.fetchAttachment(
+            await unseal(record.credential, channelKey(tenant, installation)),
+            reference,
+            AbortSignal.timeout(5000),
           );
         },
       ),
@@ -464,22 +481,77 @@ export class Channels {
         }
       }
       if (resource === "notifications") {
-        if (method === "GET" && !key)
-          return (
-            await sql`select id,category,critical,created_at,read_at from km.channel_notifications
-            where member_id=${member.id} order by critical desc,created_at desc,id limit 100`.execute(
-              tx,
-            )
+        const store = new EditorStore(tx, tenant, actor);
+        const visible = async (resource: string | null) =>
+          resource === null || (await store.can("content.read", resource));
+        if (method === "GET" && (!key || key === "digest")) {
+          const digestOnly = key === "digest";
+          const rows = (
+            await sql<{
+              id: string;
+              category: string;
+              resource_id: string | null;
+              critical: boolean;
+              created_at: Date;
+              read_at: Date | null;
+              available_at: Date;
+              cadence: string;
+            }>`select id,category,resource_id,critical,created_at,read_at,available_at,cadence
+            from km.channel_notifications where member_id=${member.id}
+              and available_at<=clock_timestamp()
+              and (not ${digestOnly} or (cadence<>'immediate' and read_at is null))
+            order by critical desc,created_at desc,id limit 100`.execute(tx)
           ).rows;
+          const permitted = [];
+          for (const { resource_id, ...row } of rows) {
+            if (await visible(resource_id)) permitted.push(row);
+          }
+          if (!digestOnly) return permitted;
+          const groups = new Map<
+            string,
+            {
+              category: string;
+              cadence: string;
+              available_at: Date;
+              count: number;
+            }
+          >();
+          for (const { category, cadence, available_at } of permitted) {
+            const fingerprint = JSON.stringify([
+              category,
+              cadence,
+              available_at,
+            ]);
+            const previous = groups.get(fingerprint);
+            if (previous) previous.count++;
+            else
+              groups.set(fingerprint, {
+                category,
+                cadence,
+                available_at,
+                count: 1,
+              });
+          }
+          return [...groups.values()];
+        }
         if (method === "PATCH" && key) {
-          const row = (
-            await sql`update km.channel_notifications set read_at=coalesce(read_at,now())
-            where member_id=${member.id} and id=${id(key)} returning id,read_at`.execute(
+          const notification = id(key);
+          const current = (
+            await sql<{
+              resource_id: string | null;
+            }>`select resource_id from km.channel_notifications
+            where member_id=${member.id} and id=${notification} and available_at<=clock_timestamp()`.execute(
               tx,
             )
           ).rows[0];
-          if (!row) throw new IdentityError(404);
-          return row;
+          if (!current || !(await visible(current.resource_id)))
+            throw new IdentityError(404);
+          return (
+            await sql`update km.channel_notifications set read_at=coalesce(read_at,now())
+            where member_id=${member.id} and id=${notification} returning id,read_at`.execute(
+              tx,
+            )
+          ).rows[0];
         }
       }
       throw new IdentityError(404);

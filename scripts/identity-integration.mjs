@@ -131,7 +131,7 @@ async function primary() {
   await request("POST", `/channel-links/${b.member}/continuations`, {
     token: access,
     body: { conversationId: a.member },
-    status: 403,
+    status: 404,
   });
 
   await request("PUT", "/notification-preferences/security", {
@@ -147,6 +147,22 @@ async function primary() {
     [],
   );
 
+  await request("PUT", "/notification-preferences/security", {
+    token: adminA,
+    body: { enabled: true, cadence: "daily" },
+  });
+  const scheduled = (await start(aAccount)).challenge;
+  await request("POST", "/mfa/challenge", {
+    body: { challenge: scheduled, code: codes[1] },
+  });
+  assert.equal(
+    (await request("GET", "/notifications", { token: adminA })).length,
+    notices.length,
+  );
+  assert.deepEqual(
+    await request("GET", "/notifications/digest", { token: adminA }),
+    [],
+  );
   await request("POST", "/mfa/challenge", {
     body: { challenge, code: codes[0] },
     status: 401,

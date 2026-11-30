@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
 import { Chat } from "../conversation/chat.js";
 import { EditorStore } from "../editor/store.js";
-import { digest, id, string } from "../identity/security.js";
+import { IdentityError, digest, id, string } from "../identity/security.js";
 import { audit, type Actor, type Sessions } from "../identity/sessions.js";
 import type { ChannelEvent, Provider } from "./channels.js";
 import type { ChannelRuntime, Principal } from "./delivery.js";
@@ -36,6 +36,11 @@ export class ChannelConversations implements ChannelRuntime {
   constructor(
     sessions: Sessions,
     readonly send: ChannelRuntime["send"],
+    private readonly fetchAttachment: (
+      tenant: string,
+      installation: string,
+      reference: string,
+    ) => Promise<{ filename: string; contentType: string; bytes: Buffer }>,
   ) {
     this.chat = new Chat(sessions);
   }
@@ -49,7 +54,7 @@ export class ChannelConversations implements ChannelRuntime {
     if (
       (event.type !== "message" && event.type !== "action") ||
       event.direct !== true ||
-      event.attachmentRefs.length
+      event.attachmentRefs.length > 3
     )
       return null;
     const member = await identity(tx, principal);
@@ -65,6 +70,7 @@ export class ChannelConversations implements ChannelRuntime {
       tx,
     );
     if (event.type === "action") {
+      if (event.attachmentRefs.length) return null;
       const nonce = /^resume:([A-Za-z0-9_-]{43})$/.exec(event.text)?.[1];
       if (!nonce || !(await fresh())) return null;
       const confirmation = (
@@ -93,12 +99,16 @@ export class ChannelConversations implements ChannelRuntime {
       return null;
     }
     const payload = {
-      message: string(event.text, 1000),
+      message: string(
+        event.text ||
+          (event.attachmentRefs.length ? "Consulte o documento anexado." : ""),
+        1000,
+      ),
       scope: null,
       mode: "hybrid",
       modelRevision: null,
       branchFrom: null,
-      attachmentIds: [],
+      attachmentIds: [] as string[],
     };
     const binding = (
       await sql<{ conversation_id: string }>`select conversation_id
@@ -118,6 +128,33 @@ export class ChannelConversations implements ChannelRuntime {
         tx,
       );
     }
+    if (binding) {
+      const owner =
+        await sql`select 1 from km.conversations where id=${conversation}
+        and owner_id=${member.id} and deleted_at is null`.execute(tx);
+      if (!owner.rows.length) return null;
+    }
+    for (const ref of event.attachmentRefs) {
+      if (!(await fresh())) return null;
+      const { filename, contentType, bytes } = await this.fetchAttachment(
+        store.tenant,
+        installation,
+        string(ref, 240),
+      );
+      if (bytes.length > (contentType === "audio/wav" ? 1048576 : 48000))
+        throw new IdentityError(400);
+      if (!(await fresh())) return null;
+      const attachment = await this.chat.attachChannelDocument(
+        store,
+        conversation,
+        {
+          filename,
+          contentType,
+          data: bytes.toString("base64"),
+        },
+      );
+      payload.attachmentIds.push(attachment.id);
+    }
     const parent =
       (
         await sql<{ id: string }>`select t.id from km.conversation_turns t
@@ -132,6 +169,8 @@ export class ChannelConversations implements ChannelRuntime {
       payload.message,
       member.provider,
       fresh,
+      conversation,
+      payload.attachmentIds,
     );
     if (!answer || !(await fresh())) return null;
     await sql`insert into km.conversation_turns

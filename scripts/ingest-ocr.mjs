@@ -24,7 +24,7 @@ let active = 0;
 const server = createServer(async (req, res) => {
   if (
     req.method !== "POST" ||
-    (!["/ocr", "/pdf"].includes(req.url) && !office.has(req.url))
+    (!["/ocr", "/pdf", "/transcribe"].includes(req.url) && !office.has(req.url))
   ) {
     res.writeHead(404).end();
     return;
@@ -74,7 +74,12 @@ const server = createServer(async (req, res) => {
               signal,
             ),
           }
-        : { text: await recognize(bytes, signal) };
+        : {
+            text:
+              req.url === "/transcribe"
+                ? await transcribe(bytes, signal)
+                : await recognize(bytes, signal),
+          };
     res
       .writeHead(200, {
         "Content-Type": "application/json",
@@ -176,6 +181,45 @@ async function convert(bytes, from, to, signal) {
     if (!output.length || output.length > maxBytes)
       throw new Error("Office output exceeds bound");
     return output;
+  });
+}
+
+async function transcribe(bytes, signal) {
+  const model = process.env.KM_CHANNEL_WHISPER_MODEL;
+  if (
+    !model?.startsWith("/") ||
+    bytes.length < 44 ||
+    bytes.toString("ascii", 0, 4) !== "RIFF" ||
+    bytes.toString("ascii", 8, 12) !== "WAVE"
+  )
+    throw new Error("Local WAV transcription unavailable");
+  return inScratch(async (folder) => {
+    const wave = join(folder, "voice.wav");
+    const output = join(folder, "transcript");
+    await writeFile(wave, bytes, { mode: 0o600 });
+    await run(
+      "whisper-cli",
+      [
+        "-m",
+        model,
+        "-f",
+        wave,
+        "-l",
+        "auto",
+        "-t",
+        "1",
+        "-otxt",
+        "-of",
+        output,
+      ],
+      null,
+      signal,
+      160000,
+      folder,
+    );
+    const text = await readFile(output + ".txt", "utf8");
+    if (text.length > 48000) throw new Error("Transcript exceeds bound");
+    return text.trim();
   });
 }
 
