@@ -471,3 +471,19 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 | Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final. |
 | Segurança real | Provedores reais e campanhas abrangentes seguem na fila final. |
 | Prontidão produtiva | N2 e homologação integrados continuam necessários para a V1. O PKG-09 pode iniciar em paralelo. |
+
+## PKG-09 — Motor multicanal e notificações
+
+[Contrato e critérios por marco](packages/PKG-09.md). Base `feat/pkg-ux` em `5f9f89d`. O proprietário validou o acesso do PKG-UX N1. A duplicidade de **Gerenciar SSO** ficou no backlog do N2.
+
+| Indicador | Estado |
+|---|---|
+| Implementação | Parcial. Instalações e credenciais, base da inbox e do vínculo, preferências e registro de avisos de acesso. |
+| Automação essencial | Verificação da base e da migração pelo CI Foundation. |
+| Homologação funcional | Pendente. |
+| Segurança real | Pendente. |
+| Prontidão produtiva | Pendente. Ativação de instalações externas bloqueada. |
+
+- N1 · Implementados cadastro, visão administrativa, pausa e rotação auditada de instalação, porta de adaptador e persistência deduplicada de eventos antes de ACK. Pendentes outbox, processamento durável, DLQ, estados e métricas de entrega.
+- N2 · Implementadas emissão, prova, expiração e revogação de vínculo. Pendentes entrada C4, continuidade entre canais, confirmações, distribuição e reautorização de destinatários.
+- N3 · Implementadas preferências por categoria, registro e leitura de notificações individuais e evento de acesso. Pendentes central visual, cadência/resumos, fontes restantes, aprovação no canal e multimodal.

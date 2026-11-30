@@ -1,0 +1,358 @@
+import { notificationCategories } from "./notifications.js";
+import { randomBytes, randomUUID } from "node:crypto";
+import { sql, type TenantTransaction } from "@km/foundation";
+import { localMember, requireEnrollment } from "../identity/policy.js";
+import {
+  IdentityError,
+  digest,
+  id,
+  seal,
+  string,
+  unseal,
+} from "../identity/security.js";
+import { audit, type Sessions } from "../identity/sessions.js";
+
+type Provider = "whatsapp" | "teams" | "slack";
+export type ChannelEvent = {
+  providerEventId: string;
+  senderRef: string;
+  threadId: string;
+  type: "message" | "link" | "action" | "receipt";
+  attachmentRefs: string[];
+  text: string;
+};
+
+// Only registered server-side adapters may produce verified events.
+export interface ChannelAdapter {
+  verify(
+    raw: Buffer,
+    headers: Readonly<Record<string, string>>,
+    credential: string,
+  ): Promise<ChannelEvent>;
+  test(credential: string): Promise<void>;
+}
+
+const cadenceOptions = ["immediate", "daily", "weekly"];
+const channelKey = (tenant: string, installation: string) =>
+  `channel-credential:${tenant}:${installation}`;
+const publicInstallation = sql`id,provider,name,active,generation,link_days`;
+
+export class Channels {
+  constructor(
+    private readonly sessions: Sessions,
+    private readonly adapters: Readonly<
+      Partial<Record<Provider, ChannelAdapter>>
+    > = {},
+  ) {}
+
+  async receive(
+    tenant: string,
+    installation: string,
+    raw: Buffer,
+    headers: Readonly<Record<string, string>>,
+  ) {
+    id(tenant);
+    id(installation);
+    if (raw.length > 1048576) throw new IdentityError(400);
+    const config = await this.sessions.dependencies.inTenant(
+      tenant,
+      async (tx) =>
+        (
+          await sql<{
+            provider: Provider;
+            generation: number;
+            credential: string;
+          }>`
+        select provider,generation,credential from km.channel_installations
+        where id=${installation} and active`.execute(tx)
+        ).rows[0],
+    );
+    const adapter = config && this.adapters[config.provider];
+    if (!config || !adapter) throw new IdentityError(404);
+    const event = await adapter.verify(
+      raw,
+      headers,
+      await unseal(config.credential, channelKey(tenant, installation)),
+    );
+    string(event.providerEventId, 240);
+    string(event.senderRef, 240);
+    string(event.threadId, 240);
+    return this.sessions.dependencies.inTenant(tenant, async (tx) => {
+      const live =
+        await sql`select i.id from km.channel_installations i join km.organizations o using (tenant_id)
+        where i.id=${installation} and i.active and i.generation=${config.generation}
+        and o.state='active' for share of i,o`.execute(tx);
+      if (!live.rows.length) throw new IdentityError(403);
+      const saved =
+        await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload)
+        values(${tenant},${installation},${event.providerEventId},${config.generation},
+        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)})
+        on conflict do nothing returning provider_event_id`.execute(tx);
+      if (saved.rows.length && event.type === "link")
+        await this.claim(tx, tenant, installation, event);
+      return { accepted: true, duplicate: saved.rows.length === 0 };
+    });
+  }
+
+  private async claim(
+    tx: TenantTransaction,
+    tenant: string,
+    installation: string,
+    event: ChannelEvent,
+  ) {
+    // Serialize replacement/claim for this installation to preserve subject uniqueness.
+    await sql`select pg_advisory_xact_lock(hashtext(${tenant}),hashtext(${installation}))`.execute(
+      tx,
+    );
+    await sql`update km.channel_links set revoked_at=now()
+      where installation_id=${installation} and provider_subject=${event.senderRef}
+      and revoked_at is null and expires_at<=now()`.execute(tx);
+    const updated = await sql<{ id: string; member_id: string }>`
+      update km.channel_links l set provider_subject=${event.senderRef},
+      expires_at=now()+make_interval(days=>i.link_days)
+      from km.channel_installations i,km.memberships m
+      where (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
+      and (m.tenant_id,m.id)=(l.tenant_id,l.member_id)
+      and l.installation_id=${installation} and l.proof_digest=${digest(event.text)}
+      and l.proof_until>now() and l.revoked_at is null and l.provider_subject is null
+      and m.state='active' and (m.guest_until is null or m.guest_until>now())
+      and not exists(select 1 from km.channel_links used where used.installation_id=l.installation_id
+      and used.provider_subject=${event.senderRef} and used.revoked_at is null)
+      returning l.id,l.member_id`.execute(tx);
+    const link = updated.rows[0];
+    if (link)
+      await audit(
+        tx,
+        tenant,
+        link.member_id,
+        "channel.link.claim",
+        "success",
+        link.id,
+      );
+  }
+
+  dispatch(
+    auth: unknown,
+    method: string,
+    path: string,
+    body: Record<string, unknown>,
+  ) {
+    return this.sessions.withActor(auth, async (tx, tenant, actor) => {
+      const member = localMember(actor);
+      requireEnrollment(actor);
+      const route =
+        /^\/v1\/(installations|channel-links|notification-preferences|notifications)(?:\/([^/]+))?(\/tests)?$/.exec(
+          path,
+        );
+      if (!route) throw new IdentityError(404);
+      const [, resource, key, test] = route;
+      if (resource === "installations") {
+        if (!member.admin || (method !== "GET" && !member.stepped_up))
+          throw new IdentityError(403);
+        if (method === "GET" && !test)
+          return (
+            await sql`select ${publicInstallation} from km.channel_installations
+            where (${key ? id(key) : null}::uuid is null or id=${key ?? null})
+            order by name,id limit 100`.execute(tx)
+          ).rows;
+        if (method === "POST" && !key) {
+          const provider = body.provider;
+          if (
+            provider !== "whatsapp" &&
+            provider !== "teams" &&
+            provider !== "slack"
+          )
+            throw new IdentityError(400);
+          const installation = randomUUID();
+          const secret = await seal(
+            string(body.credential, 8192),
+            channelKey(tenant, installation),
+          );
+          const days = body.linkDays ?? 30;
+          if (
+            typeof days !== "number" ||
+            !Number.isInteger(days) ||
+            days < 1 ||
+            days > 30
+          )
+            throw new IdentityError(400);
+          await sql`insert into km.channel_installations(tenant_id,id,provider,name,credential,link_days)
+            values(${tenant},${installation},${provider},${string(body.name)},${secret},${days})`.execute(
+            tx,
+          );
+          await audit(
+            tx,
+            tenant,
+            member.id,
+            "channel.installation.create",
+            "success",
+            installation,
+          );
+          return { id: installation, active: false };
+        }
+        if (!key) throw new IdentityError(404);
+        const installation = id(key);
+        const record = (
+          await sql<{
+            provider: Provider;
+            credential: string;
+          }>`select provider,credential
+          from km.channel_installations where id=${installation} for update`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!record) throw new IdentityError(404);
+        const adapter = this.adapters[record.provider];
+        if (test && method === "POST") {
+          if (!adapter) throw new IdentityError(409);
+          await adapter.test(
+            await unseal(record.credential, channelKey(tenant, installation)),
+          );
+          await audit(
+            tx,
+            tenant,
+            member.id,
+            "channel.installation.test",
+            "success",
+            installation,
+          );
+          return { verified: true };
+        }
+        if (test || !["PATCH", "DELETE"].includes(method))
+          throw new IdentityError(404);
+        // Availability of a protocol adapter alone cannot enable external delivery.
+        if (body.active === true) throw new IdentityError(409);
+        if (body.active !== undefined && body.active !== false)
+          throw new IdentityError(400);
+        const credential =
+          body.credential === undefined
+            ? null
+            : await seal(
+                string(body.credential, 8192),
+                channelKey(tenant, installation),
+              );
+        const pause =
+          method === "DELETE" || body.active === false || credential !== null;
+        const name = body.name === undefined ? null : string(body.name);
+        await sql`update km.channel_installations set credential=coalesce(${credential},credential),
+          name=coalesce(${name},name),
+          active=case when ${pause} then false else active end,
+          generation=generation+case when ${pause} then 1 else 0 end
+          where id=${installation}`.execute(tx);
+        if (pause)
+          await sql`update km.channel_links set revoked_at=now()
+          where installation_id=${installation} and revoked_at is null`.execute(
+            tx,
+          );
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "channel.installation.change",
+          "success",
+          installation,
+        );
+        return { id: installation };
+      }
+      if (test) throw new IdentityError(404);
+      if (resource === "channel-links") {
+        if (method === "GET" && !key)
+          return (
+            await sql`select id,installation_id,provider_subject,expires_at,revoked_at
+            from km.channel_links where member_id=${member.id} order by proof_until desc limit 100`.execute(
+              tx,
+            )
+          ).rows;
+        if (!member.stepped_up) throw new IdentityError(403);
+        if (method === "POST" && !key) {
+          const installation = id(body.installationId);
+          const link = randomUUID();
+          const proof = randomBytes(32).toString("base64url");
+          const saved = await sql`insert into km.channel_links
+            (tenant_id,id,installation_id,member_id,proof_digest,proof_until)
+            select tenant_id,${link},id,${member.id},${digest(proof)},now()+interval '5 minutes'
+            from km.channel_installations where id=${installation} and active for share returning id`.execute(
+            tx,
+          );
+          if (!saved.rows.length) throw new IdentityError(404);
+          await audit(
+            tx,
+            tenant,
+            member.id,
+            "channel.link.issue",
+            "success",
+            link,
+          );
+          return { id: link, proof, expiresIn: 300 };
+        }
+        if (method === "DELETE" && key) {
+          const link = id(key);
+          const saved =
+            await sql`update km.channel_links set revoked_at=coalesce(revoked_at,now())
+            where id=${link} and (member_id=${member.id} or ${member.admin}) returning id`.execute(
+              tx,
+            );
+          if (!saved.rows.length) throw new IdentityError(404);
+          await audit(
+            tx,
+            tenant,
+            member.id,
+            "channel.link.revoke",
+            "success",
+            link,
+          );
+          return { id: link };
+        }
+      }
+      if (resource === "notification-preferences") {
+        if (method === "GET" && !key)
+          return (
+            await sql`select category,enabled,cadence from km.notification_preferences
+            where member_id=${member.id} order by category`.execute(tx)
+          ).rows;
+        if (!key || !notificationCategories.includes(key))
+          throw new IdentityError(404);
+        if (method === "PUT") {
+          if (
+            typeof body.enabled !== "boolean" ||
+            typeof body.cadence !== "string" ||
+            !cadenceOptions.includes(body.cadence)
+          )
+            throw new IdentityError(400);
+          return (
+            await sql`insert into km.notification_preferences(tenant_id,member_id,category,enabled,cadence)
+            values(${tenant},${member.id},${key},${body.enabled},${body.cadence})
+            on conflict(tenant_id,member_id,category) do update set enabled=excluded.enabled,cadence=excluded.cadence
+            returning category,enabled,cadence`.execute(tx)
+          ).rows[0];
+        }
+        if (method === "DELETE") {
+          await sql`delete from km.notification_preferences where member_id=${member.id} and category=${key}`.execute(
+            tx,
+          );
+          return { category: key };
+        }
+      }
+      if (resource === "notifications") {
+        if (method === "GET" && !key)
+          return (
+            await sql`select id,category,critical,created_at,read_at from km.channel_notifications
+            where member_id=${member.id} order by critical desc,created_at desc,id limit 100`.execute(
+              tx,
+            )
+          ).rows;
+        if (method === "PATCH" && key) {
+          const row = (
+            await sql`update km.channel_notifications set read_at=coalesce(read_at,now())
+            where member_id=${member.id} and id=${id(key)} returning id,read_at`.execute(
+              tx,
+            )
+          ).rows[0];
+          if (!row) throw new IdentityError(404);
+          return row;
+        }
+      }
+      throw new IdentityError(404);
+    });
+  }
+}

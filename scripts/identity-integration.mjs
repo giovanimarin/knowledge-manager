@@ -111,6 +111,30 @@ async function primary() {
     })
   ).accessToken;
   assert.ok(access);
+  const notices = await request("GET", "/notifications", { token: adminA });
+  assert.ok(notices.length > 0);
+  assert.ok(notices.every((notice) => notice.category === "security"));
+  await request("PATCH", `/notifications/${notices[0].id}`, {
+    token: adminB,
+    status: 404,
+  });
+  const read = await request("PATCH", `/notifications/${notices[0].id}`, {
+    token: adminA,
+  });
+  assert.ok(read.read_at);
+  await request("PUT", "/notification-preferences/security", {
+    token: adminA,
+    body: { enabled: false, cadence: "daily" },
+  });
+  assert.deepEqual(
+    await request("GET", "/notification-preferences", { token: adminA }),
+    [{ category: "security", enabled: false, cadence: "daily" }],
+  );
+  assert.deepEqual(
+    await request("GET", "/notification-preferences", { token: adminB }),
+    [],
+  );
+
   await request("POST", "/mfa/challenge", {
     body: { challenge, code: codes[0] },
     status: 401,

@@ -1,3 +1,4 @@
+import { Channels } from "../channels/channels.js";
 import { Federation } from "../federation/federation.js";
 import { publicSso } from "../federation/http.js";
 import { Chat } from "../conversation/chat.js";
@@ -37,10 +38,12 @@ import { Management } from "./management.js";
 export class IdentityController {
   private readonly management: Management;
   private readonly chat: Chat;
+  private readonly channels: Channels;
   private readonly federation: Federation;
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
+    this.channels = new Channels(sessions);
     this.federation = new Federation(sessions);
   }
 
@@ -216,6 +219,12 @@ export class IdentityController {
         link[1],
         new URL(req.url ?? "/", "http://localhost").searchParams.get("member"),
       );
+    if (
+      /^\/v1\/(installations|channel-links|notification-preferences|notifications)(?:\/|$)/.test(
+        pathname,
+      )
+    )
+      return this.channels.dispatch(auth, req.method ?? "", pathname, body);
     if (
       /^\/v1\/(conversations|turns|shares|conversation-exports)(?:\/|$)/.test(
         pathname,
