@@ -70,6 +70,13 @@ verify_fixture() {
   db -Atc "SELECT id::text, checksum FROM km.fixture_objects UNION ALL SELECT tenant_id::text||'/'||id::text,sha256 FROM km.wiki_attachments WHERE object_size IS NOT NULL" | storage check
 }
 
+resolve_access_context() {
+  if [[ -z "${KM_ACCESS_DEFAULT_ORG+x}" ]]; then
+    KM_ACCESS_DEFAULT_ORG="$(db -Atc "SELECT CASE WHEN count(*)=1 THEN min(tenant_id::text) ELSE '' END FROM km.organizations WHERE state='active'")"
+  fi
+  export KM_ACCESS_DEFAULT_ORG
+}
+
 setup() {
   prerequisites
   initialize_env
@@ -78,6 +85,7 @@ setup() {
   migrate
   # Open only after SQL and object checks. A failed restore is never repaired by setup.
   storage verify-start
+  resolve_access_context
   compose up -d --wait --no-build api worker web
 }
 
@@ -148,6 +156,7 @@ backup() (
   scratch="$(mktemp -d "${dir}.partial.XXXXXX")"
   started="$(date +%s)"
   trap 'rm -rf -- "$scratch"; compose up -d --no-build api worker web >/dev/null' EXIT
+  resolve_access_context
   compose stop web worker api
   verify_fixture
   compose exec -T db pg_dump -Fc -U km_bootstrap -d km > "$scratch/database.dump"
@@ -188,6 +197,7 @@ restore() {
   db -f /km-infra/restore-identity.sql
   verify_fixture
   storage complete-restore
+  resolve_access_context
   compose up -d --wait --no-build api worker web
   echo "Restauração concluída em $(( $(date +%s) - started )) s"
 }
@@ -205,7 +215,11 @@ esac
 case "$command" in
   setup) setup ;;
   bootstrap) bootstrap "$@" ;;
-  start) compose up -d --wait --no-build ;;
+  start)
+    compose up -d --wait --no-build db redis
+    resolve_access_context
+    compose up -d --wait --no-build
+    ;;
   stop) compose stop ;;
   status) compose ps --all ;;
   logs) compose logs --no-color "$@" ;;

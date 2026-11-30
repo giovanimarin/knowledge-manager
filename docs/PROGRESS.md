@@ -458,3 +458,16 @@ A retomada de turnos ou exportações após perda do processo exige uma nova ses
 | Prontidão produtiva | Depende de revisão G4, HTTPS, política de saída e configuração homologada por ambiente. |
 
 N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação e consumo único. N2 · Identidade estável, JIT opcional, mapa de grupos e revogação de concessões derivadas. N3 · Sessões existentes, MFA local, administração em step-up, conta de emergência protegida e logout federado com revogação local. N4 · Regressões essenciais e homologação final em H1.
+
+## PKG-UX — Acesso e Design System
+
+[Issue #25](https://github.com/giovanimarin/knowledge-manager/issues/25) · [Contrato, aceite e atualização local](packages/PKG-UX.md).
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação N1 | Login e contexto local, convite/SSO, onboarding MFA, QR e chave manual, diagnóstico separado e identidade visual implementados. Aceite condicionado aos checks do head. |
+| Implementação N2 | Base de tokens e marca iniciada. Navegação, Wiki, editor, chat, administração e revisão integral continuam abertas. |
+| Automação essencial | Verify, clean smoke, migrações, testes de login/MFA e auditoria/SBOM no PR. |
+| Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final. |
+| Segurança real | Provedores reais e campanhas abrangentes seguem na fila final. |
+| Prontidão produtiva | N2 e homologação integrados continuam necessários para a V1. O PKG-09 pode iniciar em paralelo. |
