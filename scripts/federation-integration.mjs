@@ -130,7 +130,10 @@ const metadata = await (
 assert.match(metadata, /EntityDescriptor/);
 const sso = "/sso/" + identity.id;
 const acs = origin + "/v1" + sso + "/acs";
-async function authenticate(extra = {}, { expected = true, invitation } = {}) {
+async function authenticate(
+  extra = {},
+  { expected = true, invitation, handoffOnly = false } = {},
+) {
   const start = await api(
     sso + "/start?tenant=" + tenant,
     invitation ? { method: "POST", body: { invitation } } : {},
@@ -188,6 +191,7 @@ async function authenticate(extra = {}, { expected = true, invitation } = {}) {
     status: 303,
   });
   assert.equal(again.headers.get("location"), "/#ssoError=1");
+  if (handoffOnly) return { proof, cookie };
   const session = await (
     await api("/sso/redeem", { method: "POST", body: { proof }, cookie })
   ).json();
@@ -236,6 +240,10 @@ const predecessor = await authenticate({
   session: "predecessor-session",
 });
 const old = await (await api("/me", { token: predecessor.accessToken })).json();
+const stale = await authenticate(
+  { subject: "predecessor", address: "predecessor@example.test", groups: [] },
+  { handoffOnly: true },
+);
 const [predecessorLink] = await (
   await api("/external-identities?member=" + old.id, { token: adminA })
 ).json();
@@ -280,6 +288,18 @@ assert.equal(
   me.id,
 );
 await api("/me", { token: predecessor.accessToken, status: 401 });
+await api("/members/" + old.id, {
+  method: "PATCH",
+  token: adminA,
+  body: { state: "active" },
+});
+await api("/sso/redeem", {
+  method: "POST",
+  body: { proof: stale.proof },
+  cookie: stale.cookie,
+  status: 401,
+});
+
 const slo = origin + "/v1" + sso + "/slo?tenant=" + tenant;
 await api(sso + "/slo?tenant=" + tenant, {
   method: "POST",
@@ -300,6 +320,7 @@ const summary = {
   emailCollisionDenied: true,
   assistedInvitationConsumed: true,
   supervisedConsolidation: true,
+  oldHandoffRevoked: true,
 };
 if (artifact) writeFileSync(artifact, JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary));

@@ -250,17 +250,21 @@ export class Sessions {
     sessionDigest: string | null,
   ) {
     const current = await member(tx, tenant, "id", memberId);
-    if (!current || !(await this.federatedActive(tx, externalId)))
+    if (!current || !(await this.federatedActive(tx, externalId, memberId)))
       throw denied();
     return this.beginSession(tx, tenant, current, externalId, sessionDigest);
   }
 
-  private async federatedActive(tx: TenantTransaction, externalId: string) {
+  private async federatedActive(
+    tx: TenantTransaction,
+    externalId: string,
+    memberId: string,
+  ) {
     return (
       (
         await sql`select 1 from km.external_identities e
       join km.idp_connections c on (c.tenant_id,c.id)=(e.tenant_id,e.connection_id)
-      where e.id=${externalId} and e.revoked_at is null and c.enabled and c.verified_at is not null`.execute(
+      where e.id=${externalId} and e.member_id=${memberId} and e.revoked_at is null and c.enabled and c.verified_at is not null`.execute(
           tx,
         )
       ).rows.length === 1
@@ -291,7 +295,11 @@ export class Sessions {
         !current ||
         !proof ||
         (proof.external_identity_id
-          ? !(await this.federatedActive(tx, proof.external_identity_id))
+          ? !(await this.federatedActive(
+              tx,
+              proof.external_identity_id,
+              current.id,
+            ))
           : current.require_sso && !current.sso_emergency) ||
         !(await consumeCode(tx, t.tenant, current, code))
       )
@@ -461,6 +469,7 @@ export class Sessions {
           ? !(await this.federatedActive(
               tx,
               currentSession.external_identity_id,
+              current.id,
             ))
           : current.require_sso && !current.sso_emergency)
       )

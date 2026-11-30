@@ -763,12 +763,21 @@ export class Federation {
       }
       if (method !== "DELETE" || !key || !current.stepped_up)
         throw new IdentityError(403);
+      await sql`select pg_advisory_xact_lock(71189021,hashtext(${tenant}))`.execute(
+        tx,
+      );
       const updated =
         await sql`update km.external_identities set revoked_at=clock_timestamp()
         where id=${id(key)} and (member_id=${current.id} or ${current.admin}) returning id`.execute(
           tx,
         );
       if (!updated.rows.length) throw new IdentityError(404);
+      await sql`delete from km.sso_attempts where payload->>'identity'=${key}`.execute(
+        tx,
+      );
+      await sql`delete from km.proofs where external_identity_id=${key}`.execute(
+        tx,
+      );
       await sql`update km.session_families set revoked_at=coalesce(revoked_at,clock_timestamp()) where external_identity_id=${key}`.execute(
         tx,
       );
