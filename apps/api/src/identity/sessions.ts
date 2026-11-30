@@ -197,9 +197,13 @@ export class Sessions {
         );
         return null;
       }
-      if (current.require_sso && !current.sso_emergency) return null;
-      if (current.require_sso && (!current.admin || !current.totp_secret))
+      if (
+        current.require_sso &&
+        (!current.sso_emergency || !current.admin || !current.totp_secret)
+      ) {
+        await audit(tx, tenant, current.id, "identity.sso-required", "denied");
         return null;
+      }
       if (current.require_sso)
         await audit(
           tx,

@@ -67,7 +67,7 @@ export class Federation {
 
   private async connection(tx: TenantTransaction, key: string) {
     const row = (
-      await sql<Connection>`select * from km.idp_connections where id=${key}`.execute(
+      await sql<Connection>`select c.* from km.idp_connections c join km.organizations o using(tenant_id) where c.id=${key} and o.state='active'`.execute(
         tx,
       )
     ).rows[0];
@@ -709,7 +709,21 @@ export class Federation {
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
       const c = await this.connection(tx, key);
       if (c.protocol !== "saml") throw new IdentityError(404);
-      return spMetadata(c.config, callback(key, "saml"));
+      const privateKey = c.credential
+        ? await unseal(c.credential, purpose(tenant, key))
+        : null;
+      return spMetadata(
+        c.config,
+        callback(key, "saml"),
+        privateKey,
+        c.config.logoutUrl
+          ? publicOrigin() +
+              "/v1/sso/" +
+              key +
+              "/slo?" +
+              new URLSearchParams({ tenant })
+          : undefined,
+      );
     });
   }
 
@@ -824,13 +838,15 @@ export class Federation {
             );
           if (row.protocol === "oidc") {
             const target = allowedUrl(row.config.logoutUrl);
-            if (!target.searchParams.has("client_id"))
-              target.searchParams.set("client_id", row.config.clientId);
-            if (!target.searchParams.has("post_logout_redirect_uri"))
-              target.searchParams.set(
-                "post_logout_redirect_uri",
-                publicOrigin() + "/",
-              );
+            target.search = "";
+            target.searchParams.set("client_id", row.config.clientId);
+            // Cognito uses logout_uri; generic OIDC uses post_logout_redirect_uri.
+            const field = /\.auth\.[a-z0-9-]+\.amazoncognito\.com$/.test(
+              target.hostname,
+            )
+              ? "logout_uri"
+              : "post_logout_redirect_uri";
+            target.searchParams.set(field, publicOrigin() + "/");
             url = target.href;
           }
         } catch {

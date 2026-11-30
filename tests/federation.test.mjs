@@ -175,3 +175,55 @@ test("SAML finishes a genuinely signed assertion and rejects certificate, audien
     finish(signedResponse({ ...args, audience: "urn:other:sp" })),
   );
 });
+
+test("OIDC exchanges the code with the original verifier and only the configured token endpoint", async (t) => {
+  const { oidcFinish } =
+    await import("../apps/api/dist/federation/protocol.js");
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "rotation" };
+  const encoded = await new SignJWT({
+    nonce: "nonce",
+    hd: "company.example",
+    tid: "organization",
+  })
+    .setIssuer(issuer)
+    .setAudience("km-test")
+    .setSubject("original-subject")
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .setProtectedHeader({ alg: "RS256", kid: "rotation" })
+    .sign(privateKey);
+  const called = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    called.push(url.href);
+    assert.equal(options.redirect, "error");
+    if (url.href === config.tokenUrl) {
+      assert.equal(options.method, "POST");
+      assert.equal(options.body.get("code_verifier"), "same-verifier");
+      assert.equal(options.body.get("redirect_uri"), acs);
+      assert.equal(
+        options.headers.Authorization,
+        "Basic " + Buffer.from("km-test:synthetic-secret").toString("base64"),
+      );
+      assert.equal(options.body.has("client_secret"), false);
+      return Response.json({ id_token: encoded });
+    }
+    assert.equal(url.href, config.jwksUrl);
+    assert.equal(options.headers, undefined);
+    return Response.json({ keys: [jwk] });
+  });
+  assert.equal(
+    (
+      await oidcFinish(
+        { ...config, tokenAuth: "basic" },
+        acs,
+        "code",
+        "nonce",
+        "same-verifier",
+        "synthetic-secret",
+      )
+    ).subject,
+    "original-subject",
+  );
+  assert.deepEqual(called, [config.tokenUrl, config.jwksUrl]);
+});

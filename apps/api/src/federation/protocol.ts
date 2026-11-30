@@ -504,12 +504,19 @@ export async function oidcLogout(config: Config, value: string) {
   };
 }
 
-export function spMetadata(config: Config, url: string) {
+export function spMetadata(
+  config: Config,
+  url: string,
+  privateKey: string | null = null,
+  logoutCallback?: string,
+) {
   return samlClient(
     config,
     url,
     new InMemoryCacheProvider({}),
     "metadata",
+    privateKey,
+    logoutCallback,
   ).generateServiceProviderMetadata(null, config.signingCert ?? null);
 }
 

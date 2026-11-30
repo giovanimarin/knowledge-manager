@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
@@ -46,6 +48,43 @@ const group = await (
     body: { name: "Federation fixture readers" },
   })
 ).json();
+const resource = randomUUID(),
+  role = randomUUID();
+execFileSync(
+  "docker",
+  [
+    "compose",
+    "--env-file",
+    process.env.KM_ENV_FILE,
+    "exec",
+    "-T",
+    "db",
+    "psql",
+    "-Xq",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-U",
+    "km_bootstrap",
+    "-d",
+    "km",
+    "-c",
+    `insert into km.identity_resources(tenant_id,id,classification) values('${tenant}','${resource}','internal');
+ insert into km.identity_roles(tenant_id,id,name,actions) values('${tenant}','${role}','Federated reader fixture',array['content.read']);
+ insert into km.identity_grants(tenant_id,id,role_id,group_id,resource_id,effect)
+ values('${tenant}',gen_random_uuid(),'${role}','${group.id}','${resource}','allow');`,
+  ],
+  { stdio: "ignore" },
+);
+const mayRead = async (token) =>
+  (
+    await (
+      await api("/access/check", {
+        method: "POST",
+        token,
+        body: { action: "content.read", resourceId: resource },
+      })
+    ).json()
+  ).allowed;
 const identity = await (
   await api("/idp-connections", {
     method: "POST",
@@ -91,8 +130,12 @@ const metadata = await (
 assert.match(metadata, /EntityDescriptor/);
 const sso = "/sso/" + identity.id;
 const acs = origin + "/v1" + sso + "/acs";
-async function authenticate(extra = {}) {
-  const start = await api(sso + "/start?tenant=" + tenant);
+async function authenticate(extra = {}, { expected = true, invitation } = {}) {
+  const start = await api(
+    sso + "/start?tenant=" + tenant,
+    invitation ? { method: "POST", body: { invitation } } : {},
+  );
+
   assert.match(
     start.headers.get("set-cookie"),
     /HttpOnly; Secure; SameSite=None/,
@@ -129,6 +172,10 @@ async function authenticate(extra = {}) {
     cookie,
     status: 303,
   });
+  if (!expected) {
+    assert.equal(complete.headers.get("location"), "/#ssoError=1");
+    return;
+  }
   const proof = new URL(complete.headers.get("location"), origin).hash.replace(
     "#sso=",
     "",
@@ -156,9 +203,32 @@ const first = await authenticate();
 const me = await (await api("/me", { token: first.accessToken })).json();
 assert.equal(me.tenant, tenant);
 assert.equal(me.email, "federated@example.test");
+assert.equal(await mayRead(first.accessToken), true);
+await authenticate({ subject: "other-subject" }, { expected: false });
+const assisted = await (
+  await api("/external-identities/invitations", {
+    method: "POST",
+    token: adminA,
+    body: { connectionId: identity.id, memberId: me.id },
+  })
+).json();
+const linked = await authenticate(
+  { subject: "assisted-subject", groups: [] },
+  { invitation: assisted.ticket },
+);
+assert.equal(
+  (await (await api("/me", { token: linked.accessToken })).json()).id,
+  me.id,
+);
+await api(sso + "/start?tenant=" + tenant, {
+  method: "POST",
+  body: { invitation: assisted.ticket },
+  status: 401,
+});
 const second = await authenticate({ groups: [] });
 const later = await (await api("/me", { token: second.accessToken })).json();
 assert.equal(later.id, me.id);
+assert.equal(await mayRead(second.accessToken), false);
 const slo = origin + "/v1" + sso + "/slo?tenant=" + tenant;
 await api(sso + "/slo?tenant=" + tenant, {
   method: "POST",
@@ -175,6 +245,9 @@ const summary = {
   stableJit: true,
   tenantIsolation: true,
   signedLogout: true,
+  groupGrantDriftReconciled: true,
+  emailCollisionDenied: true,
+  assistedInvitationConsumed: true,
 };
 if (artifact) writeFileSync(artifact, JSON.stringify(summary, null, 2) + "\n");
 console.log(JSON.stringify(summary));
