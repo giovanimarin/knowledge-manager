@@ -11,6 +11,7 @@ export const problem = {
   404: "Resource not visible",
   409: "Conflicting state",
   429: "Too many requests",
+  502: "Model provider unavailable",
 } as const;
 
 export class IdentityError extends Error {

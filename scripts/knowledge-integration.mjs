@@ -246,11 +246,29 @@ assert.ok(
   ),
 );
 assert.deepEqual((await search(documents[0].q, adminB)).results, []);
+const relatedGrant = randomUUID();
+db(`insert into km.wiki_relations(tenant_id,id,source_id,target_id,kind)
+  values('${tenant}','${randomUUID()}','${documents[0].page}','${documents[1].page}','reference');`);
+const linked = await answer(documents[0].q);
+assert.ok(linked.citations.some(({ pageId }) => pageId === documents[1].page));
+db(`insert into km.identity_grants(tenant_id,id,role_id,resource_id,member_id,effect)
+  values('${tenant}','${relatedGrant}','${role}','${documents[1].page}','${adminMemberA}','deny');
+  update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}';`);
+const linkedDenied = await answer(documents[0].q);
+assert.ok(
+  linkedDenied.citations.some(({ pageId }) => pageId === documents[0].page),
+);
+assert.ok(
+  !linkedDenied.citations.some(({ pageId }) => pageId === documents[1].page),
+);
+db(`delete from km.identity_grants where id='${relatedGrant}';
+  delete from km.wiki_relations where tenant_id='${tenant}' and source_id='${documents[0].page}';`);
+
 db(`delete from km.identity_grants where tenant_id='${tenant}' and id='${grant}';
     update km.organizations set policy_epoch=policy_epoch+1 where tenant_id='${tenant}';`);
 await request("GET", last.href, adminA, 404);
 assert.equal((await answer(documents[0].q)).state, "abstained");
-const expectedAnswers = positive.length + negative.length - 2 + 1;
+const expectedAnswers = positive.length + negative.length - 2 + 3;
 assert.equal(
   db(
     `select sum(requests) from km.knowledge_usage_daily where tenant_id='${tenant}' and operation='answer'`,
@@ -284,6 +302,7 @@ const metrics = {
   positiveQuestions: positive.length,
   negativeQuestions: negative.length,
   providerGates: seeds.length,
+  relatedEvidenceAuthorizesBeforeRead: true,
   recallAt10: retrieved / positive.length,
   retrieved,
   validCitations,

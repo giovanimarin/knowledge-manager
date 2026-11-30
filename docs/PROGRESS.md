@@ -402,3 +402,24 @@ A contagem anterior de 8/12 reúne entregas locais e campanhas de aceite. A tabe
 | Prontidão produtiva | G4 pendente. Aprovar avaliação C5 não libera perfil de geração fora do laboratório. Wiki nativa elegível continua disponível no fluxo extrativo. Conectores externos permanecem bloqueados. |
 
 PKG-07 é o próximo pacote do roadmap. O trabalho de chat pode usar a base de recuperação e citações do C4. O encerramento de desenvolvimento do PKG-06 ainda depende das lacunas de engenharia acima. Pesos e campanhas externas seguem na [fila H3](FINAL-HOMOLOGATION.md).
+
+### PKG-06 — fechamento das lacunas sobre `3194621`
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | 5/6 blocos verificados na auditoria abaixo. O saldo é engenharia. |
+| Automação essencial | Build, lint, types e testes essenciais via `pnpm verify`; regressões, migração 17 e artefatos vinculados aos três checks Foundation do head do PR. |
+| Homologação funcional | Adaptadores testados nas fronteiras HTTP/Unix com dados sintéticos. Pesos reais, provas por provedor e campanhas RNF-02/RNF-06 continuam em H3. |
+| Segurança real | Evidência automatizada de revogação de ACL, sessão e credencial de serviço no laboratório. Permissões, escopos e rotação nativos de provedores em H3. |
+| Prontidão produtiva | Modelos e conectores externos continuam sob G4. Wiki nativa autorizada permanece disponível. |
+
+| Bloco auditado | Estado |
+| --- | --- |
+| N1 · Recuperação, rerank, relações, contexto e citações | Implementado. ACL e época antes de leituras derivadas, rerank e emissão; relações respeitam escopo de página/espaço e orçamento. |
+| N2 · Portas de geração e política de despacho | Implementado. Ollama e seis protocolos remotos, destinos controlados, saídas validadas, limites e cancelamento; bloqueio produtivo preservado. |
+| N2 · Governança C5 de perfis, credenciais e instruções | Implementado. Revisões por escopo, segredo cifrado/redigido, teste, restauração, aposentadoria e ativação auditável. |
+| N2 · Cache, métricas e revogação | Implementado. Regressões no cache e nos limites A/B; corte de inferência por ACL, sessão e token de serviço. |
+| N2 · Controles completos de orçamento e priorização | Pendente. Há limites por chamada e concorrência por tenant. A reserva durável de orçamento antes de chamadas comerciais e o agendamento prioritário de lotes continuam pendências de engenharia. |
+| N3 · Avaliação versionada e aprovação | Implementado. Avaliação pt/en, approval vinculada a revisão e modo de evidência, coleta e relatórios offline. Campanhas de aceite em H3. |
+
+O PKG-07 pode desenvolver chat sobre o núcleo C4 e deve manter vínculo com o encerramento do PKG-06. [Contrato e operações](packages/PKG-06.md) · [Fila H3](FINAL-HOMOLOGATION.md).

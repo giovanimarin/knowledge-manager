@@ -92,7 +92,7 @@ export async function authorizedPipeline(
   const retrieved = await ports.retrieve(pages);
   if (!retrieved.length || !(await ports.revalidate(retrieved)))
     return abstention;
-  const ranked = rerank(question, retrieved);
+  const ranked = rerank(question, retrieved, ports.expand ? 3600 : 4800);
   if (!ranked.length || !(await ports.revalidate(ranked))) return abstention;
   const context = ports.expand ? await ports.expand(ranked) : ranked;
   if (!context.length || (ports.expand && !(await ports.revalidate(context))))

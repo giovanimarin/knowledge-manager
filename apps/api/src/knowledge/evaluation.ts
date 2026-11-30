@@ -1,10 +1,11 @@
+import type { ModelProfile } from "./remote-model.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
 import { IdentityError, id } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
-import { localModel, modelEvidenceMode } from "./model.js";
+import { generateSelection, modelEvidenceMode } from "./model.js";
 import { authorizedPipeline, type Evidence } from "./pipeline.js";
 
 export const datasetVersion = "model-selection-pt-en-v2";
@@ -77,14 +78,37 @@ export async function evaluateKnowledge(
     method !== "GET",
   );
   const run = route[1] ? id(route[1]) : null;
-  if (method === "GET" && !route[2])
-    return (
-      await sql`select id,profile_id,dataset_version,metrics,created_at,approved_at
-      from km.knowledge_evaluation_runs where (${run}::uuid is null or id=${run})
-      order by created_at desc,id limit 100`.execute(store.tx)
-    ).rows;
+  if (method === "GET" && !route[2]) {
+    const { rows } = await sql<
+      Record<string, unknown> & { scope: string; scope_key: string }
+    >`
+      select e.id,e.profile_id,e.dataset_version,e.metrics,e.created_at,e.approved_at,p.scope,p.scope_key
+      from km.knowledge_evaluation_runs e join km.knowledge_model_profiles p
+        on (p.tenant_id,p.id)=(e.tenant_id,e.profile_id)
+      where (${run}::uuid is null or e.id=${run})
+      order by e.created_at desc,e.id limit 100`.execute(store.tx);
+    const visible = [];
+    for (const { scope, scope_key, ...row } of rows) {
+      if (scope !== "space" || (await store.can("knowledge.govern", scope_key)))
+        visible.push(row);
+    }
+    return visible;
+  }
   if (method !== "POST") throw new IdentityError(404);
+  await store.lock();
   if (run && route[2] === "approve") {
+    const scope = (
+      await sql<{ scope: string; scope_key: string }>`
+      select p.scope,p.scope_key from km.knowledge_evaluation_runs e join km.knowledge_model_profiles p
+      on (p.tenant_id,p.id)=(e.tenant_id,e.profile_id)
+      where e.id=${run} and p.state in ('validated','active')`.execute(store.tx)
+    ).rows[0];
+    if (
+      !scope ||
+      (scope.scope === "space" &&
+        !(await store.can("knowledge.govern", scope.scope_key)))
+    )
+      throw new IdentityError(404);
     const updated =
       await sql`update km.knowledge_evaluation_runs set approved_at=now()
       where id=${run} and approved_at is null and (metrics->>'passed')::boolean
@@ -103,10 +127,17 @@ export async function evaluateKnowledge(
   if (run) throw new IdentityError(404);
   const profile = id(body.profileId);
   const configured = (
-    await sql<{ model: string }>`select model from km.knowledge_model_profiles
+    await sql<
+      ModelProfile & { scope: string; scope_key: string }
+    >`select id,model,provider,endpoint_alias,credential_ciphertext,settings,scope,scope_key from km.knowledge_model_profiles
     where id=${profile} and state in ('validated','active')`.execute(store.tx)
   ).rows[0];
-  if (!configured) throw new IdentityError(404);
+  if (
+    !configured ||
+    (configured.scope === "space" &&
+      !(await store.can("knowledge.govern", configured.scope_key)))
+  )
+    throw new IdentityError(404);
 
   const started = performance.now();
   let correct = 0;
@@ -144,10 +175,11 @@ export async function evaluateKnowledge(
         entries.every((entry) => entry === evidence),
       generate: async (entries) => {
         modelCalls++;
-        const selection = await localModel(
+        const selection = await generateSelection(
+          store.tenant,
+          configured,
           item.question,
           entries,
-          configured.model,
           null,
         );
         inputTokens += selection.usage.input;

@@ -67,6 +67,7 @@ export async function assess(
     channel: string;
     purpose: string;
     external: boolean;
+    allowedExternalClassifications?: readonly string[];
   },
 ) {
   requireEnrollment(actor);
@@ -99,7 +100,8 @@ export async function assess(
       and g.valid_from<=clock_timestamp() and (g.valid_until is null or g.valid_until>clock_timestamp())
       and (g.channel is null or g.channel=${request.channel}) and (g.purpose is null or g.purpose=${request.purpose})
       and (g.effect='deny' or not g.require_step_up or ${steppedUp})
-      and (not ${request.external} or not exists(select from lineage where classification in ('confidential','restricted')))
+      and (not ${request.external} or not exists(select from lineage where classification='restricted'
+        or not (classification=any(${request.allowedExternalClassifications ?? ["public", "internal"]}::text[]))))
   `.execute(tx)
     ).rows;
   const admin =

@@ -14,6 +14,7 @@ export function cacheKey(
   configuration: {
     model_revision: string | null;
     instruction_revision: string | null;
+    preferences?: unknown;
   },
   evidence: Evidence[],
 ) {

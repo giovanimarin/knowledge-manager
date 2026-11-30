@@ -27,7 +27,8 @@ if (mode === "fixture") {
       }
       if (
         question === "registro de licença parental" ||
-        question === "prazo de licença parental"
+        question === "prazo de licença parental" ||
+        question === "duração de licença parental"
       ) {
         const trace = directory + "/" + question.split(" ")[0];
         res.once("close", () => {
@@ -144,6 +145,41 @@ if (mode === "fixture") {
     adminB,
     404,
   );
+  const remoteCredential = "synthetic-write-only";
+  const draft = await call("POST", "/provider-profiles", {
+    provider: "openai",
+    model: "synthetic-model",
+    credential: remoteCredential,
+    scope: "space",
+    scopeId: scope,
+  });
+  assert.match(draft.credential_fingerprint, /^[a-f0-9]{16}$/);
+  assert.equal(draft.credential_ciphertext, undefined);
+  const edited = await call("PATCH", "/provider-profiles/" + draft.id, {
+    credential: "synthetic-rotated",
+    settings: { maxOutputTokens: 256 },
+  });
+  assert.notEqual(edited.credential_fingerprint, draft.credential_fingerprint);
+  const [detail] = await call("GET", "/provider-profiles/" + draft.id);
+  assert.equal(detail.credential_ciphertext, undefined);
+  assert.equal(detail.settings.maxOutputTokens, 256);
+  await call("GET", "/provider-profiles/" + draft.id, null, adminB, 404);
+  await call(
+    "POST",
+    "/provider-profiles/" + draft.id + "/connection-tests",
+    {},
+    adminA,
+    409,
+  );
+  await call("DELETE", "/provider-profiles/" + draft.id);
+  const restored = await call(
+    "POST",
+    "/provider-profiles/" + draft.id + "/restore",
+    {},
+  );
+  assert.equal(restored.state, "draft");
+  assert.equal(restored.restored_from, draft.id);
+  assert.equal(restored.credential_fingerprint, null);
   const profile = await call("POST", "/provider-profiles", {
     model: "fixture",
   });
@@ -243,12 +279,41 @@ if (mode === "fixture") {
     db(`delete from km.identity_grants where id='${scopedGrant}';
         delete from km.session_families where tenant_id='${tenant}' and id='${ephemeralId}'`);
   }
+  const serviceId = randomUUID();
+  const serviceGrant = randomUUID();
+  const token = tenant + ".s." + randomBytes(32).toString("base64url");
+  const tokenDigest = createHash("sha256").update(token).digest("hex");
+  db(`insert into km.service_clients(tenant_id,id,name,secret_digest,expires_at)
+       values('${tenant}','${serviceId}','Scoped RAG fixture','${randomUUID()}',now()+interval '5 min');
+     insert into km.service_tokens(tenant_id,client_id,digest,expires_at)
+       values('${tenant}','${serviceId}','${tokenDigest}',now()+interval '5 min');
+     insert into km.identity_grants(tenant_id,id,role_id,client_id,resource_id,effect)
+       values('${tenant}','${serviceGrant}','${scopedRole}','${serviceId}','${scope}','allow');`);
+  const servicePending = call(
+    "POST",
+    "/knowledge/answers",
+    { ...common, question: "duração de licença parental" },
+    token,
+    401,
+  );
+  const revoked = await revokeDuringGeneration(
+    "duração",
+    servicePending,
+    () => {
+      db(
+        `delete from km.service_tokens where tenant_id='${tenant}' and digest='${tokenDigest}'`,
+      );
+    },
+  );
+  assert.equal(revoked.status, 401);
+  assert.equal(revoked.citations, undefined);
   const evidence = {
     evidenceMode: "stub",
     evaluation: evaluation.metrics,
     revokedDuringGeneration: true,
     providerSocketClosedBeforeResponse: true,
     sessionRevokedDuringGeneration: true,
+    serviceCredentialRevokedDuringGeneration: true,
     crossTenantInstructionDenied: true,
     tenantUsageIsolated: true,
     cacheHitTokens: 0,

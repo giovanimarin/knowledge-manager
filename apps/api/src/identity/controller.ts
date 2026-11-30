@@ -179,6 +179,7 @@ export class IdentityController {
           req.method ?? "",
           pathname,
           body,
+          new URL(req.url ?? "/", "http://localhost").searchParams,
         ),
       );
     if (pathname === "/v1/search" || pathname.startsWith("/v1/knowledge/"))
