@@ -1,3 +1,4 @@
+import { retryDelivery } from "./api/dist/channels/delivery.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -15,6 +16,7 @@ const installation = randomUUID();
 const link = randomUUID();
 const subject = "channel-smoke-subject";
 let sends = 0;
+let retryNext = false;
 const deliveryKeys = [];
 const channels = new Channels(new Sessions(db), {
   slack: {
@@ -28,7 +30,10 @@ const channels = new Channels(new Sessions(db), {
       assert.equal(destination, subject);
       assert.ok(text.length > 0);
       deliveryKeys.push(key);
-      return ++sends === 1 ? "retry" : "sent";
+      sends++;
+      const retry = sends === 1 || retryNext;
+      retryNext = false;
+      return retry ? "retry" : "sent";
     },
   },
 });
@@ -102,6 +107,26 @@ try {
     return rows[0].id;
   });
   assert.equal(await channels.delivery.sendNext(tenant), false);
+  await receive("ambiguous-failure", {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "failed" },
+  });
+  assert.equal(
+    await scoped((tx) => retryDelivery(tx, tenant, member, interrupted)),
+    false,
+  );
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, 2);
+
+  const confirmation = {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "read" },
+  };
+  await receive("late-read", confirmation);
+  assert.deepEqual(await receive("late-read", confirmation), {
+    accepted: true,
+    duplicate: true,
+  });
   await receive("late-confirmation", {
     type: "receipt",
     receipt: { deliveryId: interrupted, status: "delivered" },
@@ -112,8 +137,26 @@ try {
     ),
   );
   assert.deepEqual(acknowledged.rows, [
-    { state: "sent", provider_status: "delivered" },
+    { state: "sent", provider_status: "read" },
   ]);
+
+  await receive("queued-retry");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  retryNext = true;
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  const queued = await scoped(async (tx) => {
+    const { rows } =
+      await sql`update km.channel_outbox set due_at=now()
+        where installation_id=${installation} and provider_event_id='queued-retry'
+          and state='pending' returning id`.execute(tx);
+    return rows[0].id;
+  });
+  await receive("receipt-before-retry", {
+    type: "receipt",
+    receipt: { deliveryId: queued, status: "delivered" },
+  });
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, 3);
 
   await receive("revocation");
   assert.equal(await channels.delivery.processNext(tenant), true);
@@ -123,7 +166,7 @@ try {
     ),
   );
   assert.equal(await channels.delivery.sendNext(tenant), true);
-  assert.equal(sends, 2);
+  assert.equal(sends, 3);
   const states = await scoped((tx) =>
     sql`select state from km.channel_outbox where installation_id=${installation} order by state`.execute(
       tx,
@@ -131,7 +174,7 @@ try {
   );
   assert.deepEqual(
     states.rows.map(({ state }) => state),
-    ["denied", "sent", "sent"],
+    ["denied", "sent", "sent", "sent"],
   );
   console.log(
     "C6: dedup, turno C4, retry idempotente e revogação comprovados no banco descartável",

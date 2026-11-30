@@ -328,7 +328,7 @@ export async function retryDelivery(
   const changed =
     await sql`update km.channel_outbox set state='pending',due_at=clock_timestamp(),
       finished_at=null,attempts=0,provider_status=null where id=${id(delivery)} and state='dead'
-      and expires_at>clock_timestamp() returning id`.execute(tx);
+      and payload<>'' and expires_at>clock_timestamp() returning id`.execute(tx);
   if (!changed.rows.length) return false;
   await audit(
     tx,

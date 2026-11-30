@@ -264,16 +264,27 @@ export class Channels {
           !["delivered", "read", "failed"].includes(receipt.status)
         )
           throw new IdentityError(400);
-        await sql`update km.channel_outbox set provider_status=${receipt.status},
-          state=case when state='uncertain' then
-            case when ${receipt.status}='failed' then 'dead' else 'sent' end else state end,
-          payload=case when ${receipt.status} in ('delivered','read') then '' else payload end
-          where id=${id(receipt.deliveryId)} and installation_id=${installation}
-            and generation=${config.generation} and state in ('sent','uncertain')
-            and (provider_status is null or provider_status='accepted'
-              or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
-          tx,
-        );
+        const delivery = id(receipt.deliveryId);
+        if (receipt.status === "failed") {
+          // A failure receipt has no attempt identifier. It cannot prove that
+          // an uncertain delivery with this stable key is safe to resend.
+          await sql`update km.channel_outbox set provider_status='failed'
+            where id=${delivery} and installation_id=${installation}
+              and generation=${config.generation} and state='sent'
+              and provider_status='accepted'`.execute(tx);
+        } else {
+          await sql`update km.channel_outbox set provider_status=${receipt.status},
+            state='sent',payload='',send_fence=null,send_until=null,
+            finished_at=coalesce(finished_at,clock_timestamp())
+            where id=${delivery} and installation_id=${installation}
+              and generation=${config.generation}
+              and (state in ('sent','uncertain','sending')
+                or (state in ('pending','dead') and attempts>0))
+              and (provider_status is null or provider_status in ('accepted','failed')
+                or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
+            tx,
+          );
+        }
       }
       return { accepted: true, duplicate: saved.rows.length === 0 };
     });
