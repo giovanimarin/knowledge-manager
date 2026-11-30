@@ -17,6 +17,10 @@ Base funcional em PKG-06 e autorização C1. C4 e AL-07 governam o chat web. A h
 | DELETE /v1/turns/{id}/generation | Cancelamento idempotente. Estado terminal impede promover resposta atrasada. |
 | POST /v1/conversations/{id}/shares; DELETE /v1/shares/{id} | Destinatário identificado no tenant, com visibilidade condicionada à política e às fontes. |
 | POST /v1/conversations/{id}/exports; GET /v1/conversation-exports/{id} | Exportação assíncrona e autorizada, com preservação de versão e bloqueio após revogação. |
+| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |
+| POST /v1/turns/{id}/draft-proposals | Prévia com evidência reautorizada. Confirmação cria rascunho restrito sob a fonte única, com permissão de edição na Wiki. |
 | POST /v1/turns/{id}/feedback | Feedback privado do titular. |
 
 A UI usa o C4 existente para resolver cada citação e renderiza respostas como texto. Revisões de conversa, respostas e anexos seguem retenção e política de publicação aplicáveis.
+
+Os fragmentos SSE derivam do resultado persistido pelo C4. A aplicação não envia tokens brutos do provedor. A exportação é processada em segundo plano com lease; o artefato cifrado vence em uma hora e cada download revalida fontes e classificação.

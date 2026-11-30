@@ -40,7 +40,8 @@ if (mode === "fixture") {
       if (
         question === "registro de licença parental" ||
         question === "prazo de licença parental" ||
-        question === "duração de licença parental"
+        question === "duração de licença parental" ||
+        question === "cancelar de licença parental"
       ) {
         const trace = directory + "/" + question.split(" ")[0];
         res.once("close", () => {
@@ -234,7 +235,7 @@ if (mode === "fixture") {
     };
     try {
       await waitFor("started");
-      revoke();
+      await revoke();
       await waitFor("aborted");
     } finally {
       writeFileSync(directory + "/" + trace + "-release", "");
@@ -386,6 +387,43 @@ if (mode === "fixture") {
   );
   assert.equal(revoked.status, 401);
   assert.equal(revoked.citations, undefined);
+  db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+    values('${tenant}','${scopedGrant}','${scopedRole}','${adminMemberA}','${scope}','allow');`);
+  const chat = await call("POST", "/conversations", {
+    title: "Cancellation lab",
+  });
+  const posted = await fetch(
+    process.env.KM_BASE_URL + "/v1/conversations/" + chat.id + "/turns",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + adminA,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({ scope, message: "cancelar de licença parental" }),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(posted.status, 202);
+  const { turnId } = await posted.json();
+  await revokeDuringGeneration("cancelar", Promise.resolve(), async () => {
+    const status = await call("DELETE", "/turns/" + turnId + "/generation");
+    assert.equal(status.state, "cancelled");
+  });
+  const cancelled = await fetch(
+    process.env.KM_BASE_URL + "/v1/turns/" + turnId + "/events",
+    {
+      headers: { Authorization: "Bearer " + adminA },
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  assert.equal(cancelled.status, 200);
+  const data = await cancelled.text();
+  assert.match(data, /"type":"cancelled"/);
+  assert.doesNotMatch(data, /"type":"citation"|"type":"delta"/);
+  await call("DELETE", "/conversations/" + chat.id);
+  db(`delete from km.identity_grants where id='${scopedGrant}'`);
   const evidence = {
     evidenceMode: "stub",
     evaluation: evaluation.metrics,
@@ -393,6 +431,7 @@ if (mode === "fixture") {
     providerSocketClosedBeforeResponse: true,
     sessionRevokedDuringGeneration: true,
     serviceCredentialRevokedDuringGeneration: true,
+    chatCancellationAfterProviderDispatch: true,
     concurrentBudgetReservedAndTenantIsolated: true,
     generalOutputIsolatedFromCorporateCitations: true,
     crossTenantInstructionDenied: true,

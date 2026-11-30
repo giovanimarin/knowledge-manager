@@ -355,7 +355,14 @@ for (const format of ["markdown", "pdf"]) {
     format,
   });
   const exportPath = "/v1/conversation-exports/" + job.jobId;
-  const downloaded = await request("GET", exportPath, adminA, 200);
+  let downloaded;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    downloaded = await request("GET", exportPath, adminA, 200);
+    if (downloaded.state === "ready") break;
+    assert.notEqual(downloaded.state, "error");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  assert.equal(downloaded.state, "ready");
   assert.match(
     Buffer.from(downloaded.data, "base64").toString(),
     format === "pdf" ? /^%PDF-/ : /Synthetic chat regression/,

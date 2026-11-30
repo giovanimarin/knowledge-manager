@@ -120,6 +120,8 @@ const mime: Record<string, string> = {
   txt: "text/plain",
   md: "text/markdown",
   csv: "text/csv",
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
 export function ChatWeb({ token }: { token: string }) {
@@ -136,6 +138,11 @@ export function ChatWeb({ token }: { token: string }) {
   const [draft, setDraft] = useState<Line[]>([]);
   const [sources, setSources] = useState<Citation[]>([]);
   const [citation, setCitation] = useState<Citation>();
+  const [proposal, setProposal] = useState<{
+    turnId: string;
+    content: string;
+  }>();
+  const [draftTitle, setDraftTitle] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [alert, setAlert] = useState("");
   const [status, setStatus] = useState("");
@@ -188,6 +195,7 @@ export function ChatWeb({ token }: { token: string }) {
         setSources([]);
         setStatus(event.type === "cancelled" ? "Geração cancelada." : "");
         if (event.type === "revoked") {
+          setCitation(undefined);
           setSelected(
             (previous) =>
               previous && {
@@ -220,6 +228,7 @@ export function ChatWeb({ token }: { token: string }) {
       setDraft([]);
       setSources([]);
       setCitation(undefined);
+      setProposal(undefined);
       setBranch(undefined);
       setMessage("");
       setFiles([]);
@@ -304,7 +313,8 @@ export function ChatWeb({ token }: { token: string }) {
           if (file.size > 48000)
             throw new Error("Cada anexo deve ter até 48 KB.");
           const type = mime[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
-          if (!type) throw new Error("Escolha arquivos TXT, Markdown ou CSV.");
+          if (!type)
+            throw new Error("Escolha TXT, Markdown, CSV, PDF ou DOCX.");
           const bytes = new Uint8Array(await file.arrayBuffer());
           const fileResult = await call<{ id: string }>(
             token,
@@ -360,10 +370,22 @@ export function ChatWeb({ token }: { token: string }) {
       "POST",
       { format },
     );
-    const file = await call<{ filename: string; data: string }>(
-      token,
-      "/conversation-exports/" + job.jobId,
-    );
+    let file: { filename: string; data: string } | undefined;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const row = await call<{
+        state: string;
+        filename?: string;
+        data?: string;
+      }>(token, "/conversation-exports/" + job.jobId);
+      if (row.state === "error") break;
+      if (row.state === "ready" && row.filename && row.data) {
+        file = { filename: row.filename, data: row.data };
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (!file)
+      throw new Error("A exportação não ficou disponível. Tente novamente.");
     const bytes = Uint8Array.from(atob(file.data), (value) =>
       value.charCodeAt(0),
     );
@@ -715,6 +737,27 @@ export function ChatWeb({ token }: { token: string }) {
                             ? "Tentar novamente"
                             : "Editar em novo ramo"}
                         </button>
+                        {turn.answer?.citations.length ? (
+                          <button
+                            onClick={() =>
+                              void act(async () => {
+                                const value = await call<{ content: string }>(
+                                  token,
+                                  "/turns/" + turn.id + "/draft-proposals",
+                                  "POST",
+                                  {},
+                                );
+                                setProposal({
+                                  turnId: turn.id,
+                                  content: value.content,
+                                });
+                                setDraftTitle("");
+                              })
+                            }
+                          >
+                            Propor rascunho
+                          </button>
+                        ) : null}
                         {turn.state === "completed" &&
                           ["helpful", "unhelpful"].map((value) => (
                             <button
@@ -750,6 +793,42 @@ export function ChatWeb({ token }: { token: string }) {
                     </button>
                   ))}
                 </div>
+              )}
+              {proposal && (
+                <form
+                  aria-label="Proposta de rascunho"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void act(async () => {
+                      await call(
+                        token,
+                        "/turns/" + proposal.turnId + "/draft-proposals",
+                        "POST",
+                        { confirm: true, title: draftTitle },
+                      );
+                      setProposal(undefined);
+                      setStatus("Rascunho criado sob a página de origem.");
+                    });
+                  }}
+                >
+                  <p>Proposta restrita</p>
+                  <blockquote>{proposal.content}</blockquote>
+                  <label>
+                    Título do rascunho{" "}
+                    <input
+                      required
+                      maxLength={120}
+                      value={draftTitle}
+                      onChange={(event) =>
+                        setDraftTitle(event.currentTarget.value)
+                      }
+                    />
+                  </label>
+                  <button disabled={busy}>Confirmar rascunho</button>
+                  <button type="button" onClick={() => setProposal(undefined)}>
+                    Fechar proposta
+                  </button>
+                </form>
               )}
               {citation && (
                 <aside aria-label="Fonte verificada" className="chat-citation">
@@ -827,10 +906,10 @@ export function ChatWeb({ token }: { token: string }) {
                     </label>
                   </details>
                   <label>
-                    Anexar texto{" "}
+                    Anexar arquivo{" "}
                     <input
                       type="file"
-                      accept=".txt,.md,.csv"
+                      accept=".txt,.md,.csv,.pdf,.docx"
                       multiple
                       onChange={(event) => {
                         pending.current = null;

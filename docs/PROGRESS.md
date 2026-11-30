@@ -430,7 +430,7 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 
 | Indicador | Estado |
 | --- | --- |
-| Implementação | N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF, feedback e anexos textuais com scan. |
+| Implementação | N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
 | Automação essencial | Build, lint, tipos, testes de protocolo e regressões de C4 no clean smoke. Evidências publicadas nos checks do PR. |
 | Homologação funcional | Exercícios automatizados em laboratório. Jornadas manuais integradas seguem em H4. |
 | Segurança real | Homologação final pendente. Os testes essenciais cobrem isolamento, retirada de ACL, replay e distribuição. |
@@ -440,7 +440,7 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 | --- | --- |
 | N1 | Criação, busca, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional. |
 | N2 | C4/C5 reutilizado, sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução. |
-| N3 | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação com recibo e renderização autorizada no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown e CSV com scan e vínculo privado. |
-| N4 | Migração 19, regressão Foundation e provas a registrar. |
+| N3 | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação assíncrona cifrada, com recibo e reautorização no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown, CSV, PDF textual e DOCX com scan e vínculo privado. Confirmação de rascunho sob fonte única, com ACL herdada. |
+| N4 | Migrações 19–20, regressão Foundation e provas a registrar. |
 
-Os formatos não textuais, contribuição a rascunho, renderização antecipada de exportações e retomada de trabalhos sem leitor autenticado permanecem itens de engenharia. A homologação H4 cobre navegadores/dispositivos, revogação real e cenário MVP integrado.
+A retomada de turnos ou exportações após perda do processo exige uma nova sessão do titular que reabra o turno ou consulte o recibo. Propostas com múltiplas fontes ficam em revisão e não são gravadas em um destino com autorização mais ampla. OCR/visão e voz seguem em H4 e no pacote de canais, conforme o escopo V1. A homologação H4 cobre navegadores/dispositivos, revogação real e cenário MVP integrado.

@@ -3,11 +3,18 @@ import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
 import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
-import { IdentityError, id, string } from "../identity/security.js";
+import {
+  IdentityError,
+  id,
+  seal,
+  string,
+  unseal,
+} from "../identity/security.js";
 import { assess, localMember } from "../identity/policy.js";
 import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
-import { pdf } from "../wiki/conversions.js";
+import { importItem, pdf } from "../wiki/conversions.js";
+import { Wiki } from "../wiki/wiki.js";
 import { knowledge } from "../knowledge/retrieval.js";
 import { turnEvents, type Answer, type TurnState } from "./protocol.js";
 
@@ -30,6 +37,14 @@ type Turn = {
   feedback: string | null;
 };
 type AuthCheck = () => Promise<boolean>;
+type ExportJob = {
+  id: string;
+  conversation_id: string;
+  format: string;
+  created_at: Date;
+  state: string;
+  ciphertext: string | null;
+};
 
 export class Chat {
   constructor(private readonly sessions: Sessions) {}
@@ -72,6 +87,15 @@ export class Chat {
     return record;
   }
 
+  private async epoch(store: EditorStore) {
+    return (
+      await sql<{
+        epoch: string;
+      }>`select policy_epoch::text epoch from km.organizations
+      where tenant_id=${store.tenant} and state='active'`.execute(store.tx)
+    ).rows[0]?.epoch;
+  }
+
   private async authorizedAnswer(
     store: EditorStore,
     record: Turn,
@@ -79,6 +103,8 @@ export class Chat {
   ) {
     if (!(await fresh()) || record.state !== "completed" || !record.result)
       return null;
+    const epoch = await this.epoch(store);
+    if (!epoch) return null;
     const invoke = modelBudget(this.sessions.dependencies, store.tenant);
     if (
       record.payload.scope &&
@@ -116,7 +142,9 @@ export class Chat {
         return null;
       throw error;
     }
-    return (await fresh()) ? record.result : null;
+    return (await fresh()) && epoch === (await this.epoch(store))
+      ? record.result
+      : null;
   }
 
   async dispatch(
@@ -223,6 +251,9 @@ export class Chat {
           await sql`update km.conversation_turns set state='cancelled',fence=null where conversation_id=${conversation} and state in ('queued','running')`.execute(
             store.tx,
           );
+          await sql`delete from km.conversation_exports where conversation_id=${conversation}`.execute(
+            store.tx,
+          );
           await sql`delete from km.conversation_attachments where conversation_id=${conversation}`.execute(
             store.tx,
           );
@@ -305,61 +336,39 @@ export class Chat {
           return { revoked: true };
         }
         if (method === "GET" && delivery[1] === "conversation-exports") {
-          const job = (
-            await sql<{
-              conversation_id: string;
-              format: string;
-              created_at: Date;
-            }>`select conversation_id,format,created_at from km.conversation_exports
-            where id=${key} and requester_id=${store.member} and created_at>clock_timestamp()-interval '1 hour'`.execute(
-              store.tx,
-            )
-          ).rows[0];
-          if (!job) throw new IdentityError(404);
-          await this.owner(store, job.conversation_id);
-          const title = await this.internalTitle(store, job.conversation_id);
-          const turns = await this.distributableTurns(
+          const job = await this.exportJob(store, key);
+          if (job.state !== "ready" || !job.ciphertext)
+            return { jobId: key, state: job.state };
+          const epoch = await this.epoch(store);
+          await this.distributableTurns(
             store,
             job.conversation_id,
             fresh,
             job.created_at,
           );
-          const escape = (value: string) =>
-            value.replace(/[<>]/g, (char) => (char === "<" ? "&lt;" : "&gt;"));
-          const markdown = [
-            "# " + escape(title),
-            ...turns.map((turn) =>
-              [
-                "## Pergunta",
-                escape(turn.payload.message),
-                "## Resposta",
-                ...(turn.result?.answer ?? []).map(
-                  (line) => escape(line.text) + " [" + line.citation + "]",
-                ),
-                ...(turn.result?.citations ?? []).map(
-                  (citation, i) => "[" + (i + 1) + "] " + citation.href,
-                ),
-              ].join("\n\n"),
-            ),
-          ].join("\n\n");
-          const data =
-            job.format === "pdf"
-              ? Buffer.from((await pdf(markdown)).bytes)
-              : Buffer.from(markdown);
+          const data = await unseal(
+            job.ciphertext,
+            "chat-export:" + store.tenant + ":" + job.id,
+          );
+          if (!epoch || epoch !== (await this.epoch(store)))
+            throw new IdentityError(404);
           await this.internalTitle(store, job.conversation_id);
-          for (const turn of turns)
-            if (!(await this.mayDistribute(store, turn, fresh)))
-              throw new IdentityError(404);
           return {
+            state: "ready",
             filename: job.format === "pdf" ? "conversa.pdf" : "conversa.md",
-            data: data.toString("base64"),
+            data,
           };
         }
       }
-      const action = /^\/v1\/turns\/([^/]+)\/(generation|feedback)$/.exec(path);
+      const action =
+        /^\/v1\/turns\/([^/]+)\/(generation|feedback|draft-proposals)$/.exec(
+          path,
+        );
       if (action) {
         const key = id(action[1]);
-        await this.turn(store, key);
+        const record = await this.turn(store, key);
+        if (method === "POST" && action[2] === "draft-proposals")
+          return this.proposeDraft(store, record, body, fresh);
         if (method === "DELETE" && action[2] === "generation") {
           await sql`update km.conversation_turns set state='cancelled',fence=null where id=${key} and state in ('queued','running')`.execute(
             store.tx,
@@ -384,7 +393,99 @@ export class Chat {
       typeof result.turnId === "string"
     )
       void this.generate(auth, result.turnId).catch(() => {});
+    if (
+      result &&
+      typeof result === "object" &&
+      "jobId" in result &&
+      "state" in result &&
+      typeof result.jobId === "string" &&
+      (result.state === "accepted" || result.state === "running")
+    )
+      void this.renderExport(auth, result.jobId).catch(() => {});
     return result;
+  }
+
+  private async exportJob(store: EditorStore, key: string) {
+    const job = (
+      await sql<ExportJob>`select id,conversation_id,format,created_at,state,ciphertext from km.conversation_exports
+      where id=${key} and requester_id=${store.member} and created_at>clock_timestamp()-interval '1 hour'`.execute(
+        store.tx,
+      )
+    ).rows[0];
+    if (!job) throw new IdentityError(404);
+    await this.owner(store, job.conversation_id);
+    await this.internalTitle(store, job.conversation_id);
+    return job;
+  }
+
+  private async renderExport(auth: unknown, key: string) {
+    const fence = randomUUID();
+    const claimed = await this.withStore(auth, async (store) => {
+      await this.exportJob(store, key);
+      const updated =
+        await sql`update km.conversation_exports set state='running',fence=${fence},lease_until=clock_timestamp()+interval '30 seconds'
+        where id=${key} and (state='accepted' or (state='running' and lease_until<clock_timestamp())) returning id`.execute(
+          store.tx,
+        );
+      return updated.rows.length > 0;
+    });
+    if (!claimed) return;
+    try {
+      await this.withStore(auth, async (store, fresh) => {
+        const job = await this.exportJob(store, key);
+        const epoch = await this.epoch(store);
+        const turns = await this.distributableTurns(
+          store,
+          job.conversation_id,
+          fresh,
+          job.created_at,
+        );
+        const safe = (value: string) =>
+          value.replace(/[^\p{L}\p{N} .,!?;:\-\n]/gu, " ");
+        const markdown = [
+          "# " + safe(await this.internalTitle(store, job.conversation_id)),
+          ...turns.map((turn) =>
+            [
+              "## Pergunta",
+              safe(turn.payload.message),
+              "## Resposta",
+              ...(turn.result?.answer ?? []).map(
+                (line) => safe(line.text) + " [" + line.citation + "]",
+              ),
+              ...(turn.result?.citations ?? []).map(
+                (citation, i) => "[" + (i + 1) + "] " + citation.href,
+              ),
+            ].join("\n\n"),
+          ),
+        ].join("\n\n");
+        const bytes =
+          job.format === "pdf"
+            ? Buffer.from((await pdf(markdown)).bytes)
+            : Buffer.from(markdown);
+        const ciphertext = await seal(
+          bytes.toString("base64"),
+          "chat-export:" + store.tenant + ":" + job.id,
+        );
+        if (!epoch || epoch !== (await this.epoch(store)) || !(await fresh()))
+          throw new IdentityError(404);
+        await this.internalTitle(store, job.conversation_id);
+        await sql`update km.conversation_exports set state='ready',ciphertext=${ciphertext},fence=null
+          where id=${key} and state='running' and fence=${fence}`.execute(
+          store.tx,
+        );
+      });
+    } catch {
+      await this.withStore(auth, async (store) => {
+        await this.owner(
+          store,
+          (await this.exportJob(store, key)).conversation_id,
+        );
+        await sql`update km.conversation_exports set state='error',fence=null
+          where id=${key} and state='running' and fence=${fence}`.execute(
+          store.tx,
+        );
+      });
+    }
   }
 
   private async generate(auth: unknown, key: string) {
@@ -403,19 +504,6 @@ export class Chat {
     try {
       await this.withStore(auth, async (store, fresh) => {
         const row = await this.turn(store, key);
-        const live = async () => {
-          if (!(await fresh())) return false;
-          return (
-            (
-              await sql`select 1 from km.conversation_turns t
-            join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
-            where t.id=${key} and t.fence=${fence} and t.state='running' and c.deleted_at is null`.execute(
-                store.tx,
-              )
-            ).rows.length === 1
-          );
-        };
-        if (!(await live())) return;
         const labels = (
           await sql<{
             classification: string;
@@ -424,6 +512,19 @@ export class Chat {
           )
         ).rows[0];
         if (!labels) return;
+        const live = async () => {
+          if (!(await fresh())) return false;
+          return (
+            (
+              await sql`select 1 from km.conversation_turns t
+            join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
+            where t.id=${key} and t.fence=${fence} and t.state='running' and c.deleted_at is null and c.classification=${labels.classification}`.execute(
+                store.tx,
+              )
+            ).rows.length === 1
+          );
+        };
+        if (!(await live())) return;
         const attachmentText = row.payload.attachmentIds.length
           ? await this.attachments(
               store,
@@ -431,6 +532,15 @@ export class Chat {
               row.payload.attachmentIds,
             )
           : "";
+        const parent = row.parent_id
+          ? await this.turn(store, row.parent_id)
+          : null;
+        const context =
+          parent &&
+          parent.payload.scope === row.payload.scope &&
+          (await this.authorizedAnswer(store, parent, fresh))
+            ? parent.payload.message.slice(0, 300)
+            : "";
         const result = (await knowledge(
           store,
           "POST",
@@ -444,8 +554,15 @@ export class Chat {
           modelBudget(this.sessions.dependencies, store.tenant),
           attachmentText,
           labels.classification === "internal",
+          context,
         )) as Answer;
         if (!(await live())) return;
+        if (row.payload.attachmentIds.length)
+          await this.attachments(
+            store,
+            row.conversation_id,
+            row.payload.attachmentIds,
+          );
         await sql`update km.conversation_turns set state='completed',result=${JSON.stringify(result)}::jsonb,fence=null
           where id=${key} and fence=${fence} and state='running'`.execute(
           store.tx,
@@ -638,11 +755,60 @@ export class Chat {
     const format = body.format;
     if (format !== "markdown" && format !== "pdf") throw new IdentityError(400);
     const jobId = randomUUID();
+    await sql`delete from km.conversation_exports where created_at<clock_timestamp()-interval '1 hour'`.execute(
+      store.tx,
+    );
     await sql`insert into km.conversation_exports (tenant_id,id,conversation_id,requester_id,format)
       values(${store.tenant},${jobId},${conversation},${store.member},${format})`.execute(
       store.tx,
     );
     return { jobId, state: "accepted" };
+  }
+
+  private async proposeDraft(
+    store: EditorStore,
+    turn: Turn,
+    body: Record<string, unknown>,
+    fresh: AuthCheck,
+  ) {
+    if (turn.payload.attachmentIds.length) throw new IdentityError(409);
+    const answer = await this.authorizedAnswer(store, turn, fresh);
+    if (!answer?.answer.length || !answer.citations.length)
+      throw new IdentityError(404);
+    const content =
+      answer.answer
+        .map((line) => line.text + " [" + line.citation + "]")
+        .join("\n\n") +
+      "\n\n" +
+      answer.citations
+        .map((citation, i) => "[" + (i + 1) + "] " + citation.href)
+        .join("\n");
+    if (body.confirm !== true) return { content, classification: "restricted" };
+    const source = answer.citations[0]!.pageId;
+    // The new draft inherits authorization from the single source. Moving it
+    // elsewhere requires the normal Wiki review and ACL workflow.
+    if (!answer.citations.every((citation) => citation.pageId === source))
+      throw new IdentityError(409);
+    const { rows } = await sql<{
+      space_id: string;
+    }>`select space_id from km.wiki_pages where id=${source} and deleted_batch is null`.execute(
+      store.tx,
+    );
+    if (!rows[0] || !(await this.authorizedAnswer(store, turn, fresh)))
+      throw new IdentityError(404);
+    const wiki = new Wiki(store.tx, store.tenant, store.actor);
+    return wiki.dispatch(
+      "POST",
+      "/v1/wiki/pages",
+      {
+        parentId: source,
+        spaceId: rows[0].space_id,
+        title: string(body.title, 120),
+        classification: "restricted",
+        content,
+      },
+      new URLSearchParams(),
+    );
   }
 
   private async upload(
@@ -653,15 +819,35 @@ export class Chat {
     const { attachmentInput, scanAttachment } =
       await import("../wiki/attachments.js");
     const { filename, type, bytes } = attachmentInput(body);
+    const format =
+      type === "application/pdf"
+        ? "pdf"
+        : type ===
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ? "word"
+          : null;
     if (
-      !["text/plain", "text/markdown", "text/csv"].includes(type) ||
+      (!format &&
+        !["text/plain", "text/markdown", "text/csv"].includes(type)) ||
       bytes.length > 48000
     )
       throw new IdentityError(400);
     if ((await scanAttachment(bytes)) !== "clean") throw new IdentityError(409);
+    const content = format
+      ? (
+          await importItem(format, {
+            title: filename.slice(0, 160),
+            data: bytes.toString("base64"),
+          })
+        ).content
+      : bytes.toString("utf8");
+    if (!content.trim()) throw new IdentityError(400);
     const key = randomUUID();
+    await sql`delete from km.conversation_attachments where expires_at<=clock_timestamp()`.execute(
+      store.tx,
+    );
     await sql`insert into km.conversation_attachments (tenant_id,id,conversation_id,filename,content_type,text_content)
-      values(${store.tenant},${key},${conversation},${filename},${type},${bytes.toString("utf8")})`.execute(
+      values(${store.tenant},${key},${conversation},${filename},${type},${content.slice(0, 48000)})`.execute(
       store.tx,
     );
     return { id: key, filename };

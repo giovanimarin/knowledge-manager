@@ -300,6 +300,7 @@ export async function knowledge(
   reserveBudget: ReserveBudget,
   privateAttachmentContext = "",
   allowRemote = true,
+  previousQuestion = "",
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/usage")
@@ -329,8 +330,11 @@ export async function knowledge(
   const mode = (search ? query.get("mode") : body.mode) ?? "hybrid";
   if (mode !== "hybrid" && mode !== "lexical" && mode !== "semantic")
     throw new IdentityError(400);
-  const retrieve = (authorized: string[]) =>
-    retrieval.retrieve(question, authorized, mode);
+  const retrieve = async (authorized: string[]) => {
+    const direct = await retrieval.retrieve(question, authorized, mode);
+    if (direct.length || !previousQuestion) return direct;
+    return retrieval.retrieve(previousQuestion, authorized, mode);
+  };
   const revalidate = (entries: Evidence[]) => retrieval.revalidate(entries);
   const preferences =
     answer && body.preferences !== undefined
@@ -425,6 +429,7 @@ export async function knowledge(
               preferences: {
                 ...configured.preferences,
                 privateAttachmentContext,
+                previousQuestion,
               },
             },
             entries,
@@ -452,7 +457,11 @@ export async function knowledge(
               model,
               question,
               entries,
-              { ...configured.preferences, privateAttachmentContext },
+              {
+                ...configured.preferences,
+                privateAttachmentContext,
+                previousQuestion,
+              },
               {
                 cancellation,
                 reserveBudget,
