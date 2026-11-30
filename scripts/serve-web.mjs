@@ -12,6 +12,7 @@ const assetTypes = {
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   if (request.url?.startsWith("/v1/")) {
+    const sso = /^\/v1\/sso\//.test(request.url);
     const controller = new AbortController();
     response.once("close", () => controller.abort());
     const abort = AbortSignal.any([
@@ -55,7 +56,13 @@ const server = createServer(async (request, response) => {
             "x-goog-resource-state",
             "x-goog-message-number",
           ]
-        : ["authorization", "content-type", "last-event-id", "idempotency-key"];
+        : [
+            "authorization",
+            "content-type",
+            "last-event-id",
+            "idempotency-key",
+            ...(sso ? ["cookie", "origin", "sec-fetch-site"] : []),
+          ];
       for (const name of headerNames) {
         const value = request.headers[name];
         if (typeof value === "string") headers[name] = value;
@@ -67,9 +74,16 @@ const server = createServer(async (request, response) => {
           ? {}
           : { body: Buffer.concat(chunks) }),
         signal: abort,
-        redirect: "error",
+        redirect: sso ? "manual" : "error",
       });
       const forwarded = { "Cache-Control": "no-store" };
+      if (sso) {
+        const location = upstream.headers.get("location");
+        if (location?.startsWith("/#sso")) forwarded.location = location;
+        const cookies = upstream.headers.getSetCookie();
+        if (cookies.length) forwarded["set-cookie"] = cookies;
+        forwarded["referrer-policy"] = "no-referrer";
+      }
       for (const name of ["content-type", "retry-after", "x-correlation-id"]) {
         const value = upstream.headers.get(name);
         if (value) forwarded[name] = value;

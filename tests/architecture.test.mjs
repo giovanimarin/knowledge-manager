@@ -9,6 +9,7 @@ const layers = {
     "@km/foundation",
     "@nestjs/common",
     "@node-rs/argon2",
+    "@node-saml/node-saml",
     "otpauth",
     "csv-parse/sync",
     "jose",

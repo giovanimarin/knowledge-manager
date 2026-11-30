@@ -78,7 +78,7 @@ export async function assess(
     (
       await sql<{ effect: string }>`
     with recursive groups(id) as (
-      select group_id from km.identity_group_members where tenant_id=${tenant} and member_id=${member}
+      select group_id from km.effective_group_members where tenant_id=${tenant} and member_id=${member}
       union select e.parent_id from km.identity_group_edges e join groups g on g.id=e.child_id
       where e.tenant_id=${tenant}
     ), lineage(id, parent_id, classification) as (

@@ -1,3 +1,5 @@
+import { Federation } from "../federation/federation.js";
+import { publicSso } from "../federation/http.js";
 import { Chat } from "../conversation/chat.js";
 import { modelBudget } from "../knowledge/admission.js";
 import { evaluateKnowledge } from "../knowledge/evaluation.js";
@@ -35,9 +37,11 @@ import { Management } from "./management.js";
 export class IdentityController {
   private readonly management: Management;
   private readonly chat: Chat;
+  private readonly federation: Federation;
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
+    this.federation = new Federation(sessions);
   }
 
   @All("*path")
@@ -49,6 +53,11 @@ export class IdentityController {
     const correlationId = randomUUID();
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
     try {
+      if (
+        pathname.startsWith("/v1/sso/") &&
+        (await publicSso(this.federation, req, res, pathname, raw))
+      )
+        return;
       const eventRoute = /^\/v1\/turns\/([^/]+)\/events$/.exec(pathname);
       if (req.method === "GET" && eventRoute) {
         await this.chat.stream(
@@ -183,6 +192,31 @@ export class IdentityController {
       );
     }
     if (
+      /^\/v1\/idp-connections(?:\/|$)/.test(pathname) ||
+      pathname === "/v1/sso-policy"
+    )
+      return this.federation.administration(
+        auth,
+        req.method ?? "",
+        pathname,
+        body,
+      );
+    if (pathname === "/v1/sso-logout" && req.method === "POST")
+      return this.federation.logout(auth);
+    if (
+      pathname === "/v1/external-identities/invitations" &&
+      req.method === "POST"
+    )
+      return this.federation.invite(auth, body);
+    const link = /^\/v1\/external-identities(?:\/([^/]+))?$/.exec(pathname);
+    if (link)
+      return this.federation.links(
+        auth,
+        req.method ?? "",
+        link[1],
+        new URL(req.url ?? "/", "http://localhost").searchParams.get("member"),
+      );
+    if (
       /^\/v1\/(conversations|turns|shares|conversation-exports)(?:\/|$)/.test(
         pathname,
       )
@@ -294,6 +328,7 @@ export class IdentityController {
         return {
           tenant,
           id: m.id,
+          ssoAdmin: m.admin,
           name: m.name,
           email: m.email,
           kind: actor.kind,

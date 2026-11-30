@@ -10,7 +10,7 @@ import {
   string,
   unseal,
 } from "../identity/security.js";
-import { assess, localMember } from "../identity/policy.js";
+import { assess, localMember, requireEnrollment } from "../identity/policy.js";
 import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
 import { importItem, pdf } from "../wiki/conversions.js";
@@ -58,6 +58,7 @@ export class Chat {
       auth,
       (tx, tenant, actor, fresh) => {
         localMember(actor);
+        requireEnrollment(actor);
         return fn(new EditorStore(tx, tenant, actor), fresh);
       },
       true,

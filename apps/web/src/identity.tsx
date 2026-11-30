@@ -1,6 +1,7 @@
+import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
 import { Wiki } from "./wiki";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 type Credentials = {
   accessToken: string;
@@ -8,6 +9,8 @@ type Credentials = {
   sessionId: string;
 };
 type Profile = {
+  id: string;
+  ssoAdmin: boolean;
   name: string;
   email: string;
   tenant: string;
@@ -44,6 +47,8 @@ export function Identity() {
   const [workspace, setWorkspace] = useState<"wiki" | "chat">(() =>
     new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
   );
+  const [organization, setOrganization] = useState("");
+  const [showSso, setShowSso] = useState(false);
   const [credentials, setCredentials] = useState<Credentials>();
   const [profile, setProfile] = useState<Profile>();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -82,6 +87,24 @@ export function Identity() {
     setCode("");
   }
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.hash.slice(1));
+    const proof = params.get("sso");
+    if (!proof && !params.has("ssoError")) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!proof) {
+      setMessage("Não foi possível verificar o login federado.");
+      return;
+    }
+    void run(async () => {
+      const result = await federationRequest<Login>("/sso/redeem", "POST", {
+        proof,
+      });
+      if ("challenge" in result) setChallenge(result.challenge);
+      else await load(result);
+    });
+  }, []);
+
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -104,7 +127,13 @@ export function Identity() {
         <form onSubmit={login}>
           <label>
             Identificador da organização{" "}
-            <input name="orgHint" required autoComplete="off" />
+            <input
+              name="orgHint"
+              value={organization}
+              onChange={(event) => setOrganization(event.currentTarget.value)}
+              required
+              autoComplete="off"
+            />
           </label>
           <label>
             E-mail{" "}
@@ -122,6 +151,7 @@ export function Identity() {
           <button disabled={busy}>Entrar</button>
         </form>
       )}
+      {!credentials && !challenge && <SsoLogin tenant={organization} />}
       {challenge && (
         <form
           onSubmit={(event) => {
@@ -232,6 +262,24 @@ export function Identity() {
             </details>
           )}
           {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <>
+              <button
+                onClick={() => setShowSso(!showSso)}
+                aria-expanded={showSso}
+              >
+                Gerenciar SSO
+              </button>
+              {showSso && (
+                <SsoSettings
+                  tenant={profile.tenant}
+                  token={credentials.accessToken}
+                  member={profile.id}
+                  admin={profile.ssoAdmin}
+                />
+              )}
+            </>
+          )}
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
             <button
               disabled={busy}
               onClick={() =>
@@ -285,10 +333,10 @@ export function Identity() {
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                await call(
-                  `/sessions/${credentials.sessionId}`,
-                  "DELETE",
-                  undefined,
+                const logout = await federationRequest<{ url?: string }>(
+                  "/sso-logout",
+                  "POST",
+                  {},
                   credentials.accessToken,
                 );
                 setCredentials(undefined);
@@ -297,11 +345,30 @@ export function Identity() {
                 setCodes([]);
                 setSessions([]);
                 setInvitation("");
+                if (logout.url) location.assign(logout.url);
               })
             }
           >
             Sair ou trocar de organização
           </button>
+          {(!profile.mfaRequired || profile.mfaEnrolled) && (
+            <>
+              <button
+                onClick={() => setShowSso(!showSso)}
+                aria-expanded={showSso}
+              >
+                Gerenciar SSO
+              </button>
+              {showSso && (
+                <SsoSettings
+                  tenant={profile.tenant}
+                  token={credentials.accessToken}
+                  member={profile.id}
+                  admin={profile.ssoAdmin}
+                />
+              )}
+            </>
+          )}
           {(!profile.mfaRequired || profile.mfaEnrolled) && (
             <>
               <nav aria-label="Área de trabalho" className="chat-actions">
