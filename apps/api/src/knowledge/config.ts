@@ -1,3 +1,4 @@
+import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
@@ -29,7 +30,8 @@ import {
 } from "./remote-model.js";
 
 type Scope = { scope: "tenant" | "space" | "channel"; scope_key: string };
-type ProfileRow = ModelProfile & Scope & { state: string };
+type ProfileRow = ModelProfile &
+  Scope & { state: string; tested_at?: Date | null };
 const modelProjection = sql`id,model,provider,endpoint_alias,credential_fingerprint,settings,scope,scope_key,state,restored_from,created_at`;
 
 export async function activeConfiguration(
@@ -39,10 +41,15 @@ export async function activeConfiguration(
   requestedRevision: string | null = null,
 ) {
   const matching = sql`(scope='tenant' or (scope='space' and scope_key=${space}) or (scope='channel' and scope_key='web'))`;
+  const activeScope = sql`select scope from km.knowledge_model_profiles where state='active' and ${matching}
+    order by case scope when 'space' then 0 when 'channel' then 1 else 2 end limit 1`;
   const model = (
     await sql<ModelProfile>`select id,model,provider,endpoint_alias,credential_ciphertext,settings
       from km.knowledge_model_profiles p
-      where ${modelRolloutAllowed} and state='active' and ${matching}
+      where ${modelRolloutAllowed} and ${matching} and
+        ((${requestedRevision}::uuid is null and state='active') or
+         (id=${requestedRevision} and scope=(${activeScope}) and
+            (state='active' or (state='validated' and settings->>'allowOverride'='true'))))
         and exists (select from km.knowledge_evaluation_runs e
           where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
             and e.dataset_version=${datasetVersion} and e.metrics->>'evidenceMode'=${modelEvidenceMode}
@@ -89,10 +96,15 @@ function settingsFrom(value: unknown, previous?: Partial<ModelSettings>) {
     !Number.isFinite(settings.temperature) ||
     settings.temperature < 0 ||
     settings.temperature > 1 ||
+    !Number.isInteger(settings.dailyBudgetUnits) ||
+    settings.dailyBudgetUnits < 2048 ||
+    settings.dailyBudgetUnits > 100_000_000 ||
     !Number.isInteger(settings.maxContextBytes) ||
     settings.maxContextBytes < 2048 ||
     settings.maxContextBytes > 16384 ||
     typeof settings.allowExtractiveFallback !== "boolean" ||
+    typeof settings.allowGeneralComplement !== "boolean" ||
+    typeof settings.allowOverride !== "boolean" ||
     !Number.isInteger(settings.timeoutMs) ||
     settings.timeoutMs < 500 ||
     settings.timeoutMs > 12000 ||
@@ -200,6 +212,7 @@ export async function configureKnowledge(
   method: string,
   path: string,
   body: Record<string, unknown>,
+  reserveBudget: ReserveBudget,
   query = new URLSearchParams(),
 ) {
   const route =
@@ -289,7 +302,7 @@ export async function configureKnowledge(
       );
     } else {
       const preferences = instructionPreferences(body.preferences);
-      await sql`update ${table} set preferences=${JSON.stringify(preferences)}::jsonb where id=${operated}`.execute(
+      await sql`update ${table} set preferences=${JSON.stringify(preferences)}::jsonb,tested_at=null where id=${operated}`.execute(
         store.tx,
       );
     }
@@ -305,12 +318,14 @@ export async function configureKnowledge(
     revision
   ) {
     if (revision.state !== "draft") throw new IdentityError(409);
+    await reserveGenerationSlot(store.tx, store.tenant, true);
     const probe = await generateSelection(
       store.tenant,
       revision,
       "Question intentionally has no authorized evidence.",
       [],
       null,
+      { reserveBudget },
     );
     if (probe.disposition !== "abstained" || probe.indices.length)
       throw new IdentityError(409);
@@ -319,6 +334,10 @@ export async function configureKnowledge(
     );
   } else if (method === "POST" && !models && action === "tests" && revision) {
     const preferences = instructionPreferences(revision.preferences);
+    if (revision.state === "draft")
+      await sql`update ${table} set tested_at=clock_timestamp() where id=${operated}`.execute(
+        store.tx,
+      );
     await audit(
       store.tx,
       store.tenant,
@@ -329,7 +348,10 @@ export async function configureKnowledge(
     );
     return { id: operated, preferences, valid: true };
   } else if (method === "POST" && action === "activate" && revision) {
-    if (revision.state !== (models ? "validated" : "draft"))
+    if (
+      revision.state !== (models ? "validated" : "draft") ||
+      (!models && !revision.tested_at)
+    )
       throw new IdentityError(409);
     if (models) {
       if (!modelRolloutAllowed) throw new IdentityError(409);

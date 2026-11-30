@@ -1,3 +1,4 @@
+import { modelBudget } from "../knowledge/admission.js";
 import { evaluateKnowledge } from "../knowledge/evaluation.js";
 import { configureKnowledge } from "../knowledge/config.js";
 import { knowledge } from "../knowledge/retrieval.js";
@@ -168,6 +169,7 @@ export class IdentityController {
           req.method ?? "",
           pathname,
           body,
+          modelBudget(this.sessions.dependencies, tenant),
         ),
       );
     if (
@@ -179,6 +181,7 @@ export class IdentityController {
           req.method ?? "",
           pathname,
           body,
+          modelBudget(this.sessions.dependencies, tenant),
           new URL(req.url ?? "/", "http://localhost").searchParams,
         ),
       );
@@ -193,6 +196,7 @@ export class IdentityController {
             body,
             new URL(req.url ?? "/", "http://localhost").searchParams,
             stillAuthenticated,
+            modelBudget(this.sessions.dependencies, tenant),
           ),
         true,
         false,

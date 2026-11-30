@@ -1,10 +1,11 @@
+import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { readKnowledgeUsage, recordKnowledgeUsage } from "./usage.js";
 import type { Selection } from "./model.js";
 import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration } from "./config.js";
-import { generateSelection } from "./model.js";
+import { generalComplement, generateSelection } from "./model.js";
 import { assess } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
 import { currentEmbedding, sql } from "@km/foundation";
@@ -260,6 +261,35 @@ class Retrieval {
   }
 }
 
+async function whileAuthorized<T>(
+  allowed: () => Promise<boolean>,
+  operation: (cancellation: AbortSignal) => Promise<T>,
+) {
+  if (!(await allowed())) return null;
+  const finished = new AbortController();
+  const authorized = new AbortController();
+  const monitor = (async () => {
+    try {
+      while (!finished.signal.aborted) {
+        await pause(200, undefined, { signal: finished.signal });
+        if (!(await allowed())) {
+          authorized.abort();
+          return;
+        }
+      }
+    } catch {
+      if (!finished.signal.aborted) authorized.abort();
+    }
+  })();
+  try {
+    const result = await operation(authorized.signal).catch(() => null);
+    return !authorized.signal.aborted && (await allowed()) ? result : null;
+  } finally {
+    finished.abort();
+    await monitor;
+  }
+}
+
 export async function knowledge(
   store: EditorStore,
   method: string,
@@ -267,6 +297,7 @@ export async function knowledge(
   body: Record<string, unknown>,
   query: URLSearchParams,
   stillAuthenticated: () => Promise<boolean>,
+  reserveBudget: ReserveBudget,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/usage")
@@ -278,7 +309,8 @@ export async function knowledge(
     return retrieval.resolve(id(reference[1]), id(reference[2]), reference[3]!);
   const search = method === "GET" && path === "/v1/search";
   const answer = method === "POST" && path === "/v1/knowledge/answers";
-  if (!search && !answer) throw new IdentityError(404);
+  const general = method === "POST" && path === "/v1/knowledge/general";
+  if (!search && !answer && !general) throw new IdentityError(404);
   const question = string(search ? query.get("q") : body.question, 1000);
   const scope = search ? query.get("scope") : body.scope;
   const space = scope == null ? null : id(scope);
@@ -302,12 +334,49 @@ export async function knowledge(
     answer && body.preferences !== undefined
       ? instructionPreferences(body.preferences)
       : {};
+  if (general) {
+    const epoch = await retrieval.epoch();
+    const allowed = async () =>
+      !!epoch &&
+      epoch === (await retrieval.epoch()) &&
+      (await assess(store.tx, store.tenant, store.actor, {
+        action: "knowledge.query",
+        resource: space,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      }));
+    if (!(await allowed())) throw new IdentityError(403);
+    const { model } = await activeConfiguration(store, space, {});
+    if (
+      !model ||
+      model.provider !== "ollama" ||
+      !model.settings.allowGeneralComplement
+    )
+      throw new IdentityError(409);
+    await reserveGenerationSlot(store.tx, store.tenant);
+    const result = await whileAuthorized(allowed, (signal) =>
+      generalComplement(model, question, signal),
+    );
+    if (!(await allowed())) throw new IdentityError(403);
+    if (!result) throw new IdentityError(502);
+    await recordKnowledgeUsage(
+      store,
+      "answer",
+      started,
+      result.usage,
+      model.id,
+    );
+    if (!(await allowed())) throw new IdentityError(403);
+    return { source: "general", ...result, citations: [] };
+  }
   if (answer) {
     const extract = (entries: Evidence[]): Selection => ({
       disposition: "partial",
       indices: entries.slice(0, 3).map((_, index) => index),
     });
     let usage: Selection["usage"];
+    let meteredModel: string | undefined;
     let lastEvidence: Evidence[] = [];
     const check = async (entries: Evidence[]) => {
       lastEvidence = entries;
@@ -360,57 +429,35 @@ export async function knowledge(
           const cached = cachedSelection(key);
           if (cached) {
             usage = cached.usage;
+            meteredModel = model.id;
             return cached;
           }
-          const slots = await sql<{ acquired: boolean }>`
-            select pg_try_advisory_xact_lock(71189007,hashtext(${store.tenant} || ':0')) or
-              pg_try_advisory_xact_lock(71189007,hashtext(${store.tenant} || ':1')) acquired
-          `.execute(store.tx);
-          if (!slots.rows[0]?.acquired) throw new IdentityError(429);
-          const finished = new AbortController();
-          const authorized = new AbortController();
-          const monitor = (async () => {
-            try {
-              while (!finished.signal.aborted) {
-                await pause(200, undefined, { signal: finished.signal });
-                if (
-                  epoch !== (await retrieval.epoch()) ||
-                  !(await revalidate(entries)) ||
-                  !(await dispatchAllowed())
-                ) {
-                  authorized.abort();
-                  return;
-                }
-              }
-            } catch {
-              if (!finished.signal.aborted) authorized.abort();
-            }
-          })();
-          const fresh = await generateSelection(
-            store.tenant,
-            model,
-            question,
-            entries,
-            configured.preferences,
-            authorized.signal,
-          )
-            .catch(() => null)
-            .finally(async () => {
-              finished.abort();
-              await monitor;
-            });
-          if (authorized.signal.aborted)
-            return { disposition: "abstained", indices: [] };
+          await reserveGenerationSlot(store.tx, store.tenant);
+          const allowed = async () =>
+            epoch === (await retrieval.epoch()) &&
+            (await revalidate(entries)) &&
+            (await dispatchAllowed());
+          const fresh = await whileAuthorized(allowed, (cancellation) =>
+            generateSelection(
+              store.tenant,
+              model,
+              question,
+              entries,
+              configured.preferences,
+              {
+                cancellation,
+                reserveBudget,
+                authorize: allowed,
+              },
+            ),
+          );
           if (!fresh) {
-            if (
-              model.settings.allowExtractiveFallback &&
-              (await revalidate(entries)) &&
-              epoch === (await retrieval.epoch())
-            )
+            if (model.settings.allowExtractiveFallback && (await allowed()))
               return extract(entries);
             return { disposition: "abstained", indices: [] };
           }
           usage = fresh.usage;
+          meteredModel = model.id;
           if (
             !(await revalidate(entries)) ||
             !(await dispatchAllowed()) ||
@@ -423,7 +470,7 @@ export async function knowledge(
         return extract(entries);
       },
     });
-    await recordKnowledgeUsage(store, "answer", started, usage);
+    await recordKnowledgeUsage(store, "answer", started, usage, meteredModel);
     if (result.citations.length && !(await revalidate(lastEvidence))) {
       return { state: "abstained", answer: [], citations: [] };
     }

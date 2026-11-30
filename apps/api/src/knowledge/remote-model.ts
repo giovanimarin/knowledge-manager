@@ -14,7 +14,10 @@ export type ExternalClass = "public" | "internal" | "confidential";
 export type ModelSettings = {
   maxOutputTokens: number;
   maxContextBytes: number;
+  dailyBudgetUnits: number;
   allowExtractiveFallback: boolean;
+  allowGeneralComplement: boolean;
+  allowOverride: boolean;
   temperature: number;
   timeoutMs: number;
   allowedClassifications: ExternalClass[];
@@ -30,7 +33,10 @@ export type ModelProfile = {
 export const modelDefaults: ModelSettings = {
   maxOutputTokens: 128,
   maxContextBytes: 8192,
+  dailyBudgetUnits: 1_000_000,
   allowExtractiveFallback: false,
+  allowGeneralComplement: false,
+  allowOverride: false,
   temperature: 0,
   timeoutMs: 12000,
   allowedClassifications: [],
@@ -174,8 +180,12 @@ export async function requestRemoteSelection(
       body = {
         model: profile.model,
         messages,
-        max_tokens: settings.maxOutputTokens,
-        temperature: settings.temperature,
+        ...(provider === "openai"
+          ? { max_completion_tokens: settings.maxOutputTokens }
+          : { max_tokens: settings.maxOutputTokens }),
+        ...(provider === "openai" && /^(o[134]|gpt-5)(-|$)/.test(profile.model)
+          ? {}
+          : { temperature: settings.temperature }),
         stream: false,
       };
   }

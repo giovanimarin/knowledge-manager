@@ -14,9 +14,21 @@ if (mode === "fixture") {
       assert.equal(req.url, "/api/generate");
       let bytes = "";
       for await (const part of req) bytes += part;
+      const modelRequest = JSON.parse(bytes);
       const { question, instructions, evidence } = JSON.parse(
-        JSON.parse(bytes).prompt,
+        modelRequest.prompt,
       );
+      if (modelRequest.system.includes("general information")) {
+        assert.equal(evidence, undefined);
+        res.end(
+          JSON.stringify({
+            response: "General supplement",
+            prompt_eval_count: 4,
+            eval_count: 2,
+          }),
+        );
+        return;
+      }
       if (question === "licença parental") {
         assert.deepEqual(instructions, {
           detail: "brief",
@@ -131,6 +143,12 @@ if (mode === "fixture") {
     { scope: "channel", preferences: { tone: "neutral", format: "bullets" } },
   ]) {
     const revision = await call("POST", "/instruction-revisions", payload);
+    const tested = await call(
+      "POST",
+      "/instruction-revisions/" + revision.id + "/tests",
+      {},
+    );
+    assert.equal(tested.valid, true);
     await call(
       "POST",
       "/instruction-revisions/" + revision.id + "/activate",
@@ -182,6 +200,7 @@ if (mode === "fixture") {
   assert.equal(restored.credential_fingerprint, null);
   const profile = await call("POST", "/provider-profiles", {
     model: "fixture",
+    settings: { allowGeneralComplement: true },
   });
   await call(
     "POST",
@@ -250,9 +269,19 @@ if (mode === "fixture") {
   assert.equal(Number(cache.cache_hits), 1);
   assert.equal(Number(cache.input_tokens), 0);
   assert.ok(Number(stub.latency_ms) > 0);
+  assert.equal(stub.model_revision, profile.id);
+  assert.equal(stub.provider, "ollama");
   assert.ok(
     foreign.length > 0 &&
       foreign.every((row) => row.evidence_mode === "no-model"),
+  );
+  // The original scoped grant was withdrawn above, so the general route also denies.
+  await call(
+    "POST",
+    "/knowledge/general",
+    { scope, question: "General question" },
+    adminA,
+    403,
   );
   const ephemeralId = randomUUID();
   const ephemeral = tenant + ".a." + randomBytes(32).toString("base64url");
@@ -261,6 +290,16 @@ if (mode === "fixture") {
        values('${tenant}','${scopedGrant}','${scopedRole}','${adminMemberA}','${scope}','allow');
      insert into km.session_families(tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at)
        values('${tenant}','${ephemeralId}','${adminMemberA}','${digest}','${randomUUID()}',now()+interval '5 min',now()+interval '5 min');`);
+  const general = await call("POST", "/knowledge/general", {
+    scope,
+    question: "General question",
+  });
+  assert.deepEqual(general, {
+    source: "general",
+    text: "General supplement",
+    usage: { input: 4, output: 2 },
+    citations: [],
+  });
   try {
     const pending = call(
       "POST",
@@ -279,6 +318,46 @@ if (mode === "fixture") {
     db(`delete from km.identity_grants where id='${scopedGrant}';
         delete from km.session_families where tenant_id='${tenant}' and id='${ephemeralId}'`);
   }
+  const budgetProof = execFileSync(
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      process.env.KM_ENV_FILE,
+      "exec",
+      "-T",
+      "api",
+      "node",
+      "--input-type=module",
+      "-",
+      tenant,
+      workerTenantB,
+    ],
+    {
+      encoding: "utf8",
+      input: `
+      import assert from "node:assert/strict";
+      import { Dependencies, sql } from "/app/api/node_modules/@km/foundation/dist/index.js";
+      import { modelBudget } from "/app/api/dist/knowledge/admission.js";
+      const db = new Dependencies();
+      const [a, b] = process.argv.slice(2);
+      try {
+        const reserveA = modelBudget(db, a), reserveB = modelBudget(db, b);
+        const attempts = await Promise.allSettled([reserveA(6, 10), reserveA(6, 10)]);
+        assert.equal(attempts.filter(({ status }) => status === "fulfilled").length, 1);
+        assert.equal(attempts.find(({ status }) => status === "rejected").reason.status, 429);
+        await reserveB(8, 10);
+        await assert.rejects(reserveA(5, 10), { status: 429 });
+        for (const [tenant, units] of [[a, 6], [b, 8]]) {
+          const rows = await db.inTenant(tenant, tx => sql\`select reserved_units from km.knowledge_model_budget\`.execute(tx));
+          assert.deepEqual(rows.rows.map(row => Number(row.reserved_units)), [units]);
+        }
+        console.log("budget-isolated");
+      } finally { await db.close(); }
+    `,
+    },
+  );
+  assert.equal(budgetProof.trim(), "budget-isolated");
   const serviceId = randomUUID();
   const serviceGrant = randomUUID();
   const token = tenant + ".s." + randomBytes(32).toString("base64url");
@@ -314,6 +393,8 @@ if (mode === "fixture") {
     providerSocketClosedBeforeResponse: true,
     sessionRevokedDuringGeneration: true,
     serviceCredentialRevokedDuringGeneration: true,
+    concurrentBudgetReservedAndTenantIsolated: true,
+    generalOutputIsolatedFromCorporateCitations: true,
     crossTenantInstructionDenied: true,
     tenantUsageIsolated: true,
     cacheHitTokens: 0,

@@ -1,3 +1,4 @@
+import type { ReserveBudget } from "./admission.js";
 import { synthetic } from "@km/foundation";
 import { request } from "node:http";
 import { IdentityError, unseal } from "../identity/security.js";
@@ -31,40 +32,62 @@ export async function localModel(
   cancellation?: AbortSignal,
   settings: ModelSettings = modelDefaults,
 ): Promise<Selection & { usage: { input: number; output: number } }> {
-  const socketPath = process.env.KM_RAG_MODEL_SOCKET;
-  if (!socketPath) throw new Error("Local model unavailable");
-  const body = JSON.stringify({
-    model,
-    stream: false,
-    format: {
-      type: "object",
-      required: ["disposition", "indices"],
-      additionalProperties: false,
-      properties: {
-        disposition: { enum: ["partial", "contradiction", "abstained"] },
-        indices: {
-          type: "array",
-          maxItems: 3,
-          items: {
-            type: "integer",
-            minimum: 0,
-            maximum: Math.max(0, evidence.length - 1),
+  const payload = await localResponse(
+    {
+      model,
+      stream: false,
+      format: {
+        type: "object",
+        required: ["disposition", "indices"],
+        additionalProperties: false,
+        properties: {
+          disposition: { enum: ["partial", "contradiction", "abstained"] },
+          indices: {
+            type: "array",
+            maxItems: 3,
+            items: {
+              type: "integer",
+              minimum: 0,
+              maximum: Math.max(0, evidence.length - 1),
+            },
           },
         },
       },
+      options: {
+        temperature: settings.temperature,
+        num_predict: settings.maxOutputTokens,
+      },
+      system,
+      prompt: modelPrompt(question, evidence, instructions),
     },
-    options: {
-      temperature: settings.temperature,
-      num_predict: settings.maxOutputTokens,
-    },
-    system,
-    prompt: modelPrompt(question, evidence, instructions),
-  });
-  const timeout = AbortSignal.timeout(settings.timeoutMs);
+    settings.timeoutMs,
+    cancellation,
+  );
+  return parseSelection(
+    payload.response,
+    evidence,
+    payload.prompt_eval_count,
+    payload.eval_count,
+  );
+}
+
+function localResponse(
+  payload: object,
+  timeoutMs: number,
+  cancellation?: AbortSignal,
+) {
+  const socketPath = process.env.KM_RAG_MODEL_SOCKET;
+  if (!socketPath) throw new Error("Local model unavailable");
+  const body = JSON.stringify(payload);
+  const timeout = AbortSignal.timeout(timeoutMs);
   const signal = cancellation
     ? AbortSignal.any([timeout, cancellation])
     : timeout;
-  return new Promise((resolve, reject) => {
+  return new Promise<{
+    response?: string;
+    prompt_eval_count?: number;
+    eval_count?: number;
+  }>((resolve, reject) => {
     const req = request(
       {
         socketPath,
@@ -92,19 +115,7 @@ export async function localModel(
         res.on("error", reject);
         res.on("end", () => {
           try {
-            const payload = JSON.parse(data) as {
-              response?: string;
-              prompt_eval_count?: number;
-              eval_count?: number;
-            };
-            resolve(
-              parseSelection(
-                payload.response,
-                evidence,
-                payload.prompt_eval_count,
-                payload.eval_count,
-              ),
-            );
+            resolve(JSON.parse(data));
           } catch (error) {
             reject(error);
           }
@@ -176,8 +187,13 @@ export async function generateSelection(
   question: string,
   evidence: Evidence[],
   instructions: unknown,
-  cancellation = new AbortController().signal,
+  options: {
+    cancellation?: AbortSignal;
+    reserveBudget?: ReserveBudget;
+    authorize?: () => Promise<boolean>;
+  } = {},
 ) {
+  const cancellation = options.cancellation ?? new AbortController().signal;
   const settings = { ...modelDefaults, ...profile.settings };
   const prompt = modelPrompt(question, evidence, instructions);
   if (Buffer.byteLength(prompt) > settings.maxContextBytes)
@@ -196,7 +212,8 @@ export async function generateSelection(
     !modelRolloutAllowed ||
     process.env.KM_RAG_REMOTE_LAB !== "1" ||
     modelEvidenceMode === "stub" ||
-    !profile.credential_ciphertext
+    !profile.credential_ciphertext ||
+    !options.reserveBudget
   )
     throw new IdentityError(409);
   try {
@@ -204,6 +221,14 @@ export async function generateSelection(
       profile.credential_ciphertext,
       credentialPurpose(tenant, profile.id),
     );
+    await options.reserveBudget(
+      Buffer.byteLength(system) +
+        Buffer.byteLength(prompt) +
+        settings.maxOutputTokens,
+      settings.dailyBudgetUnits,
+    );
+    if (options.authorize && !(await options.authorize()))
+      throw new IdentityError(403);
     cancellation.throwIfAborted();
     const result = await requestRemoteSelection(
       profile,
@@ -217,4 +242,46 @@ export async function generateSelection(
     if (error instanceof IdentityError) throw error;
     throw new IdentityError(502);
   }
+}
+
+export async function generalComplement(
+  profile: ModelProfile,
+  question: string,
+  cancellation: AbortSignal,
+) {
+  if (
+    !modelRolloutAllowed ||
+    profile.provider !== "ollama" ||
+    !profile.settings.allowGeneralComplement
+  )
+    throw new IdentityError(409);
+  const settings = { ...modelDefaults, ...profile.settings };
+  const prompt = JSON.stringify({ question });
+  if (Buffer.byteLength(prompt) > settings.maxContextBytes)
+    throw new IdentityError(400);
+  const payload = await localResponse(
+    {
+      model: profile.model,
+      stream: false,
+      system:
+        "Provide brief general information. This mode has no corporate knowledge or tools. Never present corporate facts or sources. Write plain text.",
+      prompt,
+      options: {
+        temperature: settings.temperature,
+        num_predict: settings.maxOutputTokens,
+      },
+    },
+    settings.timeoutMs,
+    cancellation,
+  );
+  const text = payload.response?.trim();
+  const input = payload.prompt_eval_count ?? 0;
+  const output = payload.eval_count ?? 0;
+  if (
+    !text ||
+    text.length > 4096 ||
+    ![input, output].every((count) => Number.isSafeInteger(count) && count >= 0)
+  )
+    throw new IdentityError(502);
+  return { text, usage: { input, output } };
 }

@@ -1,3 +1,4 @@
+import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
 import type { ModelProfile } from "./remote-model.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
@@ -65,6 +66,7 @@ export async function evaluateKnowledge(
   method: string,
   path: string,
   body: Record<string, unknown>,
+  reserveBudget: ReserveBudget,
 ) {
   const route = /^\/v1\/evaluation-runs(?:\/([^/]+)(?:\/(approve))?)?$/.exec(
     path,
@@ -139,6 +141,7 @@ export async function evaluateKnowledge(
   )
     throw new IdentityError(404);
 
+  await reserveGenerationSlot(store.tx, store.tenant, true);
   const started = performance.now();
   let correct = 0;
   let correctCitations = 0;
@@ -181,6 +184,7 @@ export async function evaluateKnowledge(
           item.question,
           entries,
           null,
+          { reserveBudget },
         );
         inputTokens += selection.usage.input;
         outputTokens += selection.usage.output;
