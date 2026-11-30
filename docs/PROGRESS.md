@@ -515,3 +515,6 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 
 - O despacho de avisos usa opt-in por categoria e vínculo, fila persistente e reautorização antes do envio. O aviso externo é genérico, sem título ou prévia de documento. Ensaios reais de consentimento, templates e janelas continuam associados aos transportes oficiais.
 - O serviço local de mídia também aceita visão por `llama-mtmd-cli` com caminhos absolutos em `KM_CHANNEL_VISION_MODEL` e `KM_CHANNEL_VISION_PROJECTOR`. A contabilização por organização guarda tipo de processamento, bytes e duração, sem guardar os arquivos originais.
+- Grupos só recebem resposta quando o adaptador confirma a lista completa de destinatários, cada integrante tem vínculo ativo e a recuperação e a entrega revalidam cada fonte para todos. Quando a prova falha, a orientação para usar mensagem privada é genérica.
+- As tentativas de envio são reservadas antes do efeito externo; uma interrupção deixa estado incerto auditável em vez de reenvio automático. Recibos verificados atualizam o estado sem regressão. Instalações podem restringir a distribuição a link ou bloqueio.
+- Engatados os eventos de menção, responsabilidade, publicação, acompanhamento, prazo, lacuna, falha de indexação e orçamento. A contribuição confirmada de anexo cria rascunho restrito pelo fluxo Wiki.

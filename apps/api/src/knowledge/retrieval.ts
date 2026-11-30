@@ -35,6 +35,9 @@ class Retrieval {
     private readonly store: EditorStore,
     private readonly stillAuthenticated: () => Promise<boolean>,
     private readonly channel = "web",
+    private readonly audienceAllows: (
+      page: string,
+    ) => Promise<boolean> = async () => true,
   ) {}
 
   async epoch() {
@@ -69,7 +72,7 @@ class Retrieval {
         )
           return false;
       }
-      return this.stillAuthenticated();
+      return (await this.audienceAllows(page)) && this.stillAuthenticated();
     }
     return (
       (await this.store.can("knowledge.query", page)) &&
@@ -319,6 +322,7 @@ export async function knowledge(
   allowRemote = true,
   previousQuestion = "",
   channel = "web",
+  audienceAllows?: (page: string) => Promise<boolean>,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/model-options") {
@@ -339,7 +343,12 @@ export async function knowledge(
   }
   if (method === "GET" && path === "/v1/knowledge/usage")
     return readKnowledgeUsage(store);
-  const retrieval = new Retrieval(store, stillAuthenticated, channel);
+  const retrieval = new Retrieval(
+    store,
+    stillAuthenticated,
+    channel,
+    audienceAllows,
+  );
   const reference =
     /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
   if (method === "GET" && reference)

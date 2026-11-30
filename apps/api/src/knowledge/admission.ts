@@ -22,6 +22,11 @@ export function modelBudget(
         set reserved_units=knowledge_model_budget.reserved_units+excluded.reserved_units
         where knowledge_model_budget.reserved_units+excluded.reserved_units <= ${limit}::bigint
         returning reserved_units`.execute(tx);
+      if (!result.rows.length) {
+        await sql`select km.record_channel_notice(m.tenant_id,m.id,
+          'budget:'||(clock_timestamp() at time zone 'UTC')::date,'budget',true,null)
+          from km.memberships m where m.admin and m.state='active'`.execute(tx);
+      }
       return result.rows.length === 1;
     });
     if (!allowed) throw new IdentityError(429);

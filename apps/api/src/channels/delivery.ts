@@ -14,6 +14,7 @@ type Envelope = {
 };
 type Delivery = Envelope & { id: string; link_id: string; destination: string };
 type Reply = { reference: string };
+export type GroupAudience = { thread: string; subjects: readonly string[] };
 export type Outcome = "sent" | "denied" | "retry" | "uncertain";
 
 // Domain processing writes through the supplied transaction. External delivery
@@ -30,7 +31,7 @@ export interface ChannelRuntime {
     principal: Principal,
     reference: string,
     destination: string,
-  ): Promise<string | null>;
+  ): Promise<string | { text: string; group: GroupAudience } | null>;
   send(
     tenant: string,
     installation: string,
@@ -38,6 +39,7 @@ export interface ChannelRuntime {
     destination: string,
     immutableKey: string,
     text: string,
+    group?: GroupAudience,
   ): Promise<Outcome>;
 }
 
@@ -173,14 +175,32 @@ export class ChannelDelivery {
   }
 
   async sendNext(tenant: string) {
-    return this.db.inTenant(id(tenant), async (tx) => {
+    const fence = randomUUID();
+    const claimed = await this.db.inTenant(id(tenant), async (tx) => {
+      await sql`update km.channel_outbox set state='uncertain',finished_at=clock_timestamp(),
+        send_fence=null,send_until=null,attempts=attempts+1
+        where state='sending' and send_until<=clock_timestamp()`.execute(tx);
+      return (
+        await sql<{ id: string }>`with candidate as (
+        select id from km.channel_outbox where state='pending' and due_at<=clock_timestamp()
+        order by due_at,id limit 1 for update skip locked
+      ) update km.channel_outbox o set state='sending',send_fence=${fence},
+        send_until=clock_timestamp()+interval '2 minutes' from candidate
+        where o.id=candidate.id returning o.id`.execute(tx)
+      ).rows[0];
+    });
+    if (!claimed) return false;
+    // Persist the attempt before touching the provider. A lost process must
+    // leave uncertainty visible, even when the provider has no deduplication.
+    return this.db.inTenant(tenant, async (tx) => {
       const row = (
         await sql<Delivery & { expired: boolean }>`
         select *,expires_at<=clock_timestamp() expired from km.channel_outbox
-        where state='pending' and due_at<=clock_timestamp()
-        order by due_at,id limit 1 for update skip locked`.execute(tx)
+        where id=${claimed.id} and send_fence=${fence} and state='sending'
+        and send_until>clock_timestamp() for update`.execute(tx)
       ).rows[0];
       if (!row) return false;
+      const started = performance.now();
       let outcome: Outcome = "denied";
       await sql`savepoint channel_send`.execute(tx);
       try {
@@ -207,7 +227,8 @@ export class ChannelDelivery {
               row.generation,
               row.destination,
               row.id,
-              text,
+              typeof text === "string" ? text : text.text,
+              typeof text === "string" ? undefined : text.group,
             );
         }
       } catch {
@@ -221,7 +242,13 @@ export class ChannelDelivery {
             ? "dead"
             : "pending"
           : outcome;
-      await sql`update km.channel_outbox set state=${state},attempts=attempts+1,
+      await sql`insert into km.channel_delivery_attempts(tenant_id,delivery_id,attempt,outcome,duration_ms)
+        select ${tenant},${row.id},coalesce(max(attempt),0)+1,${outcome},${Math.round(performance.now() - started)}
+        from km.channel_delivery_attempts where delivery_id=${row.id}`.execute(
+        tx,
+      );
+      await sql`update km.channel_outbox set state=${state},attempts=attempts+1,send_fence=null,send_until=null,
+        provider_status=case when ${state}='sent' then coalesce(provider_status,'accepted') else provider_status end,
         due_at=clock_timestamp()+make_interval(secs=>${delay(row.attempts)}),
         finished_at=case when ${state}<>'pending' then clock_timestamp() end,
         payload=case when ${state} in ('sent','denied') then '' else payload end

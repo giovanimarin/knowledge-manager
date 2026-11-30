@@ -1,3 +1,4 @@
+import { Wiki } from "../wiki/wiki.js";
 import { assess } from "../identity/policy.js";
 import { Lifecycle } from "../editor/lifecycle.js";
 import { randomUUID } from "node:crypto";
@@ -12,11 +13,14 @@ import type { ChannelRuntime, Principal } from "./delivery.js";
 type Bound = Extract<Actor, { kind: "member" }>["member"] & {
   tenant_id: string;
   provider: Provider;
+  distribution: "public" | "link" | "blocked";
+  installation_id: string;
+  provider_subject: string;
 };
 
 async function identity(tx: TenantTransaction, principal: Principal) {
   return (
-    await sql<Bound>`select m.*,i.provider,l.id session_id,false stepped_up,
+    await sql<Bound>`select m.*,i.provider,i.distribution,l.installation_id,l.provider_subject,l.id session_id,false stepped_up,
      (o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,o.require_sso
      from km.channel_links l join km.channel_installations i
        on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
@@ -32,6 +36,9 @@ async function identity(tx: TenantTransaction, principal: Principal) {
   ).rows[0];
 }
 
+const usePrivate =
+  "Para continuar, envie sua mensagem diretamente ao Knowledge Manager.";
+
 export class ChannelConversations implements ChannelRuntime {
   private readonly chat: Chat;
 
@@ -43,8 +50,61 @@ export class ChannelConversations implements ChannelRuntime {
       installation: string,
       reference: string,
     ) => Promise<{ filename: string; contentType: string; bytes: Buffer }>,
+    private readonly readAudience: (
+      tenant: string,
+      installation: string,
+      thread: string,
+    ) => Promise<readonly string[] | null>,
   ) {
     this.chat = new Chat(sessions);
+  }
+
+  private async audience(tx: TenantTransaction, member: Bound, thread: string) {
+    const raw = await this.readAudience(
+      member.tenant_id,
+      member.installation_id,
+      thread,
+    );
+    if (!raw || raw.length < 2 || raw.length > 20) return null;
+    const subjects = [...new Set(raw)].sort();
+    if (
+      subjects.length !== raw.length ||
+      !subjects.includes(member.provider_subject)
+    )
+      return null;
+    const links = (
+      await sql<Principal>`select id link_id,member_id from km.channel_links
+      where installation_id=${member.installation_id} and provider_subject=any(${subjects}::text[])
+        and revoked_at is null and expires_at>clock_timestamp()`.execute(tx)
+    ).rows;
+    if (links.length !== subjects.length) return null;
+    for (const link of links) if (!(await identity(tx, link))) return null;
+    const allows = async (page: string) => {
+      for (const link of links) {
+        const recipient = await identity(tx, link);
+        if (!recipient) return false;
+        for (const action of ["content.read", "knowledge.query"] as const) {
+          if (
+            !(await assess(
+              tx,
+              member.tenant_id,
+              { kind: "member", member: recipient },
+              {
+                action,
+                resource: page,
+                channel: member.provider,
+                purpose: "default",
+                external: true,
+                allowedExternalClassifications: ["public"],
+              },
+            ))
+          )
+            return false;
+        }
+      }
+      return true;
+    };
+    return { subjects, allows };
   }
 
   async process(
@@ -55,12 +115,30 @@ export class ChannelConversations implements ChannelRuntime {
   ) {
     if (
       (event.type !== "message" && event.type !== "action") ||
-      event.direct !== true ||
+      event.direct === undefined ||
       event.attachmentRefs.length > 3
     )
       return null;
     const member = await identity(tx, principal);
-    if (!member) return null;
+    if (!member || member.distribution === "blocked") return null;
+    const originalThread = event.threadId;
+    const collective = event.direct === false;
+    if (
+      collective &&
+      (member.distribution !== "public" ||
+        event.type !== "message" ||
+        event.attachmentRefs.length)
+    )
+      return { reference: "km-use-private" };
+    const audience = collective
+      ? await this.audience(tx, member, originalThread)
+      : null;
+    if (collective && !audience) return { reference: "km-use-private" };
+    // Separate collective and private bindings even if a provider reuses identifiers.
+    event = {
+      ...event,
+      threadId: (collective ? "group:" : "direct:") + originalThread,
+    };
     const store = new EditorStore(tx, member.tenant_id, {
       kind: "member",
       member,
@@ -73,6 +151,56 @@ export class ChannelConversations implements ChannelRuntime {
     );
     if (event.type === "action") {
       if (event.attachmentRefs.length) return null;
+      const contribution = /^contribute:([A-Za-z0-9_-]{43})$/.exec(
+        event.text,
+      )?.[1];
+      if (contribution) {
+        const proof = (
+          await sql<{ attachment_id: string; space_id: string; title: string }>`
+          delete from km.channel_contribution_proofs where link_id=${principal.link_id}
+            and proof_digest=${digest(contribution)} and expires_at>clock_timestamp()
+          returning attachment_id,space_id,title`.execute(tx)
+        ).rows[0];
+        if (
+          !proof ||
+          !(await assess(tx, store.tenant, store.actor, {
+            action: "content.edit",
+            resource: proof.space_id,
+            channel: member.provider,
+            purpose: "default",
+            external: false,
+          }))
+        )
+          return null;
+        const attachment = (
+          await sql<{ text_content: string }>`
+          select a.text_content from km.conversation_attachments a
+          join km.conversations c on (a.tenant_id,a.conversation_id)=(c.tenant_id,c.id)
+          where a.id=${proof.attachment_id} and a.expires_at>clock_timestamp()
+            and c.owner_id=${member.id} and c.deleted_at is null`.execute(tx)
+        ).rows[0];
+        if (!attachment || !(await fresh())) return null;
+        await new Wiki(tx, store.tenant, store.actor).dispatch(
+          "POST",
+          "/v1/wiki/pages",
+          {
+            spaceId: proof.space_id,
+            title: proof.title,
+            classification: "restricted",
+            content: attachment.text_content,
+          },
+          new URLSearchParams(),
+        );
+        await audit(
+          tx,
+          store.tenant,
+          member.id,
+          "channel.contribution.confirm",
+          "success",
+          proof.attachment_id,
+        );
+        return null;
+      }
       const approval = /^review:([A-Za-z0-9_-]{43})$/.exec(event.text)?.[1];
       if (approval) {
         if (!(await fresh())) return null;
@@ -215,6 +343,8 @@ export class ChannelConversations implements ChannelRuntime {
       fresh,
       conversation,
       payload.attachmentIds,
+      audience?.allows,
+      collective ? null : parent,
     );
     if (!answer || !(await fresh())) return null;
     await sql`insert into km.conversation_turns
@@ -224,7 +354,15 @@ export class ChannelConversations implements ChannelRuntime {
       from km.conversations c where c.id=${conversation} and c.owner_id=${member.id} and c.deleted_at is null`.execute(
       tx,
     );
-    return { reference: turn };
+    return {
+      reference: audience
+        ? JSON.stringify({
+            turn,
+            thread: originalThread,
+            subjects: audience.subjects,
+          })
+        : turn,
+    };
   }
 
   async renderAuthorized(
@@ -234,7 +372,7 @@ export class ChannelConversations implements ChannelRuntime {
     destination: string,
   ) {
     const member = await identity(tx, principal);
-    if (!member) return null;
+    if (!member || member.distribution === "blocked") return null;
     const target =
       (
         await sql`select 1 from km.channel_links where id=${principal.link_id}
@@ -243,6 +381,34 @@ export class ChannelConversations implements ChannelRuntime {
         )
       ).rows.length > 0;
     if (!target) return null;
+    if (reference === "km-use-private") return usePrivate;
+    if (reference.startsWith("{")) {
+      if (member.distribution !== "public") return usePrivate;
+      const expected = JSON.parse(reference) as {
+        turn: string;
+        thread: string;
+        subjects: string[];
+      };
+      const audience = await this.audience(tx, member, expected.thread);
+      if (
+        !audience ||
+        JSON.stringify(audience.subjects) !== JSON.stringify(expected.subjects)
+      )
+        return usePrivate;
+      const text = await this.chat.renderChannel(
+        new EditorStore(tx, member.tenant_id, { kind: "member", member }),
+        id(expected.turn),
+        member.provider,
+        async () => !!(await identity(tx, principal)),
+        audience.allows,
+      );
+      return text === null
+        ? usePrivate
+        : {
+            text,
+            group: { thread: expected.thread, subjects: audience.subjects },
+          };
+    }
     const notification = /^km-notification:([a-f0-9-]{36})$/.exec(
       reference,
     )?.[1];
@@ -278,12 +444,15 @@ export class ChannelConversations implements ChannelRuntime {
       if (!(await identity(tx, principal))) return null;
       return "Há uma notificação na central do Knowledge Manager.";
     }
-    const text = await this.chat.renderChannel(
-      new EditorStore(tx, member.tenant_id, { kind: "member", member }),
-      id(reference),
-      member.provider,
-      async () => !!(await identity(tx, principal)),
-    );
+    const text =
+      member.distribution === "public"
+        ? await this.chat.renderChannel(
+            new EditorStore(tx, member.tenant_id, { kind: "member", member }),
+            id(reference),
+            member.provider,
+            async () => !!(await identity(tx, principal)),
+          )
+        : null;
     if (text !== null) return text;
     const origin = process.env.KM_CHANNEL_PUBLIC_ORIGIN;
     if (!origin) return null;

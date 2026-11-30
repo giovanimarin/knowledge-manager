@@ -58,6 +58,20 @@ export class Lifecycle {
         resource: page,
       });
     }
+    if (kind === "published" && publication) {
+      const owner = (
+        await sql<{
+          owner_id: string | null;
+        }>`select owner_id from km.wiki_pages where id=${page}`.execute(this.tx)
+      ).rows[0]?.owner_id;
+      if (owner)
+        await recordNotification(this.tx, this.tenant, owner, {
+          key: "publication:" + publication,
+          category: "publication",
+          critical: false,
+          resource: page,
+        });
+    }
     await audit(
       this.tx,
       this.tenant,

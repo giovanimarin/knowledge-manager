@@ -1,3 +1,4 @@
+import { recordNotification } from "../channels/notifications.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
@@ -177,11 +178,17 @@ export class Chat {
     fresh: AuthCheck,
     conversation: string,
     attachments: string[],
+    audienceAllows?: (page: string) => Promise<boolean>,
+    parent?: string | null,
   ) {
     if (!(await fresh())) return null;
     const privateContext = attachments.length
       ? await this.attachments(store, conversation, attachments)
       : "";
+    const previousQuestion =
+      parent && (await this.renderChannel(store, parent, channel, fresh))
+        ? (await this.turn(store, parent)).payload.message.slice(0, 300)
+        : "";
     return (await knowledge(
       store,
       "POST",
@@ -192,8 +199,9 @@ export class Chat {
       modelBudget(this.sessions.dependencies, store.tenant),
       privateContext,
       false,
-      "",
+      previousQuestion,
       channel,
+      audienceAllows,
     )) as Answer;
   }
 
@@ -202,6 +210,7 @@ export class Chat {
     key: string,
     channel: string,
     fresh: AuthCheck,
+    audienceAllows?: (page: string) => Promise<boolean>,
   ) {
     let turn: Turn;
     try {
@@ -238,6 +247,7 @@ export class Chat {
           false,
           "",
           channel,
+          audienceAllows,
         );
       }
     } catch (error) {
@@ -511,6 +521,15 @@ export class Chat {
           await sql`update km.conversation_turns set feedback=${body.value} where id=${key}`.execute(
             store.tx,
           );
+          if (body.value === "unhelpful" && store.member)
+            await recordNotification(store.tx, store.tenant, store.member, {
+              key: "knowledge-gap:" + key,
+              category: "gap",
+              critical: false,
+              ...(record.payload.scope
+                ? { resource: record.payload.scope }
+                : {}),
+            });
           return { feedback: body.value };
         }
       }
