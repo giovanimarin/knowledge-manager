@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { retryDelivery } from "./api/dist/channels/delivery.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -216,16 +217,7 @@ try {
   assert.equal(sends, before + 1);
   assert.equal(await channels.delivery.sendNext(tenant), false);
 
-  const elapseCooldown = () =>
-    scoped(async (tx) => {
-      await sql`update km.channel_delivery_attempts set occurred_at=occurred_at-interval '2 minutes'`.execute(
-        tx,
-      );
-      await sql`update km.channel_outbox set due_at=now() where installation_id=${installation} and state='pending'`.execute(
-        tx,
-      );
-    });
-  await elapseCooldown();
+  await pause(61_000);
   await receive("after-probe");
   assert.equal(await channels.delivery.processNext(tenant), true);
   failTransport = true;
@@ -237,7 +229,7 @@ try {
   assert.equal(sends, before + 1);
   assert.equal(await channels.delivery.sendNext(tenant), false);
 
-  await elapseCooldown();
+  await pause(61_000);
   failTransport = false;
   before = sends;
   assert.equal(await channels.delivery.sendNext(tenant), true);
