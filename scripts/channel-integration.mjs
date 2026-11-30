@@ -34,7 +34,7 @@ const channels = new Channels(new Sessions(db), {
 });
 
 const scoped = (action) => db.inTenant(tenant, action);
-const receive = (key) =>
+const receive = (key, fields = {}) =>
   channels.receive(
     tenant,
     installation,
@@ -47,6 +47,7 @@ const receive = (key) =>
         direct: true,
         attachmentRefs: [],
         text: "Qual é a evidência autorizada?",
+        ...fields,
       }),
     ),
     { "x-test-source": "signed-fixture" },
@@ -91,6 +92,29 @@ try {
   assert.equal(deliveryKeys.length, 2);
   assert.equal(deliveryKeys[0], deliveryKeys[1]);
 
+  await receive("interrupted");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const interrupted = await scoped(async (tx) => {
+    const { rows } =
+      await sql`update km.channel_outbox set state='sending',send_fence=${randomUUID()},
+        send_until=now()-interval '1 second' where installation_id=${installation}
+        and provider_event_id='interrupted' returning id`.execute(tx);
+    return rows[0].id;
+  });
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  await receive("late-confirmation", {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "delivered" },
+  });
+  const acknowledged = await scoped((tx) =>
+    sql`select state,provider_status from km.channel_outbox where id=${interrupted}`.execute(
+      tx,
+    ),
+  );
+  assert.deepEqual(acknowledged.rows, [
+    { state: "sent", provider_status: "delivered" },
+  ]);
+
   await receive("revocation");
   assert.equal(await channels.delivery.processNext(tenant), true);
   await scoped((tx) =>
@@ -107,7 +131,7 @@ try {
   );
   assert.deepEqual(
     states.rows.map(({ state }) => state),
-    ["denied", "sent"],
+    ["denied", "sent", "sent"],
   );
   console.log(
     "C6: dedup, turno C4, retry idempotente e revogação comprovados no banco descartável",

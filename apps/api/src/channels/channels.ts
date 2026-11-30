@@ -244,9 +244,12 @@ export class Channels {
           !["delivered", "read", "failed"].includes(receipt.status)
         )
           throw new IdentityError(400);
-        await sql`update km.channel_outbox set provider_status=${receipt.status}
+        await sql`update km.channel_outbox set provider_status=${receipt.status},
+          state=case when state='uncertain' then
+            case when ${receipt.status}='failed' then 'dead' else 'sent' end else state end,
+          payload=case when ${receipt.status} in ('delivered','read') then '' else payload end
           where id=${id(receipt.deliveryId)} and installation_id=${installation}
-            and generation=${config.generation} and state='sent'
+            and generation=${config.generation} and state in ('sent','uncertain')
             and (provider_status is null or provider_status='accepted'
               or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
           tx,

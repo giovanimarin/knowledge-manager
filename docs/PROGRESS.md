@@ -518,3 +518,17 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 - Grupos só recebem resposta quando o adaptador confirma a lista completa de destinatários, cada integrante tem vínculo ativo e a recuperação e a entrega revalidam cada fonte para todos. Quando a prova falha, a orientação para usar mensagem privada é genérica.
 - As tentativas de envio são reservadas antes do efeito externo; uma interrupção deixa estado incerto auditável em vez de reenvio automático. Recibos verificados atualizam o estado sem regressão. Instalações podem restringir a distribuição a link ou bloqueio.
 - Engatados os eventos de menção, responsabilidade, publicação, acompanhamento, prazo, lacuna, falha de indexação e orçamento. A contribuição confirmada de anexo cria rascunho restrito pelo fluxo Wiki.
+
+### Balanço da integração
+
+No head `e827d36`, a regressão obrigatória aprovou as migrações e o smoke C6 com PostgreSQL, turno C4, deduplicação, retry com chave estável e revogação antes do envio. A confirmação coletiva depende de a API oficial do adaptador comprovar a lista de destinatários no envio.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | 10/12 subtarefas, N1 3/4, N2 4/4, N3 3/4. |
+| Automação essencial | Três checks aprovados em `e827d36`. O teste de integração usa transporte descartável. |
+| Homologação funcional | Pendente com provedores e modelos locais em ambiente real. |
+| Segurança real | G4 pendente. Validação oficial de destinatários e eventos depende do adaptador. |
+| Prontidão produtiva | Pendente. Instalações externas desabilitadas. |
+
+Pendências de engenharia para concluir os dois itens restantes: conciliação operacional de estado incerto, circuit breaker e política de retenção da fila; unidades multimodais reais, envio direto de mídias autorizado e janelas de avisos por empresa. Este PR mantém o PKG-10 sem início.
