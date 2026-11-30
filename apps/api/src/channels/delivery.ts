@@ -210,12 +210,24 @@ export class ChannelDelivery {
   async sendNext(tenant: string) {
     const fence = randomUUID();
     const claimed = await this.db.inTenant(id(tenant), async (tx) => {
-      await sql`update km.channel_outbox set state='uncertain',finished_at=clock_timestamp(),
-        send_fence=null,send_until=null,attempts=attempts+1
-        where state='sending' and send_until<=clock_timestamp()`.execute(tx);
+      await sql`with expired as (
+        update km.channel_outbox set state='uncertain',finished_at=clock_timestamp(),
+          send_fence=null,send_until=null,attempts=attempts+1
+          where state='sending' and send_until<=clock_timestamp()
+          returning tenant_id,id
+      )
+      insert into km.channel_delivery_attempts(tenant_id,delivery_id,attempt,outcome,duration_ms)
+      select e.tenant_id,e.id,coalesce(max(a.attempt),0)+1,'uncertain',0
+      from expired e left join km.channel_delivery_attempts a
+        on (a.tenant_id,a.delivery_id)=(e.tenant_id,e.id)
+      group by e.tenant_id,e.id`.execute(tx);
       const candidate = (
-        await sql<{ id: string; installation_id: string }>`
-        select o.id,o.installation_id from km.channel_outbox o
+        await sql<{
+          id: string;
+          installation_id: string;
+          generation: number;
+        }>`
+        select o.id,o.installation_id,o.generation from km.channel_outbox o
         where o.state='pending' and o.due_at<=clock_timestamp()
           and not exists(select 1 from km.channel_outbox peer
             where peer.installation_id=o.installation_id and peer.state='sending')
@@ -229,18 +241,24 @@ export class ChannelDelivery {
         )
       ).rows[0];
       if (!slot?.locked) return undefined;
-      const unhealthy = (
-        await sql<{
-          open: boolean;
-        }>`select count(*)>=5 open from km.channel_delivery_attempts a
-        join km.channel_outbox o on (o.tenant_id,o.id)=(a.tenant_id,a.delivery_id)
-        where o.installation_id=${candidate.installation_id}
-          and a.outcome in ('retry','uncertain') and a.occurred_at>clock_timestamp()-interval '1 minute'`.execute(
+      // Keep the circuit open until a single probe succeeds. A failed probe
+      // moves the cooldown forward even after the earlier failures age out.
+      const circuit = (
+        await sql<{ resume_at: Date }>`with recent as (
+          select a.outcome,a.occurred_at from km.channel_delivery_attempts a
+          join km.channel_outbox o on (o.tenant_id,o.id)=(a.tenant_id,a.delivery_id)
+          where o.tenant_id=${tenant} and o.installation_id=${candidate.installation_id}
+            and o.generation=${candidate.generation} and a.outcome in ('retry','uncertain','sent')
+          order by a.occurred_at desc,a.delivery_id,a.attempt desc limit 5
+        )
+        select max(occurred_at)+interval '1 minute' resume_at from recent
+        having count(*)=5 and bool_and(outcome<>'sent')
+          and max(occurred_at)+interval '1 minute'>clock_timestamp()`.execute(
           tx,
         )
-      ).rows[0]?.open;
-      if (unhealthy) {
-        await sql`update km.channel_outbox set due_at=clock_timestamp()+interval '30 seconds'
+      ).rows[0];
+      if (circuit) {
+        await sql`update km.channel_outbox set due_at=greatest(due_at,${circuit.resume_at})
           where id=${candidate.id}`.execute(tx);
         return undefined;
       }

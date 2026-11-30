@@ -542,3 +542,7 @@ A unidade de execução passa a ser uma feature pequena, com aceite funcional po
 Um recibo autenticado de entrega ou leitura encerra a tentativa incerta e cancela um retry já agendado para a mesma chave. O recibo genérico de falha não comprova que a tentativa incerta pode ser reenviada. Instalação, geração e isolamento do tenant continuam obrigatórios. A regressão em `scripts/channel-integration.mjs` cobre falha ambígua, recibo repetido, ordem de entrega/leitura e confirmação recebida antes do retry, usando PostgreSQL real e transporte descartável. Próxima feature na fila: F09-A2, circuit breaker.
 
 Evidência F09-A1: [clean smoke aprovado](https://github.com/giovanimarin/knowledge-manager/actions/runs/46520750131/job/142208537904) no SHA `4dfe2ff6aced7dc0e9e4571764cae0e9308f0532`. O teste confirmou que falha ambígua não autoriza reenvio, leitura não regride após recibo antigo e recibo positivo cancela o retry antes de outro despacho. O check global de formatação permanece pendente. A próxima feature é **F09-A2 — Circuit breaker**.
+
+### F09-A2 — Circuit breaker de canal
+
+O histórico persistido de tentativas controla o circuito por empresa, instalação e geração. Cinco falhas consecutivas pausam envios por um minuto. Após a pausa, o fence da outbox permite uma sonda por instalação. Falha na sonda reinicia a pausa e sucesso fecha o circuito. A regressão PostgreSQL usa duas empresas com o mesmo identificador de instalação e avança o relógio da fixture para verificar a recuperação sem espera. Próxima feature: F09-A3 — Retenção.

@@ -10,13 +10,14 @@ import { seal } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
 
 assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
-const [, , tenant, member] = process.argv;
+const [, , tenant, member, otherTenant] = process.argv;
 const db = new Dependencies();
 const installation = randomUUID();
 const link = randomUUID();
 const subject = "channel-smoke-subject";
 let sends = 0;
 let retryNext = false;
+let failTransport = false;
 const deliveryKeys = [];
 const channels = new Channels(new Sessions(db), {
   slack: {
@@ -31,6 +32,7 @@ const channels = new Channels(new Sessions(db), {
       assert.ok(text.length > 0);
       deliveryKeys.push(key);
       sends++;
+      if (failTransport) return "uncertain";
       const retry = sends === 1 || retryNext;
       retryNext = false;
       return retry ? "retry" : "sent";
@@ -39,9 +41,9 @@ const channels = new Channels(new Sessions(db), {
 });
 
 const scoped = (action) => db.inTenant(tenant, action);
-const receive = (key, fields = {}) =>
+const receive = (key, fields = {}, organization = tenant) =>
   channels.receive(
-    tenant,
+    organization,
     installation,
     Buffer.from(
       JSON.stringify({
@@ -58,22 +60,26 @@ const receive = (key, fields = {}) =>
     { "x-test-source": "signed-fixture" },
   );
 
-try {
+async function seed(organization, owner) {
   const credential = await seal(
     "disposable-lab-credential",
-    `channel-credential:${tenant}:${installation}`,
+    `channel-credential:${organization}:${installation}`,
   );
-  await scoped(async (tx) => {
+  await db.inTenant(organization, async (tx) => {
     await sql`insert into km.channel_installations(tenant_id,id,provider,name,credential,link_days,active)
-      values(${tenant},${installation},'slack','Smoke C6',${credential},30,true)`.execute(
+      values(${organization},${installation},'slack','Smoke C6',${credential},30,true)`.execute(
       tx,
     );
     await sql`insert into km.channel_links
       (tenant_id,id,installation_id,member_id,proof_digest,proof_until,provider_subject,expires_at)
-      values(${tenant},${link},${installation},${member},'unused',now(),${subject},now()+interval '1 day')`.execute(
+      values(${organization},${link},${installation},${owner},'unused',now(),${subject},now()+interval '1 day')`.execute(
       tx,
     );
   });
+}
+
+try {
+  await seed(tenant, member);
 
   assert.deepEqual(await receive("first"), {
     accepted: true,
@@ -177,8 +183,80 @@ try {
   console.log(
     "C6: dedup, turno C4, retry idempotente e revogação comprovados no banco descartável",
   );
+  await remove(tenant);
+  await seed(tenant, member);
+  const otherMember = await db.inTenant(otherTenant, async (tx) => {
+    const { rows } =
+      await sql`select id from km.memberships where admin and state='active' limit 1`.execute(
+        tx,
+      );
+    return rows[0].id;
+  });
+  await seed(otherTenant, otherMember);
+
+  // Five failures in A open the circuit. Each event is acknowledged and
+  // processed independently, with the adapter as the only test double.
+  failTransport = true;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await receive("breaker-" + attempt);
+    assert.equal(await channels.delivery.processNext(tenant), true);
+    assert.equal(await channels.delivery.sendNext(tenant), true);
+  }
+  await receive("probe");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  let before = sends;
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, before);
+
+  // B deliberately uses the same installation UUID and remains healthy.
+  failTransport = false;
+  await receive("other-tenant", {}, otherTenant);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), true);
+  assert.equal(sends, before + 1);
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+
+  const elapseCooldown = () =>
+    scoped(async (tx) => {
+      await sql`update km.channel_delivery_attempts set occurred_at=occurred_at-interval '2 minutes'`.execute(
+        tx,
+      );
+      await sql`update km.channel_outbox set due_at=now() where installation_id=${installation} and state='pending'`.execute(
+        tx,
+      );
+    });
+  await elapseCooldown();
+  await receive("after-probe");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  failTransport = true;
+  before = sends;
+  await Promise.all([
+    channels.delivery.sendNext(tenant),
+    channels.delivery.sendNext(tenant),
+  ]);
+  assert.equal(sends, before + 1);
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+
+  await elapseCooldown();
+  failTransport = false;
+  before = sends;
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  await receive("recovered");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(sends, before + 2);
+  console.log("F09-A2: abertura, pausa, sonda única, recuperação e isolamento aprovados");
 } finally {
-  await scoped(async (tx) => {
+  try {
+    await remove(tenant);
+    await remove(otherTenant);
+  } finally {
+    await db.close();
+  }
+}
+
+async function remove(organization) {
+  await db.inTenant(organization, async (tx) => {
     const threads =
       await sql`delete from km.channel_threads where installation_id=${installation}
       returning conversation_id`.execute(tx);
@@ -201,5 +279,4 @@ try {
       tx,
     );
   });
-  await db.close();
 }
