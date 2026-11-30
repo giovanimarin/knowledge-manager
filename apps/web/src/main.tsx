@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { Identity } from "./identity";
+import { Brand } from "./access-design";
 
-function App() {
+function Diagnostics() {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">(
     "loading",
@@ -37,8 +38,7 @@ function App() {
   return (
     <main>
       <header>
-        <strong>Knowledge</strong>
-        <span>Manager</span>
+        <Brand />
       </header>
       <section aria-labelledby="environment">
         <h1 id="environment">Estado do ambiente</h1>
@@ -59,11 +59,13 @@ function App() {
           Verificar novamente
         </button>
       </section>
-      <Identity />
+      <a href="/">Voltar ao acesso</a>
     </main>
   );
 }
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
-createRoot(root).render(<App />);
+createRoot(root).render(
+  location.pathname === "/diagnostico" ? <Diagnostics /> : <Identity />,
+);

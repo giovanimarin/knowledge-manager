@@ -1,3 +1,4 @@
+import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
 import { Wiki } from "./wiki";
@@ -38,7 +39,9 @@ async function call<T>(
     throw new Error(
       response.status === 429
         ? "Muitas tentativas. Aguarde antes de repetir."
-        : "A operação foi recusada. Confira os dados e suas permissões.",
+        : response.status >= 500
+          ? "O serviço está temporariamente indisponível. Tente novamente."
+          : "A operação foi recusada. Confira seus dados de acesso ou o código de verificação.",
     );
   return (await response.json()) as T;
 }
@@ -47,10 +50,29 @@ export function Identity() {
   const [workspace, setWorkspace] = useState<"wiki" | "chat">(() =>
     new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
   );
-  const [organization, setOrganization] = useState("");
+  const [organization, setOrganization] = useState(
+    () => new URLSearchParams(location.search).get("organizacao") ?? "",
+  );
+  const [hasDefault, setHasDefault] = useState(false);
+  const [chooseOrganization, setChooseOrganization] = useState(false);
+  const [notice, setNotice] = useState("");
+  const organizationHint = organization.trim() || (hasDefault ? "local" : "");
+
+  useEffect(() => {
+    const abort = new AbortController();
+    void fetch("/access-context", { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const context: { defaultWorkspace?: boolean } = await response.json();
+        setHasDefault(context.defaultWorkspace === true);
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, []);
   const [showSso, setShowSso] = useState(false);
   const [credentials, setCredentials] = useState<Credentials>();
   const [profile, setProfile] = useState<Profile>();
+  const onboarding = !profile || (profile.mfaRequired && !profile.mfaEnrolled);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [challenge, setChallenge] = useState<string>();
   const [uri, setUri] = useState<string>();
@@ -58,11 +80,14 @@ export function Identity() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
-  const [invitation, setInvitation] = useState("");
+  const [invitation, setInvitation] = useState(
+    () => new URLSearchParams(location.hash.slice(1)).get("convite") ?? "",
+  );
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
     setMessage("");
+    setNotice("");
     try {
       await operation();
     } catch (error) {
@@ -109,29 +134,52 @@ export function Identity() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void run(async () => {
-      const result = await call<Login>(
-        "/sessions",
-        "POST",
-        Object.fromEntries(data),
-      );
+      const result = await call<Login>("/sessions", "POST", {
+        ...Object.fromEntries(data),
+        orgHint: organizationHint,
+      });
       if ("challenge" in result) setChallenge(result.challenge);
       else await load(result);
     });
   }
 
-  return (
-    <section aria-labelledby="identity-title">
-      <h2 id="identity-title">Acesso à organização</h2>
-      {message && <p role="alert">{message}</p>}
+  const content = (
+    <section className="km-access" aria-labelledby="identity-title">
+      <h1 id="identity-title">
+        {onboarding
+          ? profile || challenge
+            ? "Verificação de acesso"
+            : "Entrar"
+          : "Área de trabalho"}
+      </h1>
+      {message && (
+        <p className="km-alert" role="alert">
+          {message}
+        </p>
+      )}
+      {busy && <p role="status">Aguarde…</p>}
+      {notice && <p role="status">{notice}</p>}
       {!credentials && !challenge && (
         <form onSubmit={login}>
-          <label>
-            Identificador da organização{" "}
+          <label hidden={hasDefault && !chooseOrganization && !organization}>
+            Organização{" "}
             <input
               name="orgHint"
+              aria-label="Identificador da organização"
+              placeholder="Link ou código de acesso"
               value={organization}
-              onChange={(event) => setOrganization(event.currentTarget.value)}
-              required
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                try {
+                  const link = new URL(value);
+                  setOrganization(
+                    link.searchParams.get("organizacao") ?? value,
+                  );
+                } catch {
+                  setOrganization(value);
+                }
+              }}
+              required={!hasDefault}
               autoComplete="off"
             />
           </label>
@@ -149,9 +197,18 @@ export function Identity() {
             />
           </label>
           <button disabled={busy}>Entrar</button>
+          {hasDefault && !chooseOrganization && !organization && (
+            <button
+              className="km-secondary"
+              type="button"
+              onClick={() => setChooseOrganization(true)}
+            >
+              Usar outra organização
+            </button>
+          )}
         </form>
       )}
-      {!credentials && !challenge && <SsoLogin tenant={organization} />}
+      {!credentials && !challenge && <SsoLogin tenant={organizationHint} />}
       {challenge && (
         <form
           onSubmit={(event) => {
@@ -193,7 +250,12 @@ export function Identity() {
           <p>
             {profile.name} · {profile.email}
           </p>
-          <p>Organização: {profile.tenant}</p>
+          {profile.mfaRequired && !profile.mfaEnrolled && (
+            <p>
+              Sua organização exige autenticação em dois fatores. Configure um
+              aplicativo autenticador para liberar a Wiki e o Chat Web.
+            </p>
+          )}
           {!profile.mfaEnrolled && !uri && (
             <button
               disabled={busy}
@@ -232,13 +294,13 @@ export function Identity() {
                   );
                   setUri(undefined);
                   await load(credentials);
+                  setNotice(
+                    "Verificação ativada. Sua área de trabalho está pronta.",
+                  );
                 });
               }}
             >
-              <label>
-                URI para o aplicativo autenticador{" "}
-                <input value={uri} readOnly />
-              </label>
+              <TotpSetup uri={uri} />
               <label>
                 Código de seis dígitos{" "}
                 <input
@@ -371,6 +433,23 @@ export function Identity() {
           )}
           {(!profile.mfaRequired || profile.mfaEnrolled) && (
             <>
+              <button
+                className="km-secondary"
+                onClick={() =>
+                  void run(async () => {
+                    const link = new URL("/", location.origin);
+                    link.searchParams.set("organizacao", profile.tenant);
+                    if (!navigator.clipboard) {
+                      setNotice(link.href);
+                      return;
+                    }
+                    await navigator.clipboard.writeText(link.href);
+                    setNotice("Link da organização copiado.");
+                  })
+                }
+              >
+                Copiar link da organização
+              </button>
               <nav aria-label="Área de trabalho" className="chat-actions">
                 <button
                   aria-pressed={workspace === "wiki"}
@@ -401,7 +480,7 @@ export function Identity() {
         </>
       )}
       {!credentials && !challenge && (
-        <details>
+        <details open={invitation ? true : undefined}>
           <summary>Aceitar convite</summary>
           <form
             onSubmit={(event) => {
@@ -411,13 +490,19 @@ export function Identity() {
               );
               void run(async () => {
                 await call("/invitations/accept", "POST", data);
-                setMessage("Convite aceito. Entre na organização.");
+                setNotice(
+                  "Convite aceito. Entre com seu e-mail e a nova senha.",
+                );
+                const tenant = invitation.split(".")[0];
+                if (tenant) setOrganization(tenant);
+                const loginUrl = location.pathname + location.search;
+                history.replaceState(null, "", loginUrl);
                 setInvitation("");
               });
             }}
           >
             <label>
-              Prova do convite{" "}
+              Código do convite{" "}
               <input
                 value={invitation}
                 onChange={(e) => setInvitation(e.target.value)}
@@ -440,5 +525,19 @@ export function Identity() {
         </details>
       )}
     </section>
+  );
+
+  return (
+    <main className={onboarding ? "km-entry" : "km-workspace"}>
+      <header className="km-header">
+        <Brand />
+      </header>
+      {content}
+      {onboarding && (
+        <footer className="km-footer">
+          <a href="/diagnostico">Diagnóstico</a>
+        </footer>
+      )}
+    </main>
   );
 }

@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const distribution = "/app/site";
+const configuredWorkspace = process.env.KM_ACCESS_DEFAULT_ORG ?? "";
+const defaultWorkspace = /^[a-f0-9-]{36}$/.test(configuredWorkspace)
+  ? configuredWorkspace
+  : "";
 const index = await readFile(join(distribution, "index.html"));
 const assetTypes = {
   js: "text/javascript; charset=utf-8",
@@ -12,7 +16,14 @@ const assetTypes = {
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   if (request.url?.startsWith("/v1/")) {
+    const upstreamPath = new URL(request.url, "http://api:3000");
     const sso = /^\/v1\/sso\//.test(request.url);
+    if (
+      sso &&
+      defaultWorkspace &&
+      upstreamPath.searchParams.get("tenant") === "local"
+    )
+      upstreamPath.searchParams.set("tenant", defaultWorkspace);
     const controller = new AbortController();
     response.once("close", () => controller.abort());
     const abort = AbortSignal.any([
@@ -67,15 +78,35 @@ const server = createServer(async (request, response) => {
         const value = request.headers[name];
         if (typeof value === "string") headers[name] = value;
       }
-      const upstream = await fetch(`http://api:3000${request.url}`, {
-        method: request.method,
-        headers,
-        ...(request.method === "GET" || request.method === "HEAD"
-          ? {}
-          : { body: Buffer.concat(chunks) }),
-        signal: abort,
-        redirect: sso ? "manual" : "error",
-      });
+      let body = Buffer.concat(chunks);
+      if (
+        defaultWorkspace &&
+        request.method === "POST" &&
+        upstreamPath.pathname === "/v1/sessions" &&
+        headers["content-type"]?.startsWith("application/json")
+      ) {
+        try {
+          const supplied = JSON.parse(body.toString("utf8"));
+          if (supplied?.orgHint === "local")
+            body = Buffer.from(
+              JSON.stringify({ ...supplied, orgHint: defaultWorkspace }),
+            );
+        } catch {
+          // Forward malformed input to the existing API validation.
+        }
+      }
+      const upstream = await fetch(
+        `http://api:3000${upstreamPath.pathname}${upstreamPath.search}`,
+        {
+          method: request.method,
+          headers,
+          ...(request.method === "GET" || request.method === "HEAD"
+            ? {}
+            : { body }),
+          signal: abort,
+          redirect: sso ? "manual" : "error",
+        },
+      );
       const forwarded = { "Cache-Control": "no-store" };
       if (sso) {
         const location = upstream.headers.get("location");
@@ -131,6 +162,7 @@ const server = createServer(async (request, response) => {
   }
   const path = request.url?.split("?", 1)[0];
   if (
+    path === "/licenses/qrcode-MIT.txt" ||
     path === "/licenses/khroma-MIT.txt" ||
     path === "/licenses/DOMPurify-Apache-2.0.txt"
   ) {
@@ -139,7 +171,22 @@ const server = createServer(async (request, response) => {
       .end(await readFile(join(distribution, path)));
     return;
   }
-  if (path === "/") {
+  if (path === "/access-context") {
+    response
+      .writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      })
+      .end(JSON.stringify({ defaultWorkspace: Boolean(defaultWorkspace) }));
+    return;
+  }
+  if (path === "/vendor/qrcode.js") {
+    response
+      .writeHead(200, { "Content-Type": assetTypes.js })
+      .end(await readFile(join(distribution, "vendor", "qrcode.js")));
+    return;
+  }
+  if (path === "/" || path === "/diagnostico") {
     response
       .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
       .end(index);

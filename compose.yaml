@@ -127,6 +127,8 @@ services:
     build:
       context: .
       target: web
+    environment:
+      KM_ACCESS_DEFAULT_ORG: ${KM_ACCESS_DEFAULT_ORG:-}
     init: true
     read_only: true
     networks: [default, ingress]

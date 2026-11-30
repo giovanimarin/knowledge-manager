@@ -80,13 +80,16 @@ export function SsoLogin({ tenant }: { tenant: string }) {
           )
             .then((rows) => {
               setProviders(rows);
-              if (!rows.length) setStatus("Nenhum provedor disponível.");
+              if (!rows.length)
+                setStatus("O SSO não está disponível neste acesso.");
             })
-            .catch(() => setStatus("Não foi possível consultar provedores."))
+            .catch(() =>
+              setStatus("Não foi possível carregar as opções de SSO."),
+            )
             .finally(() => setBusy(false));
         }}
       >
-        Consultar provedores
+        Ver opções de SSO
       </button>
       <ul>
         {providers.map((row) => (
