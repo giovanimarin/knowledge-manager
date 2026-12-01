@@ -691,7 +691,7 @@ Nesta retomada, 4/6 lacunas receberam código nesta rodada. A entrega integral d
 | Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Pendente completar configuração, validação e ativação guiadas. |
 | Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
 | Crédito | Saldo inicial registrado. Débito e reserva comercial pelo metering pendentes. |
-| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Operações restantes de serviços e flags ainda precisam de cobertura de interface. |
+| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. Demais flags ainda precisam de cobertura de interface. |
 | Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14. |
 
 [Regressão dirigida com PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46663813988) comprova cadastros do guia, grupos, ZIP com isolamento e registro/cancelamento C7. PR #32 mantém os resultados do head. Homologação, segurança em ambiente real e prontidão produtiva permanecem pendentes.

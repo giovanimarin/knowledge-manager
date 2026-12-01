@@ -250,6 +250,23 @@ try {
   const roleBody = { name: "Onboarding role", actions: ["content.read"] };
   assert.equal((await post("/roles", weak, roleBody)).status, 403);
   assert.ok((await post("/roles", auth, roleBody)).ok);
+  const client = await post("/service-clients", auth, {
+    name: "Onboarding service",
+    expiresAt: new Date(Date.now() + 86400000).toISOString(),
+  });
+  assert.ok(client.ok);
+  const issuedClient = await client.json();
+  const servicePath = "/service-clients/" + issuedClient.id;
+  assert.equal((await post(servicePath + "/rotate", weak, {})).status, 403);
+  const rotated = await post(servicePath + "/rotate", auth, {});
+  assert.ok(rotated.ok);
+  assert.notEqual((await rotated.json()).key, issuedClient.key);
+  const ended = await fetch("http://127.0.0.1:3000/v1" + servicePath, {
+    method: "DELETE",
+    headers: { authorization: auth },
+  });
+  assert.ok(ended.ok);
+  assert.equal((await post(servicePath + "/rotate", auth, {})).status, 404);
   const team = await post("/groups", auth, { name: "Onboarding group" });
   assert.ok(team.ok);
   const { id: teamId } = await team.json();

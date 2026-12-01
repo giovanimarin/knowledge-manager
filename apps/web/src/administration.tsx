@@ -1,3 +1,4 @@
+import { ServiceAdministration, type Client } from "./service-administration";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Request = <T>(
@@ -28,6 +29,7 @@ type MemberGrant = {
   id: string;
   member_id: string | null;
   group_id: string | null;
+  client_id: string | null;
   role_id: string;
   effect: "allow" | "deny";
 };
@@ -461,6 +463,7 @@ export function CompanyAdministration({
   const [security, setSecurity] = useState<SecurityPolicy>();
   const [grants, setGrants] = useState<MemberGrant[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [group, setGroup] = useState<{ id: string; members: string[] }>();
   const [events, setEvents] = useState<Event[]>([]);
   const [proof, setProof] = useState("");
@@ -760,10 +763,9 @@ export function CompanyAdministration({
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
+            const [subjectKind, subjectId] = String(data.get("subject")).split(":");
             await request("/grants", "POST", {
-              [String(data.get("subject")).startsWith("group:")
-                ? "groupId"
-                : "memberId"]: String(data.get("subject")).split(":")[1],
+              [subjectKind + "Id"]: subjectId,
               roleId: data.get("role"),
               effect: data.get("effect"),
             });
@@ -772,7 +774,7 @@ export function CompanyAdministration({
         }
       >
         <label>
-          Colaborador ou grupo{" "}
+          Colaborador, grupo ou serviço{" "}
           <select name="subject" required>
             <option value="">Selecione</option>
             {members.map((item) => (
@@ -785,6 +787,13 @@ export function CompanyAdministration({
                 Grupo · {item.name}
               </option>
             ))}
+            {clients
+              .filter((item) => !item.revoked_at)
+              .map((item) => (
+                <option value={"client:" + item.id} key={item.id}>
+                  Serviço · {item.name}
+                </option>
+              ))}
           </select>
         </label>
         <label>
@@ -807,14 +816,15 @@ export function CompanyAdministration({
         </label>
         <button disabled={busy}>Salvar permissão</button>
       </form>
-      <ul aria-label="Concessões a colaboradores e grupos">
+      <ul aria-label="Concessões de papéis">
         {grants
-          .filter((grant) => grant.member_id || grant.group_id)
+          .filter((grant) => grant.member_id || grant.group_id || grant.client_id)
           .map((grant) => (
             <li key={grant.id}>
               {members.find((member) => member.id === grant.member_id)?.name ??
                 groups.find((item) => item.id === grant.group_id)?.name ??
-                "Colaborador ou grupo"}{" "}
+                clients.find((item) => item.id === grant.client_id)?.name ??
+                "Colaborador, grupo ou serviço"}{" "}
               ·{" "}
               {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
               · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}
@@ -834,6 +844,7 @@ export function CompanyAdministration({
             </li>
           ))}
       </ul>
+      <ServiceAdministration request={request} onClients={setClients} />
       <h3>Identidade visual</h3>
       {brand && (
         <form
