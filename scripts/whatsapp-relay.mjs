@@ -64,6 +64,7 @@ function teamsDestination(value, method) {
   if (
     url.origin === "https://smba.trafficmanager.net" &&
     ((method === "POST" && /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/(activities|attachments)$/.test(url.pathname)) ||
+      (method === "GET" && /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/members$/.test(url.pathname)) ||
       (method === "GET" && /^\/(teams|amer|emea|apac)\/v3\/attachments\/[^/]+\/views\/original$/.test(url.pathname)))
   ) return url;
   return null;

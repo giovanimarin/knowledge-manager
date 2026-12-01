@@ -2,7 +2,7 @@ import { channelFetch } from "./whatsapp-network.js";
 import { Activity } from "@microsoft/agents-activity";
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import type { JSONWebKeySet } from "jose";
-import type { ChannelMedia } from "./delivery.js";
+import type { ChannelMedia, GroupAudience } from "./delivery.js";
 import type { ChannelAdapter, ChannelEvent, ChannelRoute } from "./channels.js";
 import { IdentityError, input, string } from "../identity/security.js";
 import {
@@ -121,9 +121,9 @@ export class Teams implements ChannelAdapter {
     )
       throw new IdentityError(403);
 
-    // A collective activity does not prove the complete recipient roster.
-    if (conversation.conversationType !== "personal" || conversation.isGroup === true)
-      return [];
+    const direct = conversation.conversationType === "personal" && conversation.isGroup !== true;
+    const collective = conversation.conversationType === "groupChat";
+    if (!direct && !collective) return [];
     const occurredAt = Date.parse(string(activity.timestamp, 80));
     if (!Number.isFinite(occurredAt) || occurredAt > Date.now() + 300000)
       throw new IdentityError(400);
@@ -139,14 +139,14 @@ export class Teams implements ChannelAdapter {
       providerEventId,
       senderRef,
       threadId,
-      direct: true,
-      route,
+      direct,
+      ...(direct ? { route } : {}),
       occurredAt,
       attachmentRefs: [],
     };
-    if (activity.type === "installationUpdate" && activity.action === "remove")
+    if (direct && activity.type === "installationUpdate" && activity.action === "remove")
       return [{ ...common, type: "uninstall", text: "" }];
-    if (activity.type === "event" && activity.name === "application/vnd.microsoft.readReceipt") {
+    if (direct && activity.type === "event" && activity.name === "application/vnd.microsoft.readReceipt") {
       const providerRef = string(input(activity.value).lastReadMessageId, 240);
       return [{
         providerEventId,
@@ -161,7 +161,7 @@ export class Teams implements ChannelAdapter {
     if (activity.type !== "message") return [];
     const text = typeof activity.text === "string" ? activity.text.trim() : "";
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
-    if (proof) return [{ ...common, type: "link", text: proof[1]! }];
+    if (proof) return direct ? [{ ...common, type: "link", text: proof[1]! }] : [];
     const attachmentRefs = (
       Array.isArray(activity.attachments) ? activity.attachments : []
     ).flatMap((attachment: unknown) => {
@@ -300,6 +300,68 @@ export class Teams implements ChannelAdapter {
     }], token);
   }
 
+  async readAudience(value: string, thread: string, signal: AbortSignal) {
+    const credential = teamsCredential(value);
+    const token = await teamsAccessToken(this.fetcher, credential);
+    return this.members(credential, thread, token, signal);
+  }
+
+  private async members(
+    credential: ReturnType<typeof teamsCredential>,
+    thread: string,
+    token: string,
+    signal: AbortSignal,
+  ) {
+    const response = await this.fetcher(
+      credential.serviceUrl + "v3/conversations/" +
+        encodeURIComponent(string(thread, 220)) + "/members",
+      {
+        headers: { Authorization: "Bearer " + token },
+        redirect: "error",
+        signal,
+      },
+    );
+    if (!response.ok) throw new IdentityError(403);
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows) || rows.length < 2 || rows.length > 21)
+      throw new IdentityError(403);
+    return rows.map((item: unknown) => string(input(item).id, 200)).filter(
+      (id) => id !== credential.appId && id !== "28:" + credential.appId,
+    );
+  }
+
+  async sendGroup(
+    value: string,
+    audience: GroupAudience,
+    _key: string,
+    text: string,
+    signal: AbortSignal,
+  ) {
+    const credential = teamsCredential(value);
+    let token: string;
+    try {
+      token = await teamsAccessToken(this.fetcher, credential);
+    } catch (error) {
+      return error instanceof IdentityError && error.status === 401
+        ? ("credential_rejected" as const)
+        : ("retry" as const);
+    }
+    const roster = await this.members(credential, audience.thread, token, signal).catch(() => null);
+    if (!roster || JSON.stringify(roster.sort()) !== JSON.stringify([...audience.subjects].sort()))
+      return "denied" as const;
+    const activity = Activity.fromObject({
+      type: "message",
+      channelId: "msteams",
+      serviceUrl: credential.serviceUrl,
+      from: { id: "28:" + credential.appId },
+      conversation: { id: audience.thread, conversationType: "groupChat", isGroup: true },
+      channelData: { tenant: { id: credential.directoryId } },
+      textFormat: "plain",
+      text: string(text, 10000),
+    });
+    return this.submit(credential, audience.thread, token, activity, signal);
+  }
+
   async send(
     value: string,
     destination: string,
@@ -334,14 +396,24 @@ export class Teams implements ChannelAdapter {
       attachments,
       text,
     });
+    return this.submit(credential, route.conversationId, token, activity);
+  }
+
+  private async submit(
+    credential: ReturnType<typeof teamsCredential>,
+    conversationId: string,
+    token: string,
+    activity: Activity,
+    signal = AbortSignal.timeout(8000),
+  ) {
     try {
       const response = await this.fetcher(
         credential.serviceUrl + "v3/conversations/" +
-          encodeURIComponent(route.conversationId) + "/activities",
+          encodeURIComponent(conversationId) + "/activities",
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(8000),
+          signal,
           headers: {
             Authorization: "Bearer " + token,
             "Content-Type": "application/json",

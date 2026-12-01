@@ -152,3 +152,25 @@ test("Teams file download keeps Connector tokens off the configured SharePoint o
     { status: 403 },
   );
 });
+
+test("Teams never submits group content after the Connector roster changes", async () => {
+  let posts = 0;
+  let members = ["29:one", "29:two", "29:unknown"];
+  const adapter = new Teams(async (url) => {
+    if (url.includes("login.microsoftonline.com"))
+      return Response.json({ token_type: "Bearer", access_token: "fixture" });
+    if (url.endsWith("/members"))
+      return Response.json(members.map((id) => ({ id })));
+    posts++;
+    return Response.json({ id: "group-reply" });
+  });
+  const audience = { thread: "19:group", subjects: ["29:one", "29:two"] };
+  const signal = AbortSignal.timeout(3000);
+  const denied = await adapter.sendGroup(configured, audience, randomUUID(), "Privado", signal);
+  assert.equal(denied, "denied");
+  assert.equal(posts, 0);
+  members = ["29:one", "29:two"];
+  const delivered = await adapter.sendGroup(configured, audience, randomUUID(), "Público", signal);
+  assert.deepEqual(delivered, { providerId: "group-reply" });
+  assert.equal(posts, 1);
+});

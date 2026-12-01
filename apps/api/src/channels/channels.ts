@@ -78,7 +78,7 @@ export interface ChannelAdapter {
     immutableKey: string,
     text: string,
     signal: AbortSignal,
-  ): Promise<Outcome>;
+  ): Promise<DeliveryResult>;
   sendMedia?(
     credential: string,
     destination: string,
@@ -163,7 +163,7 @@ export class Channels {
           const route = record.provider === "teams"
             ? await this.teamsRoute(tenant, installation, generation, destination)
             : undefined;
-          if (record.provider === "teams" && !route) return "denied";
+          if (record.provider === "teams" && !group && !route) return "denied";
           if (media) {
             if (!adapter.sendMedia) return "denied";
             return adapter.sendMedia(
