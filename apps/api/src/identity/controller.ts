@@ -1,3 +1,10 @@
+import {
+  confirmPublicTrial,
+  publicTrialConfig,
+  requestPublicTrial,
+} from "../control/public-trial.js";
+import { demo } from "../control/demo.js";
+import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
 import { WhatsApp } from "../channels/whatsapp.js";
@@ -17,6 +24,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import {
   accessRequest,
+  actions,
   assess,
   localMember,
   requireEnrollment,
@@ -169,8 +177,14 @@ export class IdentityController {
         typeof error === "object" && error !== null && "code" in error
           ? error.code
           : undefined;
-      const status =
-        error instanceof IdentityError
+      const quota =
+        typeof error === "object" &&
+        error !== null &&
+        "constraint" in error &&
+        error.constraint === "control_member_limit";
+      const status = quota
+        ? 429
+        : error instanceof IdentityError
           ? error.status
           : code === "23505" || code === "40P01"
             ? 409
@@ -225,6 +239,33 @@ export class IdentityController {
         : {};
     const address = req.socket.remoteAddress ?? "unknown";
     const auth = req.headers.authorization;
+    if (key === "GET /v1/public-trials")
+      return { enabled: !!publicTrialConfig() };
+    if (key === "POST /v1/public-trials")
+      return requestPublicTrial(this.sessions, body, address);
+    if (key === "POST /v1/public-trials/confirmation")
+      return confirmPublicTrial(this.sessions, this.management, body);
+    if (key === "GET /v1/demo")
+      return demo(new URL(req.url ?? "/", "http://localhost").searchParams);
+    if (
+      pathname.startsWith("/v1/platform/") ||
+      pathname.startsWith("/v1/deployments/") ||
+      pathname === "/v1/restore-runs" ||
+      pathname === "/v1/organization/branding" ||
+      pathname === "/v1/organization/entitlements" ||
+      pathname === "/v1/organization/features" ||
+      pathname === "/v1/trials" ||
+      pathname === "/v1/tenant-provisioning"
+    )
+      return control(
+        this.sessions,
+        auth,
+        req.method ?? "",
+        pathname,
+        body,
+        new URL(req.url ?? "/", "http://localhost").searchParams,
+      );
+
     const publicProof = {
       "POST /v1/sessions/refresh": ["r", body.refreshToken],
       "POST /v1/mfa/challenge": ["m", body.challenge],
@@ -550,6 +591,9 @@ export class IdentityController {
           return this.management.role(tx, tenant, actor, body);
         case "POST /v1/grants":
           return this.management.grant(tx, tenant, actor, body);
+        case "GET /v1/role-actions":
+          await requirePermission(tx, tenant, actor, "identity.policy.manage");
+          return actions;
         case "GET /v1/groups":
         case "GET /v1/roles":
         case "GET /v1/grants": {
@@ -631,6 +675,7 @@ export class IdentityController {
           return (
             await sql`select id,actor_id,action,outcome,resource_id,correlation_id,occurred_at
             from km.identity_audit where tenant_id=${tenant} and (${all} or actor_id=${m.id})
+            and (action not like 'platform.%' or resource_id=tenant_id)
             order by occurred_at desc,id limit 100`.execute(tx)
           ).rows;
         }
@@ -638,6 +683,17 @@ export class IdentityController {
       const groupPath = pathname.match(
         /^\/v1\/groups\/([a-f0-9-]+)\/members$/i,
       );
+      if (req.method === "GET" && groupPath) {
+        await requirePermission(tx, tenant, actor, "identity.policy.manage");
+        const group = id(groupPath[1]);
+        const { rows } = await sql<{ members: string[] }>`
+          select array(select member_id from km.identity_group_members
+          where tenant_id=${tenant} and group_id=${group} order by member_id)
+          members from km.identity_groups where tenant_id=${tenant} and id=${group}
+        `.execute(tx);
+        if (!rows[0]) throw new IdentityError(404);
+        return rows[0];
+      }
       if (req.method === "PATCH" && groupPath)
         return this.management.replaceGroupMemberships(
           tx,

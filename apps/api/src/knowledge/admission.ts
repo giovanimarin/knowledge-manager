@@ -1,7 +1,12 @@
 import { sql, type TenantTransaction } from "@km/foundation";
 import { IdentityError } from "../identity/security.js";
 
-export type ReserveBudget = (units: number, limit: number) => Promise<void>;
+type SettleTrial = (actualUnits: number) => Promise<void>;
+
+export type ReserveBudget = (
+  units: number,
+  limit: number,
+) => Promise<void | SettleTrial>;
 
 type InTenant = <T>(
   tenant: string,
@@ -27,9 +32,50 @@ export function modelBudget(
           'budget:'||(clock_timestamp() at time zone 'UTC')::date,'budget',true,null)
           from km.memberships m where m.admin and m.state='active'`.execute(tx);
       }
-      return result.rows.length === 1;
+      if (!result.rows.length) return { allowed: false };
+      await sql`select pg_advisory_xact_lock(71189039,hashtext(${tenant}))`.execute(
+        tx,
+      );
+      const { rows } = await sql<{ plan: string }>`
+        select plan from km.tenant_entitlements where tenant_id=${tenant}`.execute(
+        tx,
+      );
+      if (rows[0]?.plan !== "trial") return { allowed: true };
+      const configuredRate = process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT;
+      if (!configuredRate || !/^[1-9][0-9]{0,8}$/.test(configuredRate))
+        throw new IdentityError(503);
+      const rate = BigInt(configuredRate);
+      const estimate = rate * BigInt(units);
+      const reserved = await sql`
+        insert into km.trial_model_credit (tenant_id,reserved_microcents)
+        select tenant_id,${estimate}::bigint from km.tenant_entitlements
+        where tenant_id=${tenant} and plan='trial' and expires_at>clock_timestamp()
+        and ${estimate}::bigint <= credit_cents::bigint * 1000000
+        on conflict (tenant_id) do update set
+          reserved_microcents=trial_model_credit.reserved_microcents+excluded.reserved_microcents
+        where trial_model_credit.reserved_microcents+excluded.reserved_microcents <=
+          (select credit_cents::bigint * 1000000 from km.tenant_entitlements
+           where tenant_id=${tenant})
+        returning reserved_microcents`.execute(tx);
+      if (!reserved.rows.length) throw new IdentityError(429);
+      return { allowed: true, rate, estimate };
     });
-    if (!allowed) throw new IdentityError(429);
+    if (!allowed.allowed) throw new IdentityError(429);
+    const { rate, estimate } = allowed;
+    if (rate === undefined || estimate === undefined) return;
+    let settled: Promise<void> | undefined;
+    return (actualUnits) => {
+      if (!Number.isSafeInteger(actualUnits) || actualUnits < 0)
+        throw new IdentityError(502);
+      const actual = rate * BigInt(actualUnits);
+      if (actual > estimate) throw new IdentityError(429);
+      settled ??= database.inTenant(tenant, async (tx) => {
+        await sql`update km.trial_model_credit
+          set reserved_microcents=reserved_microcents-${estimate - actual}::bigint
+          where tenant_id=${tenant}`.execute(tx);
+      });
+      return settled;
+    };
   };
 }
 

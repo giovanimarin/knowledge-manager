@@ -12,6 +12,7 @@ export const problem = {
   409: "Conflicting state",
   429: "Too many requests",
   502: "Model provider unavailable",
+  503: "Service Unavailable",
 } as const;
 
 export class IdentityError extends Error {

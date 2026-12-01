@@ -644,3 +644,62 @@ SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre
 ### Decisão de prioridade — 2026-12-01
 
 Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, preservando seu escopo V1 e gates. Próximo pacote: PKG-12, sobre feat/pkg-11. PKG-11S permanece no backlog de implementação, a retomar antes do fechamento integral V1; não contabilizar como concluído. Preservar dependências normativas de PKG-14/15.
+
+## PKG-12 — Administração e onboarding
+
+A conversão de trial exige confirmação do operador e mantém a empresa, os colaboradores e as ACLs existentes. A ação é auditada.
+
+Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa operações da plataforma e autorização da empresa. PKG-12B mantém o escopo financeiro completo.
+
+- Console global iniciado com diretório operacional, MFA step-up e allowlist `KM_PLATFORM_OPERATORS` no formato `tenant/member`. Suspensão revoga sessões e vínculos. Branding tem persistência isolada por empresa.
+
+- Telas conectadas: diretório e lifecycle global em `?plataforma`, e administração da empresa com colaboradores, convites, concessões, branding e auditoria. Mutações reutilizam autorização e step-up de identidade.
+
+- Provisionamento compartilhado idempotente e convite temporário do primeiro administrador. Trial registra 14 dias, limite de 10 colaboradores e 1 GB (1.000.000.000 bytes), crédito comercial de 2.000 centavos e termos v1, sem cartão. A quota de colaboradores é verificada na mutação; o upload Wiki usa a quota persistida e recusa trial vencido.
+
+- Interface de provisionamento compartilhado emite link de convite. Administração da empresa exibe plano, limites, crédito inicial e validade. O console chama lifecycle de colaboradores do C1 com confirmação.
+
+- Demo pública somente leitura usa catálogo fictício separado do data plane. A interface consulta a API, sem edição, upload ou acesso a conteúdo de empresas.
+
+- Operação global ajusta quotas de empresas padrão com validação de uso concorrente. Trial conserva os limites originais. Upload Wiki e inclusão de colaboradores aplicam os limites persistidos.
+
+- O titular aceita a versão dos termos ao resgatar o convite inicial. A auditoria registra o aceite. Nome e cor da empresa são carregados na área de trabalho com isolamento pela sessão.
+
+- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa. O guia opcional abre convites e permissões, SSO, Wiki e Chat. O console global controla a exibição do guia por empresa e audita a mudança.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
+| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46655688328) para C7, conversão e flag de onboarding. Evidências do head no PR #32. |
+| Homologação funcional | Pendente para jornada integral e controles operacionais. |
+| Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
+| Prontidão produtiva | Pendente de conclusão técnica e aceite. |
+
+PKG-12B mantém a monetização completa. PKG-14 mantém a execução da infraestrutura.
+
+- Retomada do U1: o guia cadastra fontes em espaços autorizados, cria perfis Ollama em rascunho e cadastra instalações WhatsApp/Teams desativadas pelos serviços existentes. Validação e ativação permanecem nas operações próprias de cada integração.
+- O trial já oferece exportação Wiki por espaço pelo C3, com download reautorizado e aviso de perdas. A portabilidade dos demais dados do trial permanece pendente.
+- O titular recebe os papéis C1 de edição, administração de espaços e governança necessários para usar o guia, no mesmo commit da aceitação do convite.
+- C7 registra solicitações idempotentes de migração/restauração, com consulta e cancelamento pré-execução, auditoria e step-up. O registro não ativa rotas. O executor e o smoke de cutover ainda pertencem à integração do PKG-14.
+- A administração da empresa cria grupos, consulta e atualiza integrantes e aplica papéis a grupos pelo C1, com autorização e MFA nas mutações.
+
+Nesta retomada, as seis lacunas receberam código. O ingresso, o percurso de configuração U1 e o registro administrativo de implantação/restauração cobrem o escopo de desenvolvimento desta rodada. Exportação ampla, cobertura comercial dos demais medidores e cobertura administrativa integral continuam em aberto.
+
+| Lacuna | Estado |
+| --- | --- |
+| Ingresso público | Formulário, confirmação por e-mail, limites de emissão, aceite de termos e provisionamento atômico. A homologação depende do relay HTTPS configurado pelo ambiente. |
+| Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Inclui conexão e mapeamento de fontes, validação/avaliação de modelos e testes/ativação de canais pelos endpoints com seus gates. |
+| Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
+| Crédito | Reserva atômica e baixa pelo uso retornado no C4 remoto. Saldo e bloqueio no trial. Demais medidores ainda precisam do vínculo comercial. |
+| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. A cobertura administrativa ampliada, incluindo demais flags e versões, continua aberta. |
+| Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14. |
+
+[Regressão dirigida com PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46663813988) comprova cadastros do guia, grupos, ZIP com isolamento e registro/cancelamento C7. PR #32 mantém os resultados do head. Homologação, segurança em ambiente real e prontidão produtiva permanecem pendentes.
+
+Ingresso público habilitado pela configuração `KM_PUBLIC_TRIAL_ORIGIN` (origem HTTPS do KM), `KM_PUBLIC_TRIAL_EMAIL_URL` (relay HTTPS) e `KM_PUBLIC_TRIAL_EMAIL_KEY` (segredo do relay). O relay recebe POST JSON com `to`, `subject`, `text` e autenticação Bearer. A chave é provisionada pelo ambiente. O teste usa um transporte descartável na fronteira e não envia mensagens externas.
+
+O C4 remoto usa `KM_TRIAL_MODEL_MICROCENTS_PER_UNIT` como tarifa comercial explícita do ambiente. Valor ausente impede despacho remoto pago em trial. A reserva usa a estimativa do metering; o retorno do provedor liquida as unidades observadas. Em falha com consumo incerto, a reserva permanece comprometida. Modelos locais seguem sem débito. O teste utiliza tarifa descartável.
+
+### Decisão de prioridade — software funcional antes do produto comercial (2026-12-01)
+
+Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PKG-13, PKG-13S, PKG-14, PKG-15 e PKG-11S em stand-by, sem cancelamento ou redução do escopo V1. Preservar código e histórico. Priorizar candidato funcional integrado em branch própria a partir do head existente, sem merge dos PRs sem autorização: PKG-UX N2 com identidade visual aprovada e interface definitiva das capacidades centrais, W01–W03 e jornada ponta a ponta de identidade, Wiki, colaboração, fontes, RAG, chat, SSO, WhatsApp e Teams. Preservar administração necessária ao uso. Instalação local reproduzível, regressões essenciais e validação manual; credenciais externas e gates reais continuam explícitos, sem ativação indevida. Não declarar homologação ou prontidão produtiva sem evidências. Após aceite do candidato funcional pelo proprietário, retomar a camada comercial e operacional. Economia de tokens permanece obrigatória.

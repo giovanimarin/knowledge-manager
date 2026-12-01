@@ -1,0 +1,19 @@
+name: PKG-12 targeted PostgreSQL
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  c7:
+    if: github.head_ref == 'feat/pkg-12'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - run: |
+          export KM_BUILD_CA="$PWD/.km-build-ca.pem"
+          cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
+          bash scripts/control-smoke.sh

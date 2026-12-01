@@ -94,27 +94,53 @@ export class Management {
     const t = parseToken(data.proof, ["i"]);
     await this.sessions.limit(t.tenant, `invite:${t.digest}`, 5);
     const encoded = await hashPassword(password(data.password));
-    return this.sessions.dependencies.inTenant(t.tenant, async (tx) => {
-      const proof = (
-        await sql<{
-          payload: { email: string; name: string; guestUntil: string | null };
-        }>`
-        delete from km.proofs where tenant_id=${t.tenant}
-        and digest=${t.digest} and kind='invite' and expires_at>now()
-        and exists(select from km.organizations where tenant_id=${t.tenant} and state='active')
-        returning payload`.execute(tx)
-      ).rows[0];
-      if (!proof) throw new IdentityError(401);
-      const memberId = randomUUID();
-      const { email, name, guestUntil } = proof.payload;
-      const inserted =
-        await sql`insert into km.memberships (tenant_id,id,email,name,password_hash,guest_until)
-        values (${t.tenant},${memberId},${email},${name},${encoded},${guestUntil})
-        on conflict (tenant_id,email) do nothing returning id`.execute(tx);
-      if (inserted.rows.length === 0) throw new IdentityError(409);
-      await audit(tx, t.tenant, memberId, "identity.invitation-accepted");
-      return { id: memberId };
-    });
+    return this.sessions.dependencies.inTenant(t.tenant, (tx) =>
+      this.acceptInTransaction(tx, t, encoded, data.termsRevision),
+    );
+  }
+
+  async acceptInTransaction(
+    tx: TenantTransaction,
+    t: ReturnType<typeof parseToken>,
+    encoded: string,
+    termsRevision: unknown,
+  ) {
+    const proof = (
+      await sql<{
+        payload: {
+          email: string;
+          name: string;
+          guestUntil: string | null;
+          provisionAdmin?: boolean;
+        };
+      }>`
+      delete from km.proofs where tenant_id=${t.tenant}
+      and digest=${t.digest} and kind='invite' and expires_at>now()
+      and exists(select from km.organizations where tenant_id=${t.tenant} and state='active')
+      returning payload`.execute(tx)
+    ).rows[0];
+    if (!proof) throw new IdentityError(401);
+    if (proof.payload.provisionAdmin && termsRevision !== "v1")
+      throw new IdentityError(400);
+    const memberId = randomUUID();
+    const { email, name, guestUntil } = proof.payload;
+    const inserted =
+      await sql`insert into km.memberships (tenant_id,id,email,name,password_hash,guest_until,admin)
+      values (${t.tenant},${memberId},${email},${name},${encoded},${guestUntil},${proof.payload.provisionAdmin === true})
+      on conflict (tenant_id,email) do nothing returning id`.execute(tx);
+    if (inserted.rows.length === 0) throw new IdentityError(409);
+    await audit(tx, t.tenant, memberId, "identity.invitation-accepted");
+    if (proof.payload.provisionAdmin) {
+      await sql`insert into km.identity_grants
+        (tenant_id,id,role_id,member_id,effect)
+        select tenant_id,gen_random_uuid(),id,${memberId},'allow'
+        from km.identity_roles where tenant_id=${t.tenant}
+        and name in ('Editor','Administrador de espaço','Gestor de conhecimento')`.execute(
+        tx,
+      );
+      await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
+    }
+    return { id: memberId };
   }
 
   async changeMember(

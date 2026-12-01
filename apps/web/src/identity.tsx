@@ -1,3 +1,10 @@
+import { Demo } from "./demo";
+import {
+  CompanyAdministration,
+  PlatformAdministration,
+} from "./administration";
+import { PublicTrial } from "./public-trial";
+import { OnboardingResources } from "./onboarding-resources";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
@@ -48,9 +55,9 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<"wiki" | "chat" | "notifications">(
-    () => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"),
-  );
+  const [workspace, setWorkspace] = useState<
+    "wiki" | "chat" | "notifications" | "company"
+  >(() => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"));
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
@@ -78,6 +85,38 @@ export function Identity() {
       call(path, method, undefined, notificationToken),
     [notificationToken],
   );
+  const adminRequest = useCallback(
+    <T,>(path: string, method?: string, data?: Record<string, unknown>) =>
+      call<T>(path, method, data, notificationToken),
+    [notificationToken],
+  );
+  const [branding, setBranding] = useState<{
+    session: string;
+    label: string;
+    accent: string;
+  }>();
+  const [guideSession, setGuideSession] = useState<string>();
+  const brandingSession = credentials?.sessionId;
+  useEffect(() => {
+    if (!brandingSession) return;
+    let active = true;
+    void adminRequest<{ label: string; accent: string }>(
+      "/organization/branding",
+    )
+      .then((brand) => {
+        if (active) setBranding({ session: brandingSession, ...brand });
+      })
+      .catch(() => {});
+    void adminRequest<{ onboardingGuide: boolean }>("/organization/features")
+      .then(({ onboardingGuide }) => {
+        if (active)
+          setGuideSession(onboardingGuide ? brandingSession : undefined);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [adminRequest, brandingSession]);
   const [profile, setProfile] = useState<Profile>();
   const onboarding = !profile || (profile.mfaRequired && !profile.mfaEnrolled);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -89,6 +128,10 @@ export function Identity() {
   const [code, setCode] = useState("");
   const [invitation, setInvitation] = useState(
     () => new URLSearchParams(location.hash.slice(1)).get("convite") ?? "",
+  );
+
+  const [provisionTerms] = useState(
+    () => new URLSearchParams(location.hash.slice(1)).get("termos") === "v1",
   );
 
   async function run(operation: () => Promise<void>) {
@@ -476,8 +519,55 @@ export function Identity() {
                 >
                   Notificações
                 </button>
+                {profile.ssoAdmin && (
+                  <button
+                    aria-pressed={workspace === "company"}
+                    onClick={() => setWorkspace("company")}
+                  >
+                    Administração
+                  </button>
+                )}
               </nav>
-              {workspace === "notifications" ? (
+              {profile.ssoAdmin && guideSession === credentials.sessionId && (
+                <details>
+                  <summary>Primeiros passos da empresa</summary>
+                  <ol>
+                    <li>
+                      <button onClick={() => setWorkspace("company")}>
+                        Convidar colaboradores e revisar permissões
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setShowSso(true)}>
+                        Configurar o provedor de identidade
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setWorkspace("wiki")}>
+                        Criar um espaço de conhecimento
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setWorkspace("chat")}>
+                        Fazer a primeira consulta
+                      </button>
+                    </li>
+                  </ol>
+                  <OnboardingResources
+                    key={credentials.sessionId}
+                    request={adminRequest}
+                  />
+                </details>
+              )}
+              {workspace === "company" ? (
+                <CompanyAdministration
+                  request={adminRequest}
+                  key={credentials.sessionId}
+                  onBranding={(brand) =>
+                    setBranding({ session: credentials.sessionId, ...brand })
+                  }
+                />
+              ) : workspace === "notifications" ? (
                 <Notifications
                   key={credentials.sessionId}
                   request={notificationRequest}
@@ -538,6 +628,17 @@ export function Identity() {
                 autoComplete="new-password"
               />
             </label>
+            {provisionTerms && invitation && (
+              <label>
+                <input
+                  type="checkbox"
+                  name="termsRevision"
+                  value="v1"
+                  required
+                />
+                Confirmo os termos de uso da empresa, versão 1.
+              </label>
+            )}
             <button disabled={busy}>Aceitar convite</button>
           </form>
         </details>
@@ -545,12 +646,37 @@ export function Identity() {
     </section>
   );
 
+  if (new URLSearchParams(location.search).has("demo")) return <Demo />;
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
+      {credentials &&
+        !onboarding &&
+        new URLSearchParams(location.search).has("plataforma") && (
+          <PlatformAdministration
+            request={adminRequest}
+            key={credentials.sessionId}
+          />
+        )}
       <header className="km-header">
         <Brand />
+        {!onboarding && branding && branding.session === brandingSession && (
+          <span
+            style={{
+              borderInlineStart: "3px solid " + branding.accent,
+              paddingInlineStart: "0.75rem",
+            }}
+          >
+            {branding.label}
+          </span>
+        )}
       </header>
       {content}
+      {!credentials && !challenge && (
+        <>
+          <PublicTrial request={call} onConfirmed={setOrganization} />
+          <a href="?demo">Abrir demonstração</a>
+        </>
+      )}
       {onboarding && (
         <footer className="km-footer">
           <a href="/diagnostico">Diagnóstico</a>
