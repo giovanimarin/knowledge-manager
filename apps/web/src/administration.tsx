@@ -338,7 +338,10 @@ export function PlatformAdministration({ request }: { request: Request }) {
               {job.kind === "migration" ? "Migração" : "Restauração"} ·{" "}
               {job.state === "requested" ? "Solicitada" : job.state}{" "}
               {job.state === "requested" && (
-                <button type="button" onClick={() => void cancelDeployment(job.id)}>
+                <button
+                  type="button"
+                  onClick={() => void cancelDeployment(job.id)}
+                >
                   Cancelar
                 </button>
               )}
@@ -705,7 +708,9 @@ export function CompanyAdministration({
             Colaboradores do grupo
             <select name="members" multiple defaultValue={group.members}>
               {members.map((member) => (
-                <option key={member.id} value={member.id}>{member.name}</option>
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
               ))}
             </select>
           </label>

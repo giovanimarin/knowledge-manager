@@ -11,8 +11,7 @@ export async function deploymentRequests(
   body: Record<string, unknown>,
 ) {
   const migration = /^\/v1\/deployments\/([^/]+)\/migrations$/.exec(path);
-  const request =
-    /^\/v1\/platform\/deployment-requests\/([^/]+)$/.exec(path);
+  const request = /^\/v1\/platform\/deployment-requests\/([^/]+)$/.exec(path);
   if (method === "POST" && (migration || path === "/v1/restore-runs")) {
     const key = id(body.requestId);
     const target = id(body.tenantId);
@@ -29,7 +28,14 @@ export async function deploymentRequests(
       and target_tenant_id=${target} and deployment_id=${deployment}
       and artifact_id is not distinct from ${artifact}::uuid`.execute(tx);
     if (!rows[0]) throw new IdentityError(409);
-    await audit(tx, tenant, actor, "platform.deployment.request", "success", key);
+    await audit(
+      tx,
+      tenant,
+      actor,
+      "platform.deployment.request",
+      "success",
+      key,
+    );
     return rows[0];
   }
   if (method === "GET" && path === "/v1/platform/deployment-requests") {
@@ -46,7 +52,14 @@ export async function deploymentRequests(
       where id=${key} and actor_id=${actor} and state='requested'
       returning id,state`.execute(tx);
     if (!rows[0]) throw new IdentityError(409);
-    await audit(tx, tenant, actor, "platform.deployment.cancel", "success", key);
+    await audit(
+      tx,
+      tenant,
+      actor,
+      "platform.deployment.cancel",
+      "success",
+      key,
+    );
     return rows[0];
   }
   throw new IdentityError(404);

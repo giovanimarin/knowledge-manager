@@ -83,7 +83,10 @@ try {
   });
   const requested = await endpoint(auth, "POST", migration, operation);
   assert.equal(requested.state, "requested");
-  assert.deepEqual(await endpoint(auth, "POST", migration, operation), requested);
+  assert.deepEqual(
+    await endpoint(auth, "POST", migration, operation),
+    requested,
+  );
   const restore = await endpoint(auth, "POST", "/v1/restore-runs", {
     ...operation,
     requestId: randomUUID(),
