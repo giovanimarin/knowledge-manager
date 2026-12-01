@@ -120,8 +120,16 @@ export class Management {
         on conflict (tenant_id,email) do nothing returning id`.execute(tx);
       if (inserted.rows.length === 0) throw new IdentityError(409);
       await audit(tx, t.tenant, memberId, "identity.invitation-accepted");
-      if (proof.payload.provisionAdmin)
+      if (proof.payload.provisionAdmin) {
+        await sql`insert into km.identity_grants
+          (tenant_id,id,role_id,member_id,effect)
+          select tenant_id,gen_random_uuid(),id,${memberId},'allow'
+          from km.identity_roles where tenant_id=${t.tenant}
+          and name in ('Editor','Administrador de espaço','Gestor de conhecimento')`.execute(
+          tx,
+        );
         await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
+      }
       return { id: memberId };
     });
   }

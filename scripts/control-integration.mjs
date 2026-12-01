@@ -137,6 +137,13 @@ try {
         tx,
       );
     assert.deepEqual(owner.rows, [{ admin: true }]);
+    const permissions = await sql`select distinct unnest(r.actions) action
+      from km.identity_grants g join km.identity_roles r
+      on (r.tenant_id,r.id)=(g.tenant_id,g.role_id) where g.member_id=${accepted.id}`.execute(
+      tx,
+    );
+    assert.ok(permissions.rows.some(({ action }) => action === "knowledge.govern"));
+    assert.ok(permissions.rows.some(({ action }) => action === "content.edit"));
     await sql`insert into km.memberships(tenant_id,id,name,email,password_hash)
       select ${tenant},gen_random_uuid(),'Fixture',n||'@example.invalid','fixture'
       from generate_series(1,9) n`.execute(tx);
