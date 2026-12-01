@@ -1,3 +1,4 @@
+import "./chat-layout.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Citation = {
