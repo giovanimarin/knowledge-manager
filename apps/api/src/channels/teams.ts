@@ -19,7 +19,7 @@ type EndorsedKey = JSONWebKeySet["keys"][number] & {
 
 export class Teams implements ChannelAdapter {
   private keys?: { expires: number; keys: EndorsedKey[] };
-  private refreshing?: Promise<EndorsedKey[]>;
+  private refreshing: Promise<EndorsedKey[]> | undefined;
 
   constructor(private readonly fetcher: typeof fetch = channelFetch("KM_TEAMS_RELAY_SOCKET")) {}
 
