@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const entries = [
   { key: "wiki", label: "Wiki", shortcut: "1" },
@@ -21,6 +21,14 @@ export function WorkspaceNavigation({
   onChange: (workspace: Workspace) => void;
   admin: boolean;
 }) {
+  const [search, setSearch] = useState(false);
+  useEffect(() => {
+    if (search && current === "wiki") {
+      document.getElementById("km-wiki-search")?.focus();
+      setSearch(false);
+    }
+  }, [current, search]);
+
   useEffect(() => {
     function navigate(event: KeyboardEvent) {
       if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey)
@@ -30,6 +38,12 @@ export function WorkspaceNavigation({
         event.target.closest("input, textarea, select, [contenteditable]")
       )
         return;
+      if (event.code === "KeyF") {
+        event.preventDefault();
+        setSearch(true);
+        onChange("wiki");
+        return;
+      }
       const entry = entries.find(
         (item) => "Digit" + item.shortcut === event.code,
       );
@@ -43,6 +57,16 @@ export function WorkspaceNavigation({
 
   return (
     <nav className="km-sidebar" aria-label="Área de trabalho">
+      <button
+        type="button"
+        aria-keyshortcuts="Alt+Shift+F"
+        onClick={() => {
+          setSearch(true);
+          onChange("wiki");
+        }}
+      >
+        Buscar documentos
+      </button>
       {entries
         .filter((item) => admin || !("admin" in item))
         .map(({ key, label, shortcut }) => (

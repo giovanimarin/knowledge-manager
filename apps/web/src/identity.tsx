@@ -194,7 +194,7 @@ export function Identity() {
   }
 
   const content = (
-    <section className="km-access" aria-labelledby="identity-title">
+    <section className="km-access" id="km-workspace-content" tabIndex={-1} aria-labelledby="identity-title">
       <h1 id="identity-title">
         {onboarding
           ? profile || challenge
@@ -650,6 +650,7 @@ export function Identity() {
       </header>
       {!onboarding && profile ? (
         <div className="km-shell">
+          <a className="km-skip" href="#km-workspace-content">Ir para o conteúdo</a>
           <WorkspaceNavigation
             current={workspace}
             onChange={setWorkspace}

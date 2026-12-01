@@ -233,6 +233,7 @@ export function Wiki({ token }: { token: string }) {
         <label>
           Buscar documentos{" "}
           <input
+            id="km-wiki-search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -242,14 +243,6 @@ export function Wiki({ token }: { token: string }) {
       {pages.length ? tree(null) : <p>Nenhum documento encontrado.</p>}
       </aside>
       <div className="km-wiki-document">
-      {(space || current) && (
-        <WikiTransfer
-          call={call}
-          spaceId={space}
-          pageId={current?.id}
-          refresh={() => browse()}
-        />
-      )}
       <button
         onClick={() =>
           attempt(async () => {
@@ -703,6 +696,14 @@ export function Wiki({ token }: { token: string }) {
             <button>Adicionar relação</button>
           </form>
         </article>
+      )}
+      {(space || current) && (
+        <WikiTransfer
+          call={call}
+          spaceId={space}
+          pageId={current?.id}
+          refresh={() => browse()}
+        />
       )}
       </div>
       </div>

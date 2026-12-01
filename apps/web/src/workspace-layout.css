@@ -56,3 +56,13 @@
     flex-wrap: wrap;
   }
 }
+
+.km-skip:not(:focus) {
+  clip-path: inset(50%);
+  position: absolute;
+  white-space: nowrap;
+}
+
+.km-skip:focus {
+  grid-column: 1 / -1;
+}
