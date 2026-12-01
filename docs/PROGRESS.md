@@ -554,3 +554,7 @@ Limpeza idempotente elimina payloads vencidos e mantém os identificadores de de
 ### F09-B1
 
 Contabilização registra páginas PDF, arquivos, imagens e milissegundos de áudio, com bytes observados. O retorno do extrator de imagem deve representar uma unidade por arquivo. Regressão C6 processa PDF e texto e verifica unidades e RLS. Próximo item: F09-B2.
+
+### F09-B2
+
+Envio de mídia exige publicação elegível, arquivo íntegro, vínculo ativo e época de política estável após adquirir o bloqueio da entrega. Regressão usa um PDF publicado, tenta acesso por outra empresa e retira a publicação após enfileirar. Próximo item: F09-B3.

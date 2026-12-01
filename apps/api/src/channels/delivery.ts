@@ -305,6 +305,12 @@ export class ChannelDelivery {
             row.payload,
             encrypted(tenant, row.installation_id),
           );
+          const mediaEpoch = reference.startsWith("km-media:")
+            ? (
+                await sql<{ epoch: string }>`select policy_epoch::text epoch
+                  from km.organizations where tenant_id=${tenant}`.execute(tx)
+              ).rows[0]?.epoch
+            : undefined;
           const text = await this.runtime.renderAuthorized(
             tx,
             principal,
@@ -317,10 +323,17 @@ export class ChannelDelivery {
                 ? Buffer.byteLength(text)
                 : (text.media?.bytes.length ?? Buffer.byteLength(text.text));
           }
-          if (
+          let authorized =
             text !== null &&
-            (await linked(tx, row, row.destination, row.link_id, true))
-          )
+            !!(await linked(tx, row, row.destination, row.link_id, true));
+          if (authorized && text && typeof text !== "string" && text.media) {
+            const epoch = (
+              await sql<{ epoch: string }>`select policy_epoch::text epoch
+                from km.organizations where tenant_id=${tenant}`.execute(tx)
+            ).rows[0]?.epoch;
+            authorized = !!epoch && epoch === mediaEpoch;
+          }
+          if (text !== null && authorized)
             outcome = await this.runtime.send(
               tenant,
               row.installation_id,

@@ -183,7 +183,7 @@ compose up -d --wait --no-build --scale api=1 --scale worker=1
 KM_WIKI_BROWSER_FIXTURE="$scratch/wiki-browser" pnpm test:e2e
 node scripts/benchmark.mjs
 node scripts/knowledge-revocation-integration.mjs verify "$KM_OCR_DIR" "$scratch/identity" "$artifacts/knowledge-stub.json"
-mapfile -t channel_fixture < <(node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(f.tenant); console.log(f.adminMemberA); console.log(f.workerTenantB)' "$scratch/identity")
+mapfile -t channel_fixture < <(node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(f.tenant); console.log(f.adminMemberA); console.log(f.workerTenantB); console.log(f.adminA)' "$scratch/identity")
 compose exec -T api node --input-type=module - "${channel_fixture[@]}" < scripts/channel-integration.mjs
 
 

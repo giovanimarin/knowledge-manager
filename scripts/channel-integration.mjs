@@ -12,7 +12,7 @@ import { seal } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
 
 assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
-const [, , tenant, member, otherTenant] = process.argv;
+const [, , tenant, member, otherTenant, adminToken] = process.argv;
 const db = new Dependencies();
 const installation = randomUUID();
 const link = randomUUID();
@@ -21,6 +21,7 @@ let sends = 0;
 let retryNext = false;
 let failTransport = false;
 const deliveryKeys = [];
+const sentMedia = [];
 const channels = new Channels(new Sessions(db), {
   slack: {
     async verify(raw, headers, credential) {
@@ -43,6 +44,12 @@ const channels = new Channels(new Sessions(db), {
         contentType: "text/plain",
         bytes: Buffer.from("Informação em português"),
       };
+    },
+    async sendMedia(_credential, destination, key, media) {
+      assert.equal(destination, subject);
+      assert.ok(key);
+      sentMedia.push(media);
+      return "sent";
     },
     async send(_credential, destination, key, text) {
       assert.equal(destination, subject);
@@ -303,6 +310,72 @@ try {
   );
   assert.deepEqual(isolatedUsage.rows, []);
   console.log("F09-B1: unidades observadas e isolamento aprovados");
+  const wiki = async (path, body) => {
+    const response = await fetch("http://127.0.0.1:3000/v1/" + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + adminToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.ok(response.ok, path + ": " + response.status);
+    return response.json();
+  };
+  const mediaSpace = await wiki("wiki/spaces", {
+    title: "C6 Media Smoke",
+    classification: "public",
+  });
+  const mediaPage = await wiki("wiki/pages", {
+    spaceId: mediaSpace.id,
+    title: "C6 Media",
+    content: "Publicação de teste do canal",
+    classification: "public",
+  });
+  const raw = Buffer.from((await pdf("PDF público do canal")).bytes);
+  const asset = await wiki("wiki/pages/" + mediaPage.id + "/attachments", {
+    filename: "sample.pdf",
+    contentType: "application/pdf",
+    data: raw.toString("base64"),
+  });
+  assert.equal(asset.scanState, "clean");
+  const revision = mediaPage.revision ?? 1;
+  const publication = await wiki(
+    "editor/pages/" + mediaPage.id + "/publication",
+    { revision, expectedRevision: revision },
+  );
+  let indexed = false;
+  for (let attempt = 0; attempt < 40 && !indexed; attempt++) {
+    const found = await scoped((tx) =>
+      sql`select 1 from km.ingest_eligible where publication_id=${publication.id}`.execute(
+        tx,
+      ),
+    );
+    indexed = found.rows.length === 1;
+    if (!indexed) await pause(500);
+  }
+  assert.ok(indexed);
+  const command = "/arquivo " + mediaPage.id + " " + asset.id;
+  await receive("public-media", { text: command });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  while (!sentMedia.length && (await channels.delivery.sendNext(tenant))) {
+    // A B1 acknowledgement may be ahead of this delivery in the outbox.
+  }
+  assert.equal(sentMedia.length, 1);
+  assert.deepEqual(sentMedia[0].bytes, raw);
+  await receive("foreign-media", { text: command }, otherTenant);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), false);
+  await receive("withdrawn-media", { text: command });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  await scoped((tx) =>
+    sql`update km.editor_publications set withdrawn_at=now() where id=${publication.id}`.execute(
+      tx,
+    ),
+  );
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(sentMedia.length, 1);
+  console.log("F09-B2: mídia publicada, isolamento e retirada aprovados");
 } finally {
   try {
     await remove(tenant);
