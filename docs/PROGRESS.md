@@ -335,6 +335,8 @@ A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O r
 
 ### Implementação primeiro — estado do PKG-05
 
+- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa.
+
 | Indicador | Estado |
 | --- | --- |
 | Implementação | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria. |

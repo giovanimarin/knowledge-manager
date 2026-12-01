@@ -50,6 +50,13 @@ try {
   await assert.rejects(endpoint(weak, "GET", "/v1/platform/tenants"), {
     status: 403,
   });
+  await db.inTenant(organization, async (tx) => {
+    const foreignRows =
+      await sql`select tenant_id from km.organizations where tenant_id=${foreign}`.execute(
+        tx,
+      );
+    assert.equal(foreignRows.rows.length, 0);
+  });
   const directory = await endpoint(auth, "GET", "/v1/platform/tenants");
   assert.ok(directory.tenants.some((company) => company.tenant_id === foreign));
   const draft = {
@@ -59,6 +66,17 @@ try {
     email: "owner@example.invalid",
     termsRevision: "v1",
   };
+  const standard = await endpoint(auth, "POST", "/v1/tenant-provisioning", {
+    ...draft,
+    requestId: randomUUID(),
+    name: "Standard fixture",
+  });
+  const quota = { memberLimit: 12, storageBytes: 52428800 };
+  const quotaPath = "/v1/platform/tenants/" + standard.tenant + "/quotas";
+  await assert.rejects(endpoint(foreignAuth, "PATCH", quotaPath, quota), {
+    status: 403,
+  });
+  assert.deepEqual(await endpoint(auth, "PATCH", quotaPath, quota), quota);
   const provisioned = await endpoint(auth, "POST", "/v1/trials", draft);
   assert.deepEqual(
     await endpoint(auth, "POST", "/v1/trials", draft),
