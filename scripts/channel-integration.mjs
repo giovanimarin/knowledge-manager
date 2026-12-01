@@ -481,11 +481,14 @@ try {
     );
   });
   const requests = [];
+  let oauthExpired = false;
   const meta = new Channels(new Sessions(db), {
     whatsapp: new WhatsApp(async (url, init) => {
       assert.equal(url, "https://graph.facebook.com/v25.0/456/messages");
       assert.equal(init.headers.Authorization, "Bearer disposable-graph");
       requests.push(JSON.parse(init.body));
+      if (oauthExpired)
+        return Response.json({ error: { code: 190 } }, { status: 400 });
       return Response.json({ messages: [{ id: "wamid.outbound" }] });
     }),
   });
@@ -575,6 +578,22 @@ try {
   assert.equal(await meta.delivery.processNext(tenant), true);
   assert.equal(await meta.delivery.sendNext(tenant), true);
   assert.equal(requests.length, 1);
+  oauthExpired = true;
+  await sendHook({ messages: [message("wamid.expired-token", "Olá")] });
+  assert.equal(await meta.delivery.processNext(tenant), true);
+  assert.equal(await meta.delivery.sendNext(tenant), true);
+  const suspended = await scoped((tx) =>
+    sql`select i.active,i.generation,l.revoked_at from km.channel_installations i
+      join km.channel_links l on (l.tenant_id,l.installation_id)=(i.tenant_id,i.id)
+      where i.id=${installation} and l.id=${link}`.execute(tx),
+  );
+  assert.equal(suspended.rows[0].active, false);
+  assert.equal(suspended.rows[0].generation, 2);
+  assert.ok(suspended.rows[0].revoked_at);
+  await assert.rejects(
+    sendHook({ messages: [message("wamid.after-suspension", "Olá")] }),
+    { status: 404 },
+  );
   console.log(
     "PKG-10: desafio, lotes, vínculo, janela e recibo Meta aprovados",
   );

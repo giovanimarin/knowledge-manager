@@ -173,3 +173,55 @@ test("Meta media download verifies origin, checksum and size", async () => {
     },
   );
 });
+
+test("Meta uploads media before sending its provider ID and stable delivery key", async () => {
+  const key = randomUUID();
+  const bytes = Buffer.from("pdf fixture");
+  const calls = [];
+  const adapter = new WhatsApp(async (url, options) => {
+    calls.push(url);
+    if (url.endsWith("/media")) {
+      const file = options.body.get("file");
+      assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes);
+      return Response.json({ id: "1234" });
+    }
+    const envelope = JSON.parse(options.body);
+    assert.equal(envelope.document.id, "1234");
+    assert.equal(envelope.biz_opaque_callback_data, key);
+    return Response.json({ messages: [{ id: "wamid.media" }] });
+  });
+  const result = await adapter.sendMedia(
+    raw,
+    "5511999999999",
+    key,
+    { filename: "sample.pdf", contentType: "application/pdf", bytes },
+    AbortSignal.timeout(1000),
+  );
+  assert.equal(result, "sent");
+  assert.deepEqual(calls, [
+    "https://graph.facebook.com/v25.0/456/media",
+    "https://graph.facebook.com/v25.0/456/messages",
+  ]);
+});
+
+test("Meta templates use an explicitly configured name and locale", async () => {
+  const configured = JSON.stringify({
+    ...JSON.parse(raw),
+    notificationTemplate: { name: "notice", language: "pt_BR" },
+  });
+  const adapter = new WhatsApp(async (_url, options) => {
+    const envelope = JSON.parse(options.body);
+    assert.equal(envelope.type, "template");
+    assert.deepEqual(envelope.template, {
+      name: "notice",
+      language: { code: "pt_BR" },
+    });
+    assert.equal(envelope.text, undefined);
+    return Response.json({ messages: [{ id: "wamid.template" }] });
+  });
+  const destination = "5511999999999";
+  const key = randomUUID();
+  assert.equal(await adapter.sendTemplate(raw, destination, key), "denied");
+  const result = await adapter.sendTemplate(configured, destination, key);
+  assert.equal(result, "sent");
+});
