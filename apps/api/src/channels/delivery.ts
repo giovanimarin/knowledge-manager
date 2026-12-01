@@ -135,7 +135,8 @@ export class ChannelDelivery {
   async processNext(tenant: string) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (
-        await sql<Envelope>`select installation_id,provider_event_id,attempts,generation,payload
+        await sql<Envelope & { expired: boolean }>`select installation_id,provider_event_id,attempts,generation,payload,
+          received_at<=clock_timestamp()-interval '24 hours' expired
         from km.channel_inbox where state='pending' and due_at<=clock_timestamp()
         order by due_at,installation_id,provider_event_id limit 1 for update skip locked`.execute(
           tx,
@@ -143,6 +144,14 @@ export class ChannelDelivery {
       ).rows[0];
       if (!row) return false;
       const { installation_id: installation, provider_event_id: eventId } = row;
+      if (row.expired) {
+        await sql`update km.channel_inbox set state='denied',payload='',
+          finished_at=clock_timestamp()
+          where installation_id=${installation} and provider_event_id=${eventId}`.execute(
+          tx,
+        );
+        return true;
+      }
       let state = "denied";
       await sql`savepoint channel_process`.execute(tx);
       try {

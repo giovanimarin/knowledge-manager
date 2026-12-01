@@ -240,6 +240,30 @@ try {
   console.log(
     "F09-A2: abertura, pausa, sonda única, recuperação e isolamento aprovados",
   );
+  await receive("expired-inbox");
+  await receive("expired-outbox");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  await scoped(async (tx) => {
+    await sql`update km.channel_inbox set received_at=now()-interval '25 hours'
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    );
+    await sql`update km.channel_outbox set expires_at=now()-interval '1 hour'
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    );
+  });
+  await receive("retention-other", {}, otherTenant);
+  await channels.delivery.sweep(tenant);
+  await channels.delivery.sweep(tenant);
+  const expired = await scoped((tx) =>
+    sql`select state,payload from km.channel_outbox
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(tx),
+  );
+  assert.deepEqual(expired.rows, [{ state: "denied", payload: "" }]);
+  assert.equal((await receive("expired-outbox")).duplicate, true);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  console.log("F09-A3: retenção idempotente, dedup e isolamento aprovados");
 } finally {
   try {
     await remove(tenant);

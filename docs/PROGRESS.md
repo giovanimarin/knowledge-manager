@@ -546,3 +546,7 @@ Evidência F09-A1: [clean smoke aprovado](https://github.com/giovanimarin/knowle
 ### F09-A2 — Circuit breaker de canal
 
 O histórico persistido de tentativas controla o circuito por empresa, instalação e geração. Cinco falhas consecutivas pausam envios por um minuto. Após a pausa, o fence da outbox permite uma sonda por instalação. Falha na sonda reinicia a pausa e sucesso fecha o circuito. A regressão PostgreSQL usa duas empresas com o mesmo identificador de instalação e verifica a recuperação após a pausa real, preservando as permissões do usuário de runtime. Próxima feature: F09-A3 — Retenção.
+
+### F09-A3
+
+Limpeza idempotente elimina payloads vencidos e mantém os identificadores de deduplicação. O consumidor também recusa eventos com mais de 24 horas ao reservar a inbox. Regressão PostgreSQL cobre expiração e isolamento. Próximo item: F09-B1.
