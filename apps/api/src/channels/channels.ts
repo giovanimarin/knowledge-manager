@@ -311,14 +311,14 @@ export class Channels {
           // an uncertain delivery with this stable key is safe to resend.
           await sql`update km.channel_outbox set provider_status='failed'
             where id=${delivery} and installation_id=${installation}
-              and generation=${config.generation} and state='sent'
+              and generation=${config.generation} and destination=${event.senderRef} and state='sent'
               and provider_status='accepted'`.execute(tx);
         } else {
           await sql`update km.channel_outbox set provider_status=${receipt.status},
             state='sent',payload='',send_fence=null,send_until=null,
             finished_at=coalesce(finished_at,clock_timestamp())
             where id=${delivery} and installation_id=${installation}
-              and generation=${config.generation}
+              and generation=${config.generation} and destination=${event.senderRef}
               and (state in ('sent','uncertain','sending')
                 or (state in ('pending','dead') and attempts>0))
               and (provider_status is null or provider_status in ('accepted','failed')

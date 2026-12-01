@@ -1,6 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { IdentityError, input, string } from "../identity/security.js";
 import type { ChannelAdapter, ChannelEvent } from "./channels.js";
+import type { ChannelMedia } from "./delivery.js";
 import {
   graphRequest,
   metaId,
@@ -76,6 +77,10 @@ export class WhatsApp implements ChannelAdapter {
           const event = normalizedMessage(input(item));
           if (event) events.push(event);
         }
+        for (const item of Array.isArray(body.statuses) ? body.statuses : []) {
+          const receipt = normalizedReceipt(input(item));
+          if (receipt) events.push(receipt);
+        }
       }
     }
     if (!installationMatched) throw new IdentityError(403);
@@ -87,6 +92,122 @@ export class WhatsApp implements ChannelAdapter {
       type: "text",
       text: { body: string(text, 4096), preview_url: false },
     });
+  }
+
+  async fetchAttachment(value: string, reference: string, signal: AbortSignal) {
+    const credential = whatsappCredential(value);
+    const identifier = metaId(reference);
+    const query = new URLSearchParams({ phone_number_id: credential.phoneId });
+    const response = await graphRequest(
+      this.fetcher,
+      credential,
+      identifier + "?" + query,
+      { signal },
+    );
+    if (!response.ok) throw new IdentityError(502);
+    const meta = input(await response.json());
+    const contentType = string(meta.mime_type, 80);
+    const extension = mediaExtension(contentType);
+    const size = Number(meta.file_size);
+    if (
+      meta.id !== identifier ||
+      !extension ||
+      !Number.isInteger(size) ||
+      size < 1 ||
+      size > 1048576 ||
+      typeof meta.sha256 !== "string"
+    )
+      throw new IdentityError(400);
+    const url = new URL(string(meta.url, 2048));
+    if (
+      url.origin !== "https://lookaside.fbsbx.com" ||
+      url.username ||
+      url.password ||
+      !url.pathname.startsWith("/whatsapp_business/attachments/")
+    )
+      throw new IdentityError(403);
+    const file = await this.fetcher(url, {
+      headers: { Authorization: "Bearer " + credential.accessToken },
+      redirect: "error",
+      signal,
+    });
+    if (!file.ok || !file.body) throw new IdentityError(502);
+    const reader = file.body.getReader();
+    const parts: Buffer[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        total += chunk.value.length;
+        if (total > size) throw new IdentityError(400);
+        parts.push(Buffer.from(chunk.value));
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    const bytes = Buffer.concat(parts);
+    const checksum = createHash("sha256").update(bytes).digest();
+    const expected = /^[a-f0-9]{64}$/i.test(meta.sha256)
+      ? Buffer.from(meta.sha256, "hex")
+      : Buffer.from(meta.sha256, "base64");
+    if (total !== size || !secureMatch(checksum, expected))
+      throw new IdentityError(400);
+    return { filename: identifier + "." + extension, contentType, bytes };
+  }
+
+  async sendMedia(
+    value: string,
+    destination: string,
+    delivery: string,
+    media: ChannelMedia,
+    signal: AbortSignal,
+  ) {
+    const credential = whatsappCredential(value);
+    if (
+      !mediaExtension(media.contentType) ||
+      media.bytes.length < 1 ||
+      media.bytes.length > 1048576
+    )
+      return "denied" as const;
+    const type = media.contentType.startsWith("image/") ? "image" : "document";
+    const body = new FormData();
+    body.set("messaging_product", "whatsapp");
+    body.set("type", media.contentType);
+    body.set(
+      "file",
+      new Blob([new Uint8Array(media.bytes)], { type: media.contentType }),
+      media.filename,
+    );
+    let identifier: string;
+    try {
+      const response = await graphRequest(
+        this.fetcher,
+        credential,
+        credential.phoneId + "/media",
+        { method: "POST", body, signal },
+      );
+      if (response.status === 429 || response.status >= 500)
+        return "retry" as const;
+      if (!response.ok) return "denied" as const;
+      identifier = metaId(input(await response.json()).id);
+    } catch {
+      // A failed upload has not submitted a message to the destination.
+      return "retry" as const;
+    }
+    return this.dispatch(
+      value,
+      destination,
+      delivery,
+      {
+        type,
+        [type]: {
+          id: identifier,
+          ...(type === "document" ? { filename: media.filename } : {}),
+        },
+      },
+      signal,
+    );
   }
 
   private async dispatch(
@@ -149,6 +270,12 @@ function normalizedMessage(message: Record<string, unknown>): ChannelEvent | nul
       return { ...common, type: "link", text: proof[1]!, attachmentRefs: [] };
     return { ...common, type: "message", text, attachmentRefs: [] };
   }
+  if (message.type === "image" || message.type === "document" || message.type === "audio") {
+    const media = input(message[message.type]);
+    const reference = metaId(media.id);
+    const text = typeof media.caption === "string" ? media.caption.slice(0, 1000) : "";
+    return { ...common, type: "message", text, attachmentRefs: [reference] };
+  }
   if (message.type === "interactive") {
     const interactive = input(message.interactive);
     if (interactive.type !== "button_reply") return null;
@@ -157,4 +284,33 @@ function normalizedMessage(message: Record<string, unknown>): ChannelEvent | nul
     return { ...common, type: "action", text, attachmentRefs: [] };
   }
   return null;
+}
+
+function mediaExtension(contentType: string) {
+  return new Map([
+    ["application/pdf", "pdf"],
+    ["image/png", "png"],
+    ["image/jpeg", "jpg"],
+    ["image/webp", "webp"],
+    ["audio/wav", "wav"],
+  ]).get(contentType);
+}
+
+function normalizedReceipt(status: Record<string, unknown>): ChannelEvent | null {
+  const key = status.biz_opaque_callback_data;
+  if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key)) return null;
+  const destination = metaId(status.recipient_id);
+  const state = status.status;
+  if (state !== "delivered" && state !== "read" && state !== "failed")
+    return null;
+  const providerId = string(status.id, 180);
+  return {
+    providerEventId: "status:" + providerId + ":" + state,
+    senderRef: destination,
+    threadId: destination,
+    type: "receipt",
+    text: "",
+    attachmentRefs: [],
+    receipt: { deliveryId: key, status: state },
+  };
 }

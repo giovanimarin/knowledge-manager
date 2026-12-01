@@ -584,3 +584,5 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - Webhook e vínculo: desafio Meta, HMAC sobre bytes originais, associação conta/número e normalização de lotes, texto e prova `/vincular`, com ACK após commit do C6. Envio segue na próxima vertical.
 
 - Conversação: texto segue para a outbox C6 e é enviado pela Graph API oficial. Janela de atendimento de 24 horas usa o horário autenticado da Meta e a geração vigente. Timeout ou 5xx deixa resultado incerto. Nenhum template tarifável foi habilitado.
+
+- Mídia e estados: metadados vinculados ao número, download autenticado em origem restrita com tamanho e checksum, upload oficial e entrega pelo C6. Recibos Meta autenticados conciliam pela chave opaca e pelo destinatário; falha incerta não vira retry automático.
