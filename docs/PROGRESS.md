@@ -688,7 +688,7 @@ Nesta retomada, 6/6 lacunas receberam código nesta rodada. A entrega integral d
 | Lacuna | Estado |
 | --- | --- |
 | Ingresso público | Formulário, confirmação por e-mail, limites de emissão, aceite de termos e provisionamento atômico. A homologação depende do relay HTTPS configurado pelo ambiente. |
-| Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Pendente completar configuração, validação e ativação guiadas. |
+| Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Inclui conexão e mapeamento de fontes, validação/avaliação de modelos e testes/ativação de canais pelos endpoints com seus gates. |
 | Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
 | Crédito | Reserva atômica e baixa pelo uso retornado no C4 remoto. Saldo e bloqueio no trial. Demais medidores ainda precisam do vínculo comercial. |
 | Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. Demais flags ainda precisam de cobertura de interface. |

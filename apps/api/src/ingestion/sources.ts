@@ -25,6 +25,26 @@ export async function sources(
   query: URLSearchParams,
 ) {
   const prefix = "/v1/ingestion/sources";
+  if (path === prefix && method === "GET") {
+    const { rows } = await sql<{
+      id: string;
+      title: string;
+      space_id: string;
+      provider: string | null;
+    }>`select s.id,s.title,s.space_id,s.provider from km.ingest_sources s
+       join km.wiki_spaces w on (w.tenant_id,w.id)=(s.tenant_id,s.space_id)
+       where s.revoked_at is null and w.deleted_batch is null
+       order by s.title,s.id limit 100`.execute(store.tx);
+    const allowed = [];
+    for (const row of rows) {
+      if (
+        (await store.can("knowledge.govern", row.space_id)) &&
+        (await store.can("content.acl.manage", row.space_id))
+      )
+        allowed.push({ id: row.id, title: row.title, provider: row.provider });
+    }
+    return allowed;
+  }
   if (path === prefix && method === "POST") {
     const space = id(body.spaceId),
       source = randomUUID();

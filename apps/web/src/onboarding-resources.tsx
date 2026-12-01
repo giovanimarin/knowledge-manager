@@ -1,3 +1,4 @@
+import { OnboardingOperations } from "./onboarding-operations";
 import { downloadFile } from "./wiki-transfer";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -16,6 +17,7 @@ export function OnboardingResources({ request }: { request: Request }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [trial, setTrial] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +56,7 @@ export function OnboardingResources({ request }: { request: Request }) {
     setError("");
     try {
       await request(path, "POST", { ...values, ...defaults });
+      setRevision((number) => number + 1);
       form.reset();
       setStatus(message);
     } catch {
@@ -167,6 +170,7 @@ export function OnboardingResources({ request }: { request: Request }) {
         </label>
         <button disabled={busy}>Cadastrar canal</button>
       </form>
+      <OnboardingOperations request={request} revision={revision} />
       {trial && spaces.length > 0 && (
         <form onSubmit={(event) => void exportSpace(event)}>
           <h4>Exportar documentos do trial</h4>

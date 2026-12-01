@@ -318,7 +318,17 @@ try {
   assert.ok(exported.files.some((file) => file.filename.endsWith(".zip")));
   const source = { spaceId, title: "Onboarding source" };
   assert.ok(!(await post("/ingestion/sources", foreignAuth, source)).ok);
-  assert.ok((await post("/ingestion/sources", auth, source)).ok);
+  const created = await post("/ingestion/sources", auth, source);
+  assert.ok(created.ok);
+  const createdSource = await created.json();
+  const listSources = (authorization) =>
+    fetch("http://127.0.0.1:3000/v1/ingestion/sources", {
+      headers: { authorization },
+    });
+  const visibleSources = await (await listSources(auth)).json();
+  assert.ok(visibleSources.some(({ id }) => id === createdSource.id));
+  const foreignSources = await (await listSources(foreignAuth)).json();
+  assert.ok(!foreignSources.some(({ id }) => id === createdSource.id));
   const profile = await post("/provider-profiles", auth, {
     provider: "ollama",
     scope: "tenant",
@@ -340,7 +350,17 @@ try {
   assert.equal((await post("/installations", weak, channel)).status, 403);
   const installed = await post("/installations", auth, channel);
   assert.ok(installed.ok, "create disabled installation: " + installed.status);
-  assert.equal((await installed.json()).active, false);
+  const installation = await installed.json();
+  assert.equal(installation.active, false);
+  const activation = await fetch(
+    "http://127.0.0.1:3000/v1/installations/" + installation.id,
+    {
+      method: "PATCH",
+      headers: { authorization: auth, "content-type": "application/json" },
+      body: JSON.stringify({ active: true }),
+    },
+  );
+  assert.equal(activation.status, 409);
   process.env.KM_PUBLIC_TRIAL_EMAIL_URL = "https://mail.example.invalid/trials";
   process.env.KM_PUBLIC_TRIAL_ORIGIN = "https://km.example.invalid";
   process.env.KM_PUBLIC_TRIAL_EMAIL_KEY = "disposable-relay-key";
