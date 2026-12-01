@@ -228,7 +228,10 @@ export class IdentityController {
     const auth = req.headers.authorization;
     if (
       pathname.startsWith("/v1/platform/") ||
-      pathname === "/v1/organization/branding"
+      pathname === "/v1/organization/branding" ||
+      pathname === "/v1/organization/entitlements" ||
+      pathname === "/v1/trials" ||
+      pathname === "/v1/tenant-provisioning"
     )
       return control(this.sessions, auth, req.method ?? "", pathname, body,
         new URL(req.url ?? "/", "http://localhost").searchParams);

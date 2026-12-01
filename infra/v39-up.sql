@@ -1,0 +1,87 @@
+CREATE TABLE km.tenant_entitlements (
+ tenant_id uuid PRIMARY KEY REFERENCES km.organizations(tenant_id),
+ plan text NOT NULL CHECK(plan IN ('trial','standard')),
+ expires_at timestamptz,
+ member_limit integer NOT NULL CHECK(member_limit BETWEEN 1 AND 10000),
+ storage_bytes bigint NOT NULL CHECK(storage_bytes>0),
+ credit_cents integer NOT NULL CHECK(credit_cents>=0),
+ terms_revision text NOT NULL
+);
+ALTER TABLE km.tenant_entitlements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE km.tenant_entitlements FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_scope ON km.tenant_entitlements
+ USING (tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid);
+GRANT SELECT ON km.tenant_entitlements TO km_app;
+
+CREATE TABLE km.control_provision_requests (
+ principal text NOT NULL, request_id uuid NOT NULL, body_hash text NOT NULL,
+ tenant_id uuid NOT NULL REFERENCES km.organizations(tenant_id),
+ invitation text NOT NULL,
+ PRIMARY KEY(principal,request_id)
+);
+
+CREATE FUNCTION km.control_provision(
+ principal_key text, request_key uuid, fingerprint text, organization uuid,
+ display_name text, owner_email text, owner_name text, plan_kind text, revision text,
+ invite_digest text, encrypted_invite text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE existing km.control_provision_requests%ROWTYPE;
+BEGIN
+ PERFORM pg_advisory_xact_lock(71189002);
+ SELECT * INTO existing FROM km.control_provision_requests
+   WHERE principal=principal_key AND request_id=request_key;
+ IF FOUND THEN
+   IF existing.body_hash<>fingerprint THEN RETURN NULL; END IF;
+   RETURN jsonb_build_object('tenant',existing.tenant_id,'invitation',existing.invitation);
+ END IF;
+ IF plan_kind NOT IN ('trial','standard') OR NOT EXISTS(
+   SELECT 1 FROM km.deployment_identity WHERE singleton AND mode='shared'
+ ) THEN RETURN NULL; END IF;
+ INSERT INTO km.organizations(tenant_id,name) VALUES(organization,display_name);
+ INSERT INTO km.tenant_entitlements VALUES(
+   organization,plan_kind,
+   CASE WHEN plan_kind='trial' THEN now()+interval '14 days' END,
+   CASE WHEN plan_kind='trial' THEN 10 ELSE 100 END,
+   CASE WHEN plan_kind='trial' THEN 1073741824 ELSE 52428800 END,
+   CASE WHEN plan_kind='trial' THEN 2000 ELSE 0 END,revision
+ );
+ INSERT INTO km.identity_roles(tenant_id,id,name,actions,require_mfa)
+ SELECT organization,gen_random_uuid(),name,actions,require_mfa FROM (VALUES
+   ('Leitor',ARRAY['content.read','knowledge.query'],false),
+   ('Comentarista',ARRAY['content.read','knowledge.query','content.comment'],false),
+   ('Editor',ARRAY['content.read','knowledge.query','content.comment','content.edit','content.publish'],false),
+   ('Aprovador',ARRAY['content.read','content.comment','content.approve'],true),
+   ('Administrador de espaço',ARRAY['content.acl.manage'],true),
+   ('Gestor de conhecimento',ARRAY['knowledge.govern'],true),
+   ('Financeiro',ARRAY['billing.read'],true),
+   ('Auditor',ARRAY['identity.audit.read'],true)
+ ) AS preset(name,actions,require_mfa);
+ INSERT INTO km.proofs(tenant_id,digest,kind,payload,expires_at)
+ VALUES(organization,invite_digest,'invite',
+   jsonb_build_object('email',owner_email,'name',owner_name,'guestUntil',NULL,'provisionAdmin',true),
+   now()+interval '1 day');
+ INSERT INTO km.control_provision_requests VALUES(principal_key,request_key,fingerprint,organization,encrypted_invite);
+ INSERT INTO km.identity_audit(tenant_id,action,outcome,resource_id)
+ VALUES(organization,'identity.organization-provisioned','success',organization);
+ RETURN jsonb_build_object('tenant',organization,'invitation',encrypted_invite);
+END $$;
+REVOKE ALL ON FUNCTION km.control_provision(text,uuid,text,uuid,text,text,text,text,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION km.control_provision(text,uuid,text,uuid,text,text,text,text,text,text,text) TO km_app;
+
+CREATE FUNCTION km.control_membership_quota() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE maximum integer;
+BEGIN
+ IF NEW.state<>'active' THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' THEN
+   IF OLD.state='active' THEN RETURN NEW; END IF;
+ END IF;
+ SELECT e.member_limit INTO maximum FROM km.tenant_entitlements e WHERE e.tenant_id=NEW.tenant_id;
+ IF maximum IS NULL THEN RETURN NEW; END IF;
+ PERFORM pg_advisory_xact_lock(71189039,hashtext(NEW.tenant_id::text));
+ IF (SELECT count(*) FROM km.memberships WHERE tenant_id=NEW.tenant_id AND state='active')>=maximum
+ THEN RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Member quota reached', CONSTRAINT='control_member_limit'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER control_membership_quota BEFORE INSERT OR UPDATE OF state ON km.memberships
+ FOR EACH ROW EXECUTE FUNCTION km.control_membership_quota();

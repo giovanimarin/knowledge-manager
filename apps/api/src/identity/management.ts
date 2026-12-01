@@ -97,7 +97,7 @@ export class Management {
     return this.sessions.dependencies.inTenant(t.tenant, async (tx) => {
       const proof = (
         await sql<{
-          payload: { email: string; name: string; guestUntil: string | null };
+          payload: { email: string; name: string; guestUntil: string | null; provisionAdmin?: boolean };
         }>`
         delete from km.proofs where tenant_id=${t.tenant}
         and digest=${t.digest} and kind='invite' and expires_at>now()
@@ -108,8 +108,8 @@ export class Management {
       const memberId = randomUUID();
       const { email, name, guestUntil } = proof.payload;
       const inserted =
-        await sql`insert into km.memberships (tenant_id,id,email,name,password_hash,guest_until)
-        values (${t.tenant},${memberId},${email},${name},${encoded},${guestUntil})
+        await sql`insert into km.memberships (tenant_id,id,email,name,password_hash,guest_until,admin)
+        values (${t.tenant},${memberId},${email},${name},${encoded},${guestUntil},${proof.payload.provisionAdmin === true})
         on conflict (tenant_id,email) do nothing returning id`.execute(tx);
       if (inserted.rows.length === 0) throw new IdentityError(409);
       await audit(tx, t.tenant, memberId, "identity.invitation-accepted");

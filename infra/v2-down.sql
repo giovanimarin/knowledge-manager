@@ -10,12 +10,16 @@ DROP FUNCTION IF EXISTS km.channel_ingest_notice();
 DROP FUNCTION IF EXISTS km.record_channel_notice(uuid,uuid,text,text,boolean,uuid);
 DROP FUNCTION IF EXISTS km.channel_due_tenants();
 DROP FUNCTION IF EXISTS km.channel_notice_due(timestamptz,text,text,smallint,smallint);
+DROP TRIGGER IF EXISTS control_membership_quota ON km.memberships;
+DROP FUNCTION IF EXISTS km.control_membership_quota();
+DROP FUNCTION IF EXISTS km.control_provision(text,uuid,text,uuid,text,text,text,text,text,text,text);
+DROP TABLE IF EXISTS km.control_provision_requests,km.tenant_entitlements;
 DROP FUNCTION IF EXISTS km.control_tenants(uuid),km.control_lifecycle(uuid,text,uuid);
 DROP TABLE IF EXISTS km.organization_branding;
 DROP TABLE IF EXISTS km.teams_routes;
 DROP TABLE IF EXISTS km.channel_delivery_attempts,km.channel_contribution_proofs,km.notification_follows,km.channel_media_usage,km.channel_notification_targets,km.channel_confirmations,km.channel_threads,km.channel_outbox,km.channel_notifications,km.notification_preferences,km.channel_inbox,
   km.channel_links,km.channel_installations;
-DELETE FROM km.migrations WHERE version IN (23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38);
+DELETE FROM km.migrations WHERE version IN (23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39);
 DROP TABLE IF EXISTS km.conversation_exports,km.conversation_shares,km.conversation_attachments,km.conversation_turns,km.conversations;
 DROP TABLE IF EXISTS km.knowledge_model_budget, km.knowledge_usage_daily, km.knowledge_evaluation_runs, km.knowledge_instruction_revisions, km.knowledge_model_profiles;
 DROP INDEX IF EXISTS km.ingest_objects_by_page;

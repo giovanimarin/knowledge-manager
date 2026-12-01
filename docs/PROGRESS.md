@@ -652,3 +652,5 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 - Console global iniciado com diretório operacional, MFA step-up e allowlist `KM_PLATFORM_OPERATORS` no formato `tenant/member`. Suspensão revoga sessões e vínculos. Branding tem persistência isolada por empresa.
 
 - Telas conectadas: diretório e lifecycle global em `?plataforma`, e administração da empresa com colaboradores, convites, concessões, branding e auditoria. Mutações reutilizam autorização e step-up de identidade.
+
+- Provisionamento compartilhado idempotente e convite temporário do primeiro administrador. Trial registra 14 dias, limite de 10 colaboradores e 1 GiB, crédito comercial de 2.000 centavos e termos v1, sem cartão. A quota de colaboradores é verificada na mutação; o upload Wiki usa a quota persistida e recusa trial vencido.

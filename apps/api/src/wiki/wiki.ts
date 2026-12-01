@@ -1353,10 +1353,15 @@ export class Wiki {
       const loaded = (
         await sql<{
           total: number;
-        }>`select coalesce(sum(coalesce(object_size,octet_length(bytes))),0)::int total
+        }>`select coalesce(sum(coalesce(object_size,octet_length(bytes))),0)::bigint total
         from km.wiki_attachments`.execute(this.tx)
       ).rows[0]!.total;
-      if (loaded + bytes.length > 50 * 1024 * 1024)
+      const entitlement = (
+        await sql<{ storage_bytes: string; expired: boolean }>`select storage_bytes,
+          coalesce(expires_at<=clock_timestamp(),false) expired from km.tenant_entitlements
+          where tenant_id=${this.tenant}`.execute(this.tx)
+      ).rows[0];
+      if (entitlement?.expired || Number(loaded) + bytes.length > Number(entitlement?.storage_bytes ?? 50 * 1024 * 1024))
         throw new IdentityError(429);
       const upload = randomUUID();
       await putObject(this.tenant, upload, bytes);

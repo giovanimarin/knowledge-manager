@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { localMember, requireEnrollment, requirePermission } from "../identity/policy.js";
-import { IdentityError, id, string } from "../identity/security.js";
+import { IdentityError, digest, email, id, seal, string, token, unseal } from "../identity/security.js";
 import { audit, type Sessions } from "../identity/sessions.js";
 
 export function platformOperator(policy: string, tenant: string, member: string) {
@@ -18,10 +19,35 @@ export function control(
   return sessions.withActor(auth, async (tx, tenant, actor) => {
     const member = localMember(actor);
     requireEnrollment(actor);
-    if (path.startsWith("/v1/platform/")) {
+    if (
+      path.startsWith("/v1/platform/") ||
+      path === "/v1/trials" ||
+      path === "/v1/tenant-provisioning"
+    ) {
       if (!member.stepped_up || !platformOperator(
         process.env.KM_PLATFORM_OPERATORS ?? "", tenant, member.id,
       )) throw new IdentityError(403);
+      if (method === "POST" && (path === "/v1/trials" || path === "/v1/tenant-provisioning")) {
+        const request = id(body.requestId);
+        const name = string(body.name, 160);
+        const address = email(body.email);
+        const owner = string(body.owner, 160);
+        const plan = path === "/v1/trials" ? "trial" : "standard";
+        if (body.termsRevision !== "v1") throw new IdentityError(400);
+        const organization = randomUUID();
+        const principal = tenant + "/" + member.id;
+        const invitation = token(organization, "i");
+        const purpose = "control-provision:" + principal + ":" + request;
+        const encrypted = await seal(invitation, purpose);
+        const { rows } = await sql<{ result: { tenant: string; invitation: string } | null }>`select km.control_provision(
+          ${principal},${request}::uuid,${digest(JSON.stringify([name,address,owner,plan,"v1"]))},
+          ${organization}::uuid,${name},${address},${owner},${plan},'v1',
+          ${digest(invitation)},${encrypted}) result`.execute(tx);
+        const result = rows[0]?.result;
+        if (!result) throw new IdentityError(409);
+        await audit(tx, tenant, member.id, "platform.tenant.provision", "success", result.tenant);
+        return { tenant: result.tenant, proof: await unseal(result.invitation, purpose), plan };
+      }
       if (path === "/v1/platform/tenants" && method === "GET") {
         const cursor = query.get("after");
         const { rows } = await sql<{ tenant_id: string }>`select * from km.control_tenants(${cursor ? id(cursor) : null}::uuid)`.execute(tx);
@@ -39,6 +65,11 @@ export function control(
         await audit(tx, tenant, member.id, "platform.tenant." + body.state, "success", target);
         return { state: body.state };
       }
+    }
+    if (path === "/v1/organization/entitlements" && method === "GET") {
+      const { rows } = await sql`select plan,expires_at,member_limit,storage_bytes,credit_cents
+        from km.tenant_entitlements where tenant_id=${tenant}`.execute(tx);
+      return rows[0] ?? null;
     }
     if (path === "/v1/organization/branding") {
       if (method === "GET") {
