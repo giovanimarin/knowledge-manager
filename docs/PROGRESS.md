@@ -658,3 +658,5 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 - Interface de provisionamento compartilhado emite link de convite. Administração da empresa exibe plano, limites, crédito inicial e validade. O console chama lifecycle de colaboradores do C1 com confirmação.
 
 - Demo pública somente leitura usa catálogo fictício separado do data plane. A interface consulta a API, sem edição, upload ou acesso a conteúdo de empresas.
+
+- Operação global ajusta quotas de empresas padrão com validação de uso concorrente. Trial conserva os limites originais. Upload Wiki e inclusão de colaboradores aplicam os limites persistidos.

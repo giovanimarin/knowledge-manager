@@ -72,6 +72,24 @@ export function PlatformAdministration({ request }: { request: Request }) {
     }
   }
 
+  async function quotas(event: FormEvent<HTMLFormElement>, company: Company) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await request("/platform/tenants/" + company.tenant_id + "/quotas", "PATCH", {
+        memberLimit: Number(fields.get("members")),
+        storageBytes: Number(fields.get("storage")) * 1048576,
+      });
+      setError("Limites salvos.");
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function provision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -124,6 +142,16 @@ export function PlatformAdministration({ request }: { request: Request }) {
         {page.map((company) => (
           <li key={company.tenant_id}>
             {company.name} · {company.member_count} ativos · {company.state}{" "}
+            {company.state !== "closed" && (
+              <details>
+                <summary>Limites da empresa</summary>
+                <form onSubmit={(event) => void quotas(event, company)}>
+                  <label>Colaboradores <input name="members" type="number" min={1} max={10000} required /></label>
+                  <label>Armazenamento em MiB <input name="storage" type="number" min={1} max={102400} required /></label>
+                  <button disabled={busy}>Aplicar limites</button>
+                </form>
+              </details>
+            )}
             {company.state !== "closed" && (
               <button disabled={busy} onClick={() => void lifecycle(company)}>
                 {company.state === "active" ? "Suspender" : "Reativar"}

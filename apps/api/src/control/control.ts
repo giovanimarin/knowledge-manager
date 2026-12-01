@@ -54,6 +54,21 @@ export function control(
         await audit(tx, tenant, member.id, "platform.tenants.read");
         return { tenants: rows.slice(0, 50), next: rows.length > 50 ? rows[49]?.tenant_id : null };
       }
+      const quota = /^\/v1\/platform\/tenants\/([^/]+)\/quotas$/.exec(path);
+      if (method === "PATCH" && quota) {
+        const target = id(quota[1]);
+        const { memberLimit, storageBytes } = body;
+        if (typeof memberLimit !== "number" || !Number.isInteger(memberLimit) ||
+          memberLimit < 1 || memberLimit > 10000 || typeof storageBytes !== "number" ||
+          !Number.isSafeInteger(storageBytes) || storageBytes < 1048576 ||
+          storageBytes > 107374182400) throw new IdentityError(400);
+        const { rows } = await sql<{ changed: boolean }>`select km.control_quota(
+          ${target}::uuid,${memberLimit}::integer,${storageBytes}::bigint
+        ) changed`.execute(tx);
+        if (!rows[0]?.changed) throw new IdentityError(409);
+        await audit(tx, tenant, member.id, "platform.tenant.quotas", "success", target);
+        return { memberLimit, storageBytes };
+      }
       const lifecycle = /^\/v1\/platform\/tenants\/([^/]+)\/lifecycle$/.exec(path);
       if (method === "PATCH" && lifecycle) {
         const target = id(lifecycle[1]);
