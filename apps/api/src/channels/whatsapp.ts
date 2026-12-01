@@ -177,6 +177,7 @@ export class WhatsApp implements ChannelAdapter {
       redirect: "error",
       signal,
     });
+    if (await credentialRejected(file)) throw new ChannelCredentialRejected();
     if (!file.ok || !file.body) throw new IdentityError(502);
     const reader = file.body.getReader();
     const parts: Buffer[] = [];

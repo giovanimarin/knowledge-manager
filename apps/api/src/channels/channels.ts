@@ -202,11 +202,17 @@ export class Channels {
         );
         for (const { tenant_id } of tenants.rows) {
           if (stopped) break;
+          const permitted = this.approvedWhatsApp
+            ? [...this.approvedWhatsApp]
+                .filter((key) => key.startsWith(tenant_id + "/"))
+                .map((key) => id(key.slice(tenant_id.length + 1)))
+            : undefined;
+          if (permitted?.length === 0) continue;
           try {
             await this.delivery.sweep(tenant_id);
-            await this.delivery.processNext(tenant_id);
-            await this.delivery.queueNotification(tenant_id);
-            await this.delivery.sendNext(tenant_id);
+            await this.delivery.processNext(tenant_id, permitted);
+            await this.delivery.queueNotification(tenant_id, permitted);
+            await this.delivery.sendNext(tenant_id, permitted);
           } catch {
             console.warn(
               JSON.stringify({

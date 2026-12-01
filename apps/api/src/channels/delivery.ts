@@ -108,7 +108,7 @@ export class ChannelDelivery {
     private readonly runtime: ChannelRuntime,
   ) {}
 
-  async queueNotification(tenant: string) {
+  async queueNotification(tenant: string, permitted?: readonly string[]) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (
         await sql<{
@@ -128,7 +128,8 @@ export class ChannelDelivery {
         join km.notification_preferences p using (tenant_id,member_id,category)
         join km.channel_links l on (l.tenant_id,l.id)=(t.tenant_id,t.link_id)
         join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
-        where not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
+        where (not ${permitted !== undefined} or i.id=any(${permitted ?? []}::uuid[]))
+          and not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
           and (n.critical or p.enabled) and l.member_id=n.member_id and l.revoked_at is null
           and l.expires_at>clock_timestamp() and l.provider_subject is not null and i.active
         order by n.critical desc,n.available_at,n.id limit 1 for update of n skip locked`.execute(
@@ -153,7 +154,7 @@ export class ChannelDelivery {
     });
   }
 
-  async processNext(tenant: string) {
+  async processNext(tenant: string, permitted?: readonly string[]) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (
         await sql<
@@ -161,6 +162,7 @@ export class ChannelDelivery {
         >`select installation_id,provider_event_id,attempts,generation,payload,
           received_at<=clock_timestamp()-interval '24 hours' expired
         from km.channel_inbox where state='pending' and due_at<=clock_timestamp()
+          and (not ${permitted !== undefined} or installation_id=any(${permitted ?? []}::uuid[]))
         order by due_at,installation_id,provider_event_id limit 1 for update skip locked`.execute(
           tx,
         )
@@ -243,7 +245,7 @@ export class ChannelDelivery {
     });
   }
 
-  async sendNext(tenant: string) {
+  async sendNext(tenant: string, permitted?: readonly string[]) {
     const fence = randomUUID();
     const claimed = await this.db.inTenant(id(tenant), async (tx) => {
       await sql`with expired as (
@@ -265,6 +267,7 @@ export class ChannelDelivery {
         }>`
         select o.id,o.installation_id,o.generation from km.channel_outbox o
         where o.state='pending' and o.due_at<=clock_timestamp()
+          and (not ${permitted !== undefined} or o.installation_id=any(${permitted ?? []}::uuid[]))
           and not exists(select 1 from km.channel_outbox peer
             where peer.installation_id=o.installation_id and peer.state='sending')
         order by o.due_at,o.id limit 1 for update of o skip locked`.execute(tx)
