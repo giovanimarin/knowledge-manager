@@ -656,3 +656,5 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 - Provisionamento compartilhado idempotente e convite temporário do primeiro administrador. Trial registra 14 dias, limite de 10 colaboradores e 1 GiB, crédito comercial de 2.000 centavos e termos v1, sem cartão. A quota de colaboradores é verificada na mutação; o upload Wiki usa a quota persistida e recusa trial vencido.
 
 - Interface de provisionamento compartilhado emite link de convite. Administração da empresa exibe plano, limites, crédito inicial e validade. O console chama lifecycle de colaboradores do C1 com confirmação.
+
+- Demo pública somente leitura usa catálogo fictício separado do data plane. A interface consulta a API, sem edição, upload ou acesso a conteúdo de empresas.

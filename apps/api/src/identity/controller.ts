@@ -1,3 +1,4 @@
+import { demo } from "../control/demo.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
@@ -226,6 +227,8 @@ export class IdentityController {
         : {};
     const address = req.socket.remoteAddress ?? "unknown";
     const auth = req.headers.authorization;
+    if (key === "GET /v1/demo")
+      return demo(new URL(req.url ?? "/", "http://localhost").searchParams);
     if (
       pathname.startsWith("/v1/platform/") ||
       pathname === "/v1/organization/branding" ||

@@ -1,3 +1,4 @@
+import { Demo } from "./demo";
 import { CompanyAdministration, PlatformAdministration } from "./administration";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
@@ -561,6 +562,7 @@ export function Identity() {
     </section>
   );
 
+  if (new URLSearchParams(location.search).has("demo")) return <Demo />;
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
       {credentials && !onboarding &&
@@ -574,6 +576,7 @@ export function Identity() {
         <Brand />
       </header>
       {content}
+      {!credentials && <a href="?demo">Abrir demonstração</a>}
       {onboarding && (
         <footer className="km-footer">
           <a href="/diagnostico">Diagnóstico</a>
