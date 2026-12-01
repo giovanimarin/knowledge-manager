@@ -739,3 +739,19 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 | Prontidão produtiva | Aceite e entrega instalável reservados a FR-01C e FR-01D. |
 
 PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem em stand-by.
+
+### FR-01B — Interface definitiva (PKG-UX N2)
+
+| Frente | Entrega |
+| --- | --- |
+| Fundamentos | Tokens semânticos, componentes, monograma aprovado e tema claro/escuro com preferência local. |
+| Estrutura | Sidebar responsiva, atalhos, foco de busca, navegação e áreas separadas de conta, empresa, conhecimento e canais. |
+| Wiki/editor | Árvore, pesquisa, leitura e reorganização por teclado. Fluxos existentes de colaboração, publicação e portabilidade preservados. |
+| Chat | Histórico, mensagens, composer e fontes com hierarquia visual. Streaming, cancelamento e operações usam o C4 existente. |
+| Conhecimento | Fontes e modelos em área própria, com os fluxos existentes de conexão, avaliação e ativação. |
+| Canais | Instalações, testes e vínculo pessoal pelo C6. Notificações e preferências permanecem acessíveis. |
+| Administração | Índice do console, conta separada e correção da duplicidade do botão SSO. |
+| Acesso | Identidade aprovada e temas reaplicados ao login, onboarding e demonstração. |
+| Consistência | Estados e foco compartilhados. Playwright registra Wiki e Chat em desktop/mobile e nos dois temas. |
+
+Implementação e evidências automatizadas acompanhadas no PR #33. As capturas ficam no artefato `foundation-smoke`, diretório `artifacts/fr-01b`. Homologação funcional real, segurança em ambiente real e prontidão produtiva permanecem reservadas ao FR-01C/FR-01D. G4 e os pacotes em stand-by seguem conforme FR-01A.

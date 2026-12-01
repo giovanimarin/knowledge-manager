@@ -241,13 +241,19 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
   await theme.selectOption("dark");
   await login(page);
   await expect(theme).toHaveValue("dark");
+  await page.getByRole("button", { name: "Canais", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Vínculos pessoais" }),
+  ).toContainText("Nenhum vínculo registrado.");
   await page.locator("body").press("Alt+Shift+2");
   await expect(chat).toBeVisible();
   await chat.getByRole("button", { name: "Nova conversa" }).click();
   await expect(chat.getByLabel("Mensagem")).toBeVisible();
   await chat.getByLabel("Mensagem").fill("pergunta sintética de chat");
   await chat.getByRole("button", { name: "Enviar mensagem" }).click();
-  await expect(chat.getByRole("button", { name: "Editar em novo ramo" })).toBeVisible();
+  await expect(
+    chat.getByRole("button", { name: "Editar em novo ramo" }),
+  ).toBeVisible();
 
   for (const [size, width, height] of [
     ["desktop", 1440, 1000],
@@ -256,19 +262,29 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
     await page.setViewportSize({ width, height });
     for (const appearance of ["light", "dark"] as const) {
       await theme.selectOption(appearance);
-      await expect(page.locator("html")).toHaveAttribute("data-km-theme", appearance);
-      await page.getByRole("button", { name: "Buscar documentos", exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-km-theme",
+        appearance,
+      );
+      await page
+        .getByRole("button", { name: "Buscar documentos", exact: true })
+        .click();
       await expect(wiki.getByLabel("Buscar documentos")).toBeFocused();
       await wiki.getByLabel("Buscar documentos").fill("Access checklist");
       await wiki.getByRole("button", { name: "Buscar", exact: true }).click();
-      await wiki.getByRole("button", { name: "Política de acesso", exact: true }).click();
+      await wiki
+        .getByRole("button", { name: "Política de acesso", exact: true })
+        .click();
       await page.screenshot({
         path: "artifacts/fr-01b/wiki-" + size + "-" + appearance + ".png",
         fullPage: true,
       });
       await page.getByRole("button", { name: "Chat web", exact: true }).click();
-      await expect(chat.getByRole("complementary", { name: "Histórico de conversas" })).toBeVisible();
-      await chat.getByRole("complementary", { name: "Histórico de conversas" })
+      await expect(
+        chat.getByRole("complementary", { name: "Histórico de conversas" }),
+      ).toBeVisible();
+      await chat
+        .getByRole("complementary", { name: "Histórico de conversas" })
         .getByRole("list")
         .getByRole("button", { name: "Nova conversa", exact: true })
         .first()

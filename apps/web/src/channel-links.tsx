@@ -43,9 +43,13 @@ export function ChannelLinks({ request }: { request: Request }) {
     try {
       if (revoke) await request("/channel-links/" + revoke, "DELETE");
       else {
-        const result = await request<{ proof: string }>("/channel-links", "POST", {
-          installationId: installation,
-        });
+        const result = await request<{ proof: string }>(
+          "/channel-links",
+          "POST",
+          {
+            installationId: installation,
+          },
+        );
         setProof(result.proof);
       }
       setIndex((value) => value + 1);

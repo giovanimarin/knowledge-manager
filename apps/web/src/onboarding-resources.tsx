@@ -105,83 +105,86 @@ export function OnboardingResources({
   }
 
   return (
-    <section className="km-integrations" aria-label="Configuração inicial de integrações">
+    <section
+      className="km-integrations"
+      aria-label="Configuração inicial de integrações"
+    >
       {mode === "knowledge" ? (
         <div className="km-tool-grid">
-      <form
-        onSubmit={(event) =>
-          void submit(event, "/ingestion/sources", "Fonte cadastrada.")
-        }
-      >
-        <h4>Fonte de conhecimento</h4>
-        <label>
-          Espaço
-          <select name="spaceId" required disabled={!spaces.length || busy}>
-            {spaces.map((space) => (
-              <option key={space.id} value={space.id}>
-                {space.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        {spaceStatus && <p role="status">{spaceStatus}</p>}
-        <label>
-          Nome da fonte
-          <input name="title" maxLength={160} required />
-        </label>
-        <button disabled={!spaces.length || busy}>Cadastrar fonte</button>
-      </form>
-      <form
-        onSubmit={(event) =>
-          void submit(
-            event,
-            "/provider-profiles",
-            "Perfil salvo em rascunho.",
-            {
-              provider: "ollama",
-              scope: "tenant",
-            },
-          )
-        }
-      >
-        <h4>Modelo local de IA</h4>
-        <label>
-          Nome do modelo Ollama
-          <input name="model" maxLength={120} required />
-        </label>
-        <button disabled={busy}>Criar perfil</button>
-      </form>
+          <form
+            onSubmit={(event) =>
+              void submit(event, "/ingestion/sources", "Fonte cadastrada.")
+            }
+          >
+            <h4>Fonte de conhecimento</h4>
+            <label>
+              Espaço
+              <select name="spaceId" required disabled={!spaces.length || busy}>
+                {spaces.map((space) => (
+                  <option key={space.id} value={space.id}>
+                    {space.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {spaceStatus && <p role="status">{spaceStatus}</p>}
+            <label>
+              Nome da fonte
+              <input name="title" maxLength={160} required />
+            </label>
+            <button disabled={!spaces.length || busy}>Cadastrar fonte</button>
+          </form>
+          <form
+            onSubmit={(event) =>
+              void submit(
+                event,
+                "/provider-profiles",
+                "Perfil salvo em rascunho.",
+                {
+                  provider: "ollama",
+                  scope: "tenant",
+                },
+              )
+            }
+          >
+            <h4>Modelo local de IA</h4>
+            <label>
+              Nome do modelo Ollama
+              <input name="model" maxLength={120} required />
+            </label>
+            <button disabled={busy}>Criar perfil</button>
+          </form>
         </div>
       ) : (
-      <form
-        onSubmit={(event) =>
-          void submit(event, "/installations", "Instalação salva desativada.")
-        }
-      >
-        <h4>Canal</h4>
-        <label>
-          Provedor
-          <select name="provider">
-            <option value="whatsapp">WhatsApp</option>
-            <option value="teams">Microsoft Teams</option>
-          </select>
-        </label>
-        <label>
-          Nome da instalação
-          <input name="name" maxLength={160} required />
-        </label>
-        <label>
-          Credencial da instalação em JSON
-          <input
-            type="password"
-            name="credential"
-            autoComplete="new-password"
-            maxLength={8192}
-            required
-          />
-        </label>
-        <button disabled={busy}>Cadastrar canal</button>
-      </form>
+        <form
+          onSubmit={(event) =>
+            void submit(event, "/installations", "Instalação salva desativada.")
+          }
+        >
+          <h4>Canal</h4>
+          <label>
+            Provedor
+            <select name="provider">
+              <option value="whatsapp">WhatsApp</option>
+              <option value="teams">Microsoft Teams</option>
+            </select>
+          </label>
+          <label>
+            Nome da instalação
+            <input name="name" maxLength={160} required />
+          </label>
+          <label>
+            Credencial da instalação em JSON
+            <input
+              type="password"
+              name="credential"
+              autoComplete="new-password"
+              maxLength={8192}
+              required
+            />
+          </label>
+          <button disabled={busy}>Cadastrar canal</button>
+        </form>
       )}
 
       <OnboardingOperations request={request} revision={revision} mode={mode} />

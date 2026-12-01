@@ -57,7 +57,9 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<Workspace>(() => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"));
+  const [workspace, setWorkspace] = useState<Workspace>(() =>
+    new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
+  );
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
@@ -194,7 +196,12 @@ export function Identity() {
   }
 
   const content = (
-    <section className="km-access" id="km-workspace-content" tabIndex={-1} aria-labelledby="identity-title">
+    <section
+      className="km-access"
+      id="km-workspace-content"
+      tabIndex={-1}
+      aria-labelledby="identity-title"
+    >
       <h1 id="identity-title">
         {onboarding
           ? profile || challenge
@@ -298,195 +305,197 @@ export function Identity() {
       {profile && credentials && (
         <>
           <div hidden={!onboarding && workspace !== "account"}>
-          <p>
-            {profile.name} · {profile.email}
-          </p>
-          {profile.mfaRequired && !profile.mfaEnrolled && (
             <p>
-              Sua organização exige autenticação em dois fatores. Configure um
-              aplicativo autenticador para liberar a Wiki e o Chat Web.
+              {profile.name} · {profile.email}
             </p>
-          )}
-          {!profile.mfaEnrolled && !uri && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  setUri(
-                    (
-                      await call<{ uri: string }>(
-                        "/mfa/enroll",
-                        "POST",
-                        {},
-                        credentials.accessToken,
-                      )
-                    ).uri,
-                  );
-                })
-              }
-            >
-              Configurar autenticação em dois fatores
-            </button>
-          )}
-          {uri && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(async () => {
-                  setCodes(
-                    (
-                      await call<{ recoveryCodes: string[] }>(
-                        "/mfa/confirm",
-                        "POST",
-                        { code },
-                        credentials.accessToken,
-                      )
-                    ).recoveryCodes,
-                  );
-                  setUri(undefined);
-                  await load(credentials);
-                  setNotice(
-                    "Verificação ativada. Sua área de trabalho está pronta.",
-                  );
-                });
-              }}
-            >
-              <TotpSetup uri={uri} />
-              <label>
-                Código de seis dígitos{" "}
-                <input
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  autoComplete="one-time-code"
-                />
-              </label>
-              <button disabled={busy}>Ativar segundo fator</button>
-            </form>
-          )}
-          {codes.length > 0 && (
-            <details>
-              <summary>Códigos de recuperação · guarde em local seguro</summary>
-              <ul>
-                {codes.map((value) => (
-                  <li key={value}>{value}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          {(!profile.mfaRequired || profile.mfaEnrolled) && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  setSessions(
-                    await call<Session[]>(
-                      "/sessions",
-                      "GET",
-                      undefined,
-                      credentials.accessToken,
-                    ),
-                  );
-                })
-              }
-            >
-              Ver sessões
-            </button>
-          )}
-          {sessions.length > 0 && (
-            <ul>
-              {sessions.map((session) => (
-                <li key={session.id}>
-                  {new Date(session.created_at).toLocaleString("pt-BR")}
-                  {session.id === credentials.sessionId ? (
-                    " · atual"
-                  ) : (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          await call(
-                            `/sessions/${session.id}`,
-                            "DELETE",
-                            undefined,
-                            credentials.accessToken,
-                          );
-                          setSessions(
-                            sessions.filter((item) => item.id !== session.id),
-                          );
-                        })
-                      }
-                    >
-                      Revogar
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const logout = await federationRequest<{ url?: string }>(
-                  "/sso-logout",
-                  "POST",
-                  {},
-                  credentials.accessToken,
-                );
-                setCredentials(undefined);
-                setProfile(undefined);
-                setWorkspace("wiki");
-                setShowSso(false);
-                setUri(undefined);
-                setCodes([]);
-                setSessions([]);
-                setInvitation("");
-                if (logout.url) location.assign(logout.url);
-              })
-            }
-          >
-            Sair ou trocar de organização
-          </button>
-          {(!profile.mfaRequired || profile.mfaEnrolled) && (
-            <>
+            {profile.mfaRequired && !profile.mfaEnrolled && (
+              <p>
+                Sua organização exige autenticação em dois fatores. Configure um
+                aplicativo autenticador para liberar a Wiki e o Chat Web.
+              </p>
+            )}
+            {!profile.mfaEnrolled && !uri && (
               <button
-                onClick={() => setShowSso(!showSso)}
-                aria-expanded={showSso}
-              >
-                Gerenciar SSO
-              </button>
-              {showSso && (
-                <SsoSettings
-                  tenant={profile.tenant}
-                  token={credentials.accessToken}
-                  member={profile.id}
-                  admin={profile.ssoAdmin}
-                />
-              )}
-            </>
-          )}
-          {(!profile.mfaRequired || profile.mfaEnrolled) && (
-            <>
-              <button
-                className="km-secondary"
+                disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const link = new URL("/", location.origin);
-                    link.searchParams.set("organizacao", profile.tenant);
-                    if (!navigator.clipboard) {
-                      setNotice(link.href);
-                      return;
-                    }
-                    await navigator.clipboard.writeText(link.href);
-                    setNotice("Link da organização copiado.");
+                    setUri(
+                      (
+                        await call<{ uri: string }>(
+                          "/mfa/enroll",
+                          "POST",
+                          {},
+                          credentials.accessToken,
+                        )
+                      ).uri,
+                    );
                   })
                 }
               >
-                Copiar link da organização
+                Configurar autenticação em dois fatores
               </button>
-            </>
-          )}
+            )}
+            {uri && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(async () => {
+                    setCodes(
+                      (
+                        await call<{ recoveryCodes: string[] }>(
+                          "/mfa/confirm",
+                          "POST",
+                          { code },
+                          credentials.accessToken,
+                        )
+                      ).recoveryCodes,
+                    );
+                    setUri(undefined);
+                    await load(credentials);
+                    setNotice(
+                      "Verificação ativada. Sua área de trabalho está pronta.",
+                    );
+                  });
+                }}
+              >
+                <TotpSetup uri={uri} />
+                <label>
+                  Código de seis dígitos{" "}
+                  <input
+                    required
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    autoComplete="one-time-code"
+                  />
+                </label>
+                <button disabled={busy}>Ativar segundo fator</button>
+              </form>
+            )}
+            {codes.length > 0 && (
+              <details>
+                <summary>
+                  Códigos de recuperação · guarde em local seguro
+                </summary>
+                <ul>
+                  {codes.map((value) => (
+                    <li key={value}>{value}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {(!profile.mfaRequired || profile.mfaEnrolled) && (
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    setSessions(
+                      await call<Session[]>(
+                        "/sessions",
+                        "GET",
+                        undefined,
+                        credentials.accessToken,
+                      ),
+                    );
+                  })
+                }
+              >
+                Ver sessões
+              </button>
+            )}
+            {sessions.length > 0 && (
+              <ul>
+                {sessions.map((session) => (
+                  <li key={session.id}>
+                    {new Date(session.created_at).toLocaleString("pt-BR")}
+                    {session.id === credentials.sessionId ? (
+                      " · atual"
+                    ) : (
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await call(
+                              `/sessions/${session.id}`,
+                              "DELETE",
+                              undefined,
+                              credentials.accessToken,
+                            );
+                            setSessions(
+                              sessions.filter((item) => item.id !== session.id),
+                            );
+                          })
+                        }
+                      >
+                        Revogar
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const logout = await federationRequest<{ url?: string }>(
+                    "/sso-logout",
+                    "POST",
+                    {},
+                    credentials.accessToken,
+                  );
+                  setCredentials(undefined);
+                  setProfile(undefined);
+                  setWorkspace("wiki");
+                  setShowSso(false);
+                  setUri(undefined);
+                  setCodes([]);
+                  setSessions([]);
+                  setInvitation("");
+                  if (logout.url) location.assign(logout.url);
+                })
+              }
+            >
+              Sair ou trocar de organização
+            </button>
+            {(!profile.mfaRequired || profile.mfaEnrolled) && (
+              <>
+                <button
+                  onClick={() => setShowSso(!showSso)}
+                  aria-expanded={showSso}
+                >
+                  Gerenciar SSO
+                </button>
+                {showSso && (
+                  <SsoSettings
+                    tenant={profile.tenant}
+                    token={credentials.accessToken}
+                    member={profile.id}
+                    admin={profile.ssoAdmin}
+                  />
+                )}
+              </>
+            )}
+            {(!profile.mfaRequired || profile.mfaEnrolled) && (
+              <>
+                <button
+                  className="km-secondary"
+                  onClick={() =>
+                    void run(async () => {
+                      const link = new URL("/", location.origin);
+                      link.searchParams.set("organizacao", profile.tenant);
+                      if (!navigator.clipboard) {
+                        setNotice(link.href);
+                        return;
+                      }
+                      await navigator.clipboard.writeText(link.href);
+                      setNotice("Link da organização copiado.");
+                    })
+                  }
+                >
+                  Copiar link da organização
+                </button>
+              </>
+            )}
           </div>
           {!onboarding && workspace === "channels" && (
             <section aria-label="Canais">
@@ -494,7 +503,10 @@ export function Identity() {
               {profile.ssoAdmin && (
                 <OnboardingResources request={adminRequest} mode="channels" />
               )}
-              <ChannelLinks request={adminRequest} key={credentials.sessionId} />
+              <ChannelLinks
+                request={adminRequest}
+                key={credentials.sessionId}
+              />
             </section>
           )}
           {!onboarding && workspace === "knowledge" && profile.ssoAdmin && (
@@ -506,8 +518,10 @@ export function Identity() {
               />
             </section>
           )}
-          {!onboarding && workspace === "wiki" &&
-            profile.ssoAdmin && guideSession === credentials.sessionId && (
+          {!onboarding &&
+            workspace === "wiki" &&
+            profile.ssoAdmin &&
+            guideSession === credentials.sessionId && (
               <details>
                 <summary>Primeiros passos da empresa</summary>
                 <ol>
@@ -517,10 +531,12 @@ export function Identity() {
                     </button>
                   </li>
                   <li>
-                    <button onClick={() => {
-                      setWorkspace("account");
-                      setShowSso(true);
-                    }}>
+                    <button
+                      onClick={() => {
+                        setWorkspace("account");
+                        setShowSso(true);
+                      }}
+                    >
                       Configurar o provedor de identidade
                     </button>
                   </li>
@@ -537,32 +553,34 @@ export function Identity() {
                 </ol>
               </details>
             )}
-          {!onboarding && workspace !== "account" && workspace !== "knowledge" && workspace !== "channels" && (
-            workspace === "company" && profile.ssoAdmin ? (
-                <CompanyAdministration
-                  request={adminRequest}
-                  key={credentials.sessionId}
-                  onBranding={(brand) =>
-                    setBranding({ session: credentials.sessionId, ...brand })
-                  }
-                />
-              ) : workspace === "notifications" ? (
-                <Notifications
-                  key={credentials.sessionId}
-                  request={notificationRequest}
-                />
-              ) : workspace === "chat" ? (
-                <ChatWeb
-                  key={credentials.sessionId}
-                  token={credentials.accessToken}
-                />
-              ) : (
-                <Wiki
-                  key={credentials.sessionId}
-                  token={credentials.accessToken}
-                />
-              )
-          )}
+          {!onboarding &&
+            workspace !== "account" &&
+            workspace !== "knowledge" &&
+            workspace !== "channels" &&
+            (workspace === "company" && profile.ssoAdmin ? (
+              <CompanyAdministration
+                request={adminRequest}
+                key={credentials.sessionId}
+                onBranding={(brand) =>
+                  setBranding({ session: credentials.sessionId, ...brand })
+                }
+              />
+            ) : workspace === "notifications" ? (
+              <Notifications
+                key={credentials.sessionId}
+                request={notificationRequest}
+              />
+            ) : workspace === "chat" ? (
+              <ChatWeb
+                key={credentials.sessionId}
+                token={credentials.accessToken}
+              />
+            ) : (
+              <Wiki
+                key={credentials.sessionId}
+                token={credentials.accessToken}
+              />
+            ))}
         </>
       )}
       {!credentials && !challenge && (
@@ -650,7 +668,9 @@ export function Identity() {
       </header>
       {!onboarding && profile ? (
         <div className="km-shell">
-          <a className="km-skip" href="#km-workspace-content">Ir para o conteúdo</a>
+          <a className="km-skip" href="#km-workspace-content">
+            Ir para o conteúdo
+          </a>
           <WorkspaceNavigation
             current={workspace}
             onChange={setWorkspace}
