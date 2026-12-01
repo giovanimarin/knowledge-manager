@@ -683,11 +683,11 @@ Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, 
 - C7 registra solicitações idempotentes de migração/restauração, com consulta e cancelamento pré-execução, auditoria e step-up. O registro não ativa rotas. O executor e o smoke de cutover ainda pertencem à integração do PKG-14.
 - A administração da empresa cria grupos, consulta e atualiza integrantes e aplica papéis a grupos pelo C1, com autorização e MFA nas mutações.
 
-Nesta retomada, 4/6 lacunas receberam código nesta rodada. A entrega integral do PKG-12 continua aberta.
+Nesta retomada, 5/6 lacunas receberam código nesta rodada. A entrega integral do PKG-12 continua aberta.
 
 | Lacuna | Estado |
 | --- | --- |
-| Ingresso público | Pendente. O fluxo existente é convite emitido por operador. |
+| Ingresso público | Formulário, confirmação por e-mail, limites de emissão, aceite de termos e provisionamento atômico. A homologação depende do relay HTTPS configurado pelo ambiente. |
 | Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Pendente completar configuração, validação e ativação guiadas. |
 | Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
 | Crédito | Saldo inicial registrado. Débito e reserva comercial pelo metering pendentes. |
@@ -695,3 +695,5 @@ Nesta retomada, 4/6 lacunas receberam código nesta rodada. A entrega integral d
 | Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14. |
 
 [Regressão dirigida com PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46663813988) comprova cadastros do guia, grupos, ZIP com isolamento e registro/cancelamento C7. PR #32 mantém os resultados do head. Homologação, segurança em ambiente real e prontidão produtiva permanecem pendentes.
+
+Ingresso público habilitado pela configuração `KM_PUBLIC_TRIAL_ORIGIN` (origem HTTPS do KM), `KM_PUBLIC_TRIAL_EMAIL_URL` (relay HTTPS) e `KM_PUBLIC_TRIAL_EMAIL_KEY` (segredo do relay). O relay recebe POST JSON com `to`, `subject`, `text` e autenticação Bearer. A chave é provisionada pelo ambiente. O teste usa um transporte descartável na fronteira e não envia mensagens externas.

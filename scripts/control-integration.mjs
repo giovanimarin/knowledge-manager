@@ -5,6 +5,10 @@ import {
   sql,
 } from "./api/node_modules/@km/foundation/dist/index.js";
 import { control } from "./api/dist/control/control.js";
+import {
+  confirmPublicTrial,
+  requestPublicTrial,
+} from "./api/dist/control/public-trial.js";
 import { Management } from "./api/dist/identity/management.js";
 import { digest, token } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
@@ -336,6 +340,50 @@ try {
   const installed = await post("/installations", auth, channel);
   assert.ok(installed.ok, "create disabled installation: " + installed.status);
   assert.equal((await installed.json()).active, false);
+  process.env.KM_PUBLIC_TRIAL_EMAIL_URL = "https://mail.example.invalid/trials";
+  process.env.KM_PUBLIC_TRIAL_ORIGIN = "https://km.example.invalid";
+  process.env.KM_PUBLIC_TRIAL_EMAIL_KEY = "disposable-relay-key";
+  let mailed = 0;
+  let confirmation;
+  const relay = async (_url, options) => {
+    mailed++;
+    const message = JSON.parse(options.body);
+    assert.equal(message.to, "public@example.invalid");
+    confirmation = new URLSearchParams(
+      new URL(message.text.split(" ").at(-1)).hash.slice(1),
+    ).get("confirmarTrial");
+    return new Response(null, { status: 202 });
+  };
+  const applicant = {
+    company: "Public trial fixture",
+    owner: "Public owner",
+    email: "public@example.invalid",
+  };
+  assert.deepEqual(await requestPublicTrial(sessions, applicant, "fixture", relay), {
+    accepted: true,
+  });
+  await requestPublicTrial(sessions, applicant, "fixture", relay);
+  assert.equal(mailed, 1);
+  const publicPassword = "disposable-public-password";
+  const publicInput = {
+    proof: confirmation,
+    password: publicPassword,
+    termsRevision: "v1",
+  };
+  await assert.rejects(
+    confirmPublicTrial(sessions, manager, { ...publicInput, termsRevision: "" }),
+    { status: 400 },
+  );
+  const activated = await confirmPublicTrial(sessions, manager, publicInput);
+  await assert.rejects(confirmPublicTrial(sessions, manager, publicInput), {
+    status: 401,
+  });
+  await db.inTenant(activated.tenant, async (tx) => {
+    const { rows } = await sql`select m.admin,e.credit_cents
+      from km.memberships m join km.tenant_entitlements e using(tenant_id)
+      where m.id=${activated.member}`.execute(tx);
+    assert.deepEqual(rows, [{ admin: true, credit_cents: 2000 }]);
+  });
   const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
   assert.equal(example.status, 200);
   const data = await example.json();

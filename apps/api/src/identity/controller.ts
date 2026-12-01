@@ -1,3 +1,4 @@
+import { confirmPublicTrial, publicTrialConfig, requestPublicTrial } from "../control/public-trial.js";
 import { demo } from "../control/demo.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
@@ -234,6 +235,11 @@ export class IdentityController {
         : {};
     const address = req.socket.remoteAddress ?? "unknown";
     const auth = req.headers.authorization;
+    if (key === "GET /v1/public-trials") return { enabled: !!publicTrialConfig() };
+    if (key === "POST /v1/public-trials")
+      return requestPublicTrial(this.sessions, body, address);
+    if (key === "POST /v1/public-trials/confirmation")
+      return confirmPublicTrial(this.sessions, this.management, body);
     if (key === "GET /v1/demo")
       return demo(new URL(req.url ?? "/", "http://localhost").searchParams);
     if (

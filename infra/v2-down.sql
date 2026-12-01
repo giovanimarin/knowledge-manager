@@ -18,6 +18,8 @@ DROP POLICY IF EXISTS control_migration_owner ON km.channel_links;
 DROP POLICY IF EXISTS control_migration_owner ON km.identity_audit;
 DROP POLICY IF EXISTS control_migration_owner ON km.proofs;
 DROP POLICY IF EXISTS control_migration_owner ON km.wiki_attachments;
+DROP FUNCTION IF EXISTS km.issue_public_trial(uuid,text,text,text,text);
+DROP TABLE IF EXISTS km.public_trial_requests;
 DROP TABLE IF EXISTS km.deployment_requests;
 DROP FUNCTION IF EXISTS km.control_convert_trial(uuid);
 DROP FUNCTION IF EXISTS km.control_tenants(uuid);
@@ -34,7 +36,7 @@ DROP TABLE IF EXISTS km.organization_branding;
 DROP TABLE IF EXISTS km.teams_routes;
 DROP TABLE IF EXISTS km.channel_delivery_attempts,km.channel_contribution_proofs,km.notification_follows,km.channel_media_usage,km.channel_notification_targets,km.channel_confirmations,km.channel_threads,km.channel_outbox,km.channel_notifications,km.notification_preferences,km.channel_inbox,
   km.channel_links,km.channel_installations;
-DELETE FROM km.migrations WHERE version IN (23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41);
+DELETE FROM km.migrations WHERE version IN (23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42);
 DROP TABLE IF EXISTS km.conversation_exports,km.conversation_shares,km.conversation_attachments,km.conversation_turns,km.conversations;
 DROP TABLE IF EXISTS km.knowledge_model_budget, km.knowledge_usage_daily, km.knowledge_evaluation_runs, km.knowledge_instruction_revisions, km.knowledge_model_profiles;
 DROP INDEX IF EXISTS km.ingest_objects_by_page;

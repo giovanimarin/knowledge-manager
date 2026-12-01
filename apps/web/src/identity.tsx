@@ -3,6 +3,7 @@ import {
   CompanyAdministration,
   PlatformAdministration,
 } from "./administration";
+import { PublicTrial } from "./public-trial";
 import { OnboardingResources } from "./onboarding-resources";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
@@ -670,7 +671,12 @@ export function Identity() {
         )}
       </header>
       {content}
-      {!credentials && <a href="?demo">Abrir demonstração</a>}
+      {!credentials && !challenge && (
+        <>
+          <PublicTrial request={call} onConfirmed={setOrganization} />
+          <a href="?demo">Abrir demonstração</a>
+        </>
+      )}
       {onboarding && (
         <footer className="km-footer">
           <a href="/diagnostico">Diagnóstico</a>
