@@ -18,7 +18,9 @@ async function login(page: Page, workspace = false) {
   };
   await page.goto("/");
   await page.getByLabel("Identificador da organização").fill(tenant);
-  await page.getByLabel("E-mail", { exact: true }).fill(workspace ? workspaceEmail : email);
+  await page
+    .getByLabel("E-mail", { exact: true })
+    .fill(workspace ? workspaceEmail : email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   const wiki = page.getByRole("region", { name: "Wiki" });
@@ -180,6 +182,9 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
     .getByRole("button", { name: "Criar espaço", exact: true })
     .click();
   expect((await rejected).status()).toBe(404);
+  await expect(denied.wiki.getByRole("alert")).toHaveText(
+    "Operação indisponível para este acesso.",
+  );
   const { wiki } = await login(page, true);
   const title = "Espaço consolidação FR";
   await wiki.getByText("Criar espaço", { exact: true }).first().click();
@@ -193,10 +198,14 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
   expect((await creation).ok()).toBe(true);
   await login(page, true);
   await expect(wiki.getByRole("option", { name: title })).toBeAttached();
-  await wiki.getByLabel("Espaço", { exact: true }).selectOption({ label: title });
+  await wiki
+    .getByLabel("Espaço", { exact: true })
+    .selectOption({ label: title });
   await wiki.getByText("Criar documento", { exact: true }).first().click();
   await wiki.getByLabel("Título", { exact: true }).fill("Documento FR inicial");
-  await wiki.getByLabel("Conteúdo", { exact: true }).fill("Conteúdo FR inicial");
+  await wiki
+    .getByLabel("Conteúdo", { exact: true })
+    .fill("Conteúdo FR inicial");
   await wiki.getByRole("button", { name: "Criar documento" }).click();
   const article = wiki.getByRole("article");
   await expect(article).toContainText("Documento FR inicial");
