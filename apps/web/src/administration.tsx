@@ -46,6 +46,11 @@ const failure =
 
 export function PlatformAdministration({ request }: { request: Request }) {
   const [page, setPage] = useState<Company[]>([]);
+  const [deploymentJobs, setDeploymentJobs] = useState<
+    { id: string; kind: string; state: string }[]
+  >([]);
+  const [deploymentKind, setDeploymentKind] = useState("migration");
+  const [deploymentKey, setDeploymentKey] = useState(() => crypto.randomUUID());
   const [platformEvents, setPlatformEvents] = useState<Event[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -70,6 +75,52 @@ export function PlatformAdministration({ request }: { request: Request }) {
       current = false;
     };
   }, [request]);
+
+  async function refreshDeploymentJobs() {
+    setDeploymentJobs(await request("/platform/deployment-requests"));
+  }
+
+  async function submitDeployment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const deploymentId = String(fields.get("deploymentId"));
+    setBusy(true);
+    setError("");
+    try {
+      const common = {
+        requestId: deploymentKey,
+        tenantId: fields.get("tenantId"),
+      };
+      if (deploymentKind === "migration")
+        await request(
+          "/deployments/" + encodeURIComponent(deploymentId) + "/migrations",
+          "POST",
+          common,
+        );
+      else
+        await request("/restore-runs", "POST", {
+          ...common,
+          deploymentId,
+          artifactId: fields.get("artifactId"),
+        });
+      await refreshDeploymentJobs();
+      setDeploymentKey(crypto.randomUUID());
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelDeployment(id: string) {
+    if (!window.confirm("Cancelar esta solicitação?")) return;
+    try {
+      await request("/platform/deployment-requests/" + id, "DELETE");
+      await refreshDeploymentJobs();
+    } catch {
+      setError(failure);
+    }
+  }
 
   async function more() {
     if (!next) return;
@@ -237,6 +288,61 @@ export function PlatformAdministration({ request }: { request: Request }) {
           </li>
         ))}
       </ul>
+      <details>
+        <summary>Solicitações de implantação e restauração</summary>
+        <form onSubmit={(event) => void submitDeployment(event)}>
+          <label>
+            Operação
+            <select
+              value={deploymentKind}
+              onChange={(event) => setDeploymentKind(event.target.value)}
+            >
+              <option value="migration">Migração</option>
+              <option value="restore">Restauração</option>
+            </select>
+          </label>
+          <label>
+            Empresa
+            <select name="tenantId" required>
+              {page.map((company) => (
+                <option key={company.tenant_id} value={company.tenant_id}>
+                  {company.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Identificador da implantação <input name="deploymentId" required />
+          </label>
+          {deploymentKind === "restore" && (
+            <label>
+              Identificador do backup <input name="artifactId" required />
+            </label>
+          )}
+          <button disabled={busy || !page.length}>Registrar solicitação</button>
+        </form>
+        <button
+          type="button"
+          onClick={() => {
+            void refreshDeploymentJobs().catch(() => setError(failure));
+          }}
+        >
+          Atualizar solicitações
+        </button>
+        <ul>
+          {deploymentJobs.map((job) => (
+            <li key={job.id}>
+              {job.kind === "migration" ? "Migração" : "Restauração"} ·{" "}
+              {job.state === "requested" ? "Solicitada" : job.state}{" "}
+              {job.state === "requested" && (
+                <button type="button" onClick={() => void cancelDeployment(job.id)}>
+                  Cancelar
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </details>
       <form onSubmit={(event) => void provision(event)}>
         <fieldset disabled={busy}>
           <legend>Provisionar empresa</legend>

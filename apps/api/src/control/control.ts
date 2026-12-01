@@ -1,3 +1,4 @@
+import { deploymentRequests } from "./deployments.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import {
@@ -39,7 +40,9 @@ export function control(
     if (
       path.startsWith("/v1/platform/") ||
       path === "/v1/trials" ||
-      path === "/v1/tenant-provisioning"
+      path === "/v1/tenant-provisioning" ||
+      path.startsWith("/v1/deployments/") ||
+      path === "/v1/restore-runs"
     ) {
       if (
         !member.stepped_up ||
@@ -50,6 +53,12 @@ export function control(
         )
       )
         throw new IdentityError(403);
+      if (
+        path.startsWith("/v1/deployments/") ||
+        path === "/v1/restore-runs" ||
+        path.startsWith("/v1/platform/deployment-requests")
+      )
+        return deploymentRequests(tx, tenant, member.id, method, path, body);
       if (
         method === "POST" &&
         (path === "/v1/trials" || path === "/v1/tenant-provisioning")

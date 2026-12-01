@@ -680,3 +680,4 @@ Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, 
 - Retomada do U1: o guia cadastra fontes em espaços autorizados, cria perfis Ollama em rascunho e cadastra instalações WhatsApp/Teams desativadas pelos serviços existentes. Validação e ativação permanecem nas operações próprias de cada integração.
 - O trial já oferece exportação Wiki por espaço pelo C3, com download reautorizado e aviso de perdas. A portabilidade dos demais dados do trial permanece pendente.
 - O titular recebe os papéis C1 de edição, administração de espaços e governança necessários para usar o guia, no mesmo commit da aceitação do convite.
+- C7 registra solicitações idempotentes de migração/restauração, com consulta e cancelamento pré-execução, auditoria e step-up. O registro não ativa rotas. O executor e o smoke de cutover ainda pertencem à integração do PKG-14.

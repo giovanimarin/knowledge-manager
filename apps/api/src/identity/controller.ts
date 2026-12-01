@@ -237,6 +237,8 @@ export class IdentityController {
       return demo(new URL(req.url ?? "/", "http://localhost").searchParams);
     if (
       pathname.startsWith("/v1/platform/") ||
+      pathname.startsWith("/v1/deployments/") ||
+      pathname === "/v1/restore-runs" ||
       pathname === "/v1/organization/branding" ||
       pathname === "/v1/organization/entitlements" ||
       pathname === "/v1/organization/features" ||
