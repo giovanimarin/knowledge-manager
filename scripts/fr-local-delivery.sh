@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+scratch="$(mktemp -d)"
+source_project="kmfr$(node -e 'console.log(require("node:crypto").randomBytes(6).toString("hex"))')"
+export COMPOSE_PROJECT_NAME="$source_project"
+export KM_ENV_FILE="$scratch/original.env"
+export KM_WEB_PORT=3198
+export KM_BASE_URL="http://127.0.0.1:$KM_WEB_PORT"
+export KM_SCAN_DIR="$scratch/scanner"
+export KM_CLAMD_SOCKET=/km-scan/clamd.sock
+export KM_BUILD_CA=/etc/ssl/certs/ca-certificates.crt
+old=1261b0829b6b5222291ab6a829da03fecf1f14d0
+
+compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
+db() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq "$@"; }
+cleanup() {
+  local status=$? project
+  set +e
+  for project in "$source_project" "$source_project-restore"; do
+    if (( status != 0 )); then COMPOSE_PROJECT_NAME="$project" compose ps --all; fi
+    COMPOSE_PROJECT_NAME="$project" compose down -v --remove-orphans >/dev/null 2>&1
+  done
+  bash scripts/wiki-clamd.sh stop "$KM_SCAN_DIR"
+  git worktree remove "$scratch/old"
+  rm -rf -- "$scratch"
+  exit "$status"
+}
+trap cleanup EXIT
+git worktree add --detach "$scratch/old" "$old"
+bash scripts/wiki-clamd.sh start "$KM_SCAN_DIR"
+( cd "$scratch/old"; make setup )
+node scripts/fr-local-delivery.mjs seed "$scratch"
+old_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
+( cd "$scratch/old"; make backup DIR="$scratch/before" )
+sha256sum "$KM_ENV_FILE" > "$scratch/env.sha"
+compose config --volumes | sort > "$scratch/volume-names"
+docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort > "$scratch/volumes"
+[[ "$(wc -l < "$scratch/volumes")" -eq 3 ]]
+
+if KM_IDENTITY_KEY="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')" make upgrade DIR="$scratch/before"; then
+  echo 'Upgrade aceitou troca de chave' >&2
+  exit 1
+fi
+make upgrade DIR="$scratch/before"
+make diagnose
+new_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
+[[ "$new_schema" -ge "$old_schema" ]]
+sha256sum --status -c "$scratch/env.sha"
+diff -u "$scratch/volume-names" <(compose config --volumes | sort)
+diff -u "$scratch/volumes" <(docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort)
+node scripts/fr-local-delivery.mjs verify "$scratch"
+echo "Upgrade de $old: migrações $old_schema → $new_schema e três volumes preservados"
+
+snapshot() {
+  db -c "SELECT md5(row_to_json(t)::text) FROM (
+    SELECT tenant_id,id,email,password_hash,totp_secret FROM km.memberships ORDER BY tenant_id,id
+  ) t; SELECT md5(row_to_json(t)::text) FROM km.wiki_pages t ORDER BY tenant_id,id;
+  SELECT md5(row_to_json(t)::text) FROM km.wiki_attachments t ORDER BY tenant_id,id;
+  SELECT md5(row_to_json(t)::text) FROM km.conversations t ORDER BY tenant_id,id;"
+}
+snapshot > "$scratch/expected"
+make backup DIR="$scratch/after"
+make stop
+export COMPOSE_PROJECT_NAME="$source_project-restore"
+make restore DIR="$scratch/after"
+snapshot > "$scratch/actual"
+diff -u "$scratch/expected" "$scratch/actual"
+[[ "$(db -c "SELECT count(*) FROM km.organizations WHERE state='suspended'")" == 1 ]]
+[[ "$(db -c "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
+make diagnose
+echo 'Restore: dados e objetos íntegros; sessões revogadas e empresa suspensa conforme a política de segurança'

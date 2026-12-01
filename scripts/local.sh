@@ -25,6 +25,10 @@ prerequisites() {
 
 initialize_env() {
   if [[ ! -e "$env_file" ]]; then
+    if [[ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ]]; then
+      echo 'Volumes existentes: recupere o arquivo de ambiente original antes de continuar' >&2
+      return 1
+    fi
     node - "$env_file" <<'JS'
 const { randomBytes } = require("node:crypto");
 const { writeFileSync } = require("node:fs");
@@ -102,12 +106,49 @@ setup() {
   prerequisites
   initialize_env
   compose build api web db
+  compose stop web worker api
   compose up -d --wait --no-build db redis
   migrate
   # Open only after SQL and object checks. A failed restore is never repaired by setup.
   storage verify-start
   resolve_access_context
   compose up -d --wait --no-build api worker web
+}
+
+upgrade() {
+  local snapshot current_key next_key
+  prerequisites
+  [[ -s "$env_file" ]] || { echo 'Use o arquivo de ambiente original' >&2; return 1; }
+  snapshot="$(snapshot_dir "${1:-}")"
+  node scripts/manifest.mjs verify "$snapshot"
+  current_key="$(compose exec -T api node -e '
+    const key = process.env.KM_IDENTITY_KEY;
+    if (key) process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  next_key="$(compose config --format json | node -e '
+    const key = JSON.parse(require("node:fs").readFileSync(0, "utf8")).services.api.environment.KM_IDENTITY_KEY;
+    if (key) process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  [[ "$current_key" == "$next_key" ]] || {
+    echo 'A configuração precisa usar a mesma chave de identidade da instalação ativa' >&2
+    return 1
+  }
+  setup
+}
+
+diagnose() {
+  compose ps --all
+  compose exec -T api node -e '
+    fetch("http://127.0.0.1:3000/readyz").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T worker node -e '
+    fetch("http://127.0.0.1:3001/readyz").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T web node -e '
+    fetch("http://127.0.0.1:8080/").then(r => { if (!r.ok) process.exit(1) });
+  '
+  db -Atc "SELECT 'Migração aplicada: ' || max(version) FROM km.migrations"
+  echo 'Serviços prontos. Para validar identidade, Wiki, Chat e IA, siga o diagnóstico no README.'
 }
 
 bootstrap() {
@@ -233,7 +274,7 @@ restore() {
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
+  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
     mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
@@ -242,6 +283,8 @@ case "$command" in
 esac
 case "$command" in
   setup) setup ;;
+  upgrade) upgrade "$@" ;;
+  diagnose) diagnose ;;
   bootstrap) bootstrap "$@" ;;
   workspace-grant) workspace_grant "$@" ;;
   start)

@@ -1,9 +1,9 @@
-.PHONY: setup start stop status logs doctor smoke backup restore verify
+.PHONY: setup start stop status logs doctor diagnose smoke backup restore upgrade verify
 
-setup start stop status logs doctor smoke:
+setup start stop status logs doctor diagnose smoke:
 	@bash scripts/local.sh $@
 
-backup restore:
+backup restore upgrade:
 	@bash scripts/local.sh $@ "$(DIR)"
 
 verify:
