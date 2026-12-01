@@ -13,4 +13,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24.22.3"
-      - run: bash scripts/control-smoke.sh
+      - run: |
+          export KM_BUILD_CA="$RUNNER_TEMP/km-build-ca.pem"
+          cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
+          bash scripts/control-smoke.sh
