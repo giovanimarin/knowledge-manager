@@ -528,7 +528,7 @@ export class Channels {
           throw new IdentityError(404);
         if (method === "GET") {
           const saved = (
-            await sql`select schedule_zone timezone,schedule_hour hour,schedule_weekday weekday
+            await sql`select schedule_zone as timezone,schedule_hour as "hour",schedule_weekday as weekday
               from km.notification_preferences where member_id=${member.id} and category=${category}`.execute(
               tx,
             )
@@ -560,7 +560,7 @@ export class Channels {
           await sql`update km.notification_preferences set schedule_zone=${timezone},
             schedule_hour=${hour},schedule_weekday=${weekday}
             where member_id=${member.id} and category=${category}
-            returning schedule_zone timezone,schedule_hour hour,schedule_weekday weekday`.execute(
+            returning schedule_zone as timezone,schedule_hour as "hour",schedule_weekday as weekday`.execute(
             tx,
           )
         ).rows[0];
