@@ -19,7 +19,7 @@ jobs:
           python - <<'PY'
           import pathlib, subprocess, difflib, json, string
           allowed = set(string.whitespace + string.punctuation)
-          for path in ["apps/api/src/channels/whatsapp-config.ts","apps/api/src/channels/whatsapp.ts","apps/api/src/channels/channels.ts","apps/api/src/channels/delivery.ts","apps/api/src/channels/conversation.ts","apps/api/src/identity/controller.ts","apps/api/src/wiki/attachment-types.ts","apps/api/src/wiki/attachments.ts","apps/api/src/conversation/chat.ts","scripts/ingest-ocr.mjs","scripts/channel-integration.mjs","tests/whatsapp.test.mjs","compose.yaml"]:
+          for path in ["apps/api/src/channels/whatsapp-config.ts","apps/api/src/channels/whatsapp.ts","apps/api/src/channels/channels.ts","apps/api/src/channels/delivery.ts","apps/api/src/channels/conversation.ts","apps/api/src/identity/controller.ts","apps/api/src/wiki/attachment-types.ts","apps/api/src/wiki/attachments.ts","apps/api/src/conversation/chat.ts","scripts/ingest-ocr.mjs","scripts/channel-integration.mjs","tests/whatsapp.test.mjs","compose.yaml", "apps/api/src/channels/whatsapp-network.ts", "scripts/whatsapp-relay.mjs"]:
               original = pathlib.Path(path).read_text()
               formatted = subprocess.check_output(["pnpm", "exec", "prettier", path], text=True)
               changes = []
