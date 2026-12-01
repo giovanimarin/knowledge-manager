@@ -716,7 +716,7 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 ### FR-01A
 
 - W01: o perfil administrativo original governa identidade, enquanto a criação de espaço requer concessão de conteúdo. O bootstrap local aceita `--workspace` para atribuir os papéis existentes explicitamente. Em empresas existentes, a administração pode fazer a mesma concessão. A regressão no navegador cobre 404 sem acesso, sucesso e persistência após novo carregamento.
-- W02: regressão de criação, edição e pesquisa pela Wiki. Revisão, publicação imutável e indexação são exercitadas pelo smoke existente de editor e ingestão.
+- W02: regressão de criação, edição, publicação e pesquisa pela Wiki. Revisão, publicação imutável e indexação são exercitadas pelo smoke existente de editor e ingestão.
 - W03: o smoke C4/C5 verifica recuperação, citações autorizadas e revogação no chat persistido. A prova de geração do smoke é uma fixture isolada. O modelo real precisa de evidência separada.
 - Instalação e integração: `make setup`, bootstrap documentado e smoke do Foundation. Os ensaios descartáveis cobrem C1, Wiki, colaboração, fontes, RAG, chat, OIDC/SAML e adaptadores WhatsApp/Teams. Credenciais reais e gates externos ficam para homologação.
 

@@ -668,8 +668,12 @@ const workspaceMember = await request(
   { proof: workspaceInvite.proof, password: secret },
   null,
 );
-db(`insert into km.identity_grants(tenant_id,id,role_id,member_id,effect)
- values ('${tenant}',gen_random_uuid(),'${role}','${workspaceMember.id}','allow')`);
+const workspacePublisher = randomUUID();
+db(`insert into km.identity_roles(tenant_id,id,name,actions)
+ values ('${tenant}','${workspacePublisher}','FR publisher',array['content.publish']);
+insert into km.identity_grants(tenant_id,id,role_id,member_id,effect)
+ values ('${tenant}',gen_random_uuid(),'${role}','${workspaceMember.id}','allow'),
+ ('${tenant}',gen_random_uuid(),'${workspacePublisher}','${workspaceMember.id}','allow')`);
 writeFileSync(
   browserFile,
   JSON.stringify({

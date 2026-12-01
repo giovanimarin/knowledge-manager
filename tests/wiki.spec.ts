@@ -165,7 +165,7 @@ test("U5 starts a chat on mobile and reopens the persisted turn", async ({
   ).toBeVisible();
 });
 
-test("FR-01A creates a space, edits a page and finds it after reload", async ({
+test("FR-01A creates a space, edits and publishes a searchable page", async ({
   page,
 }) => {
   const denied = await login(page);
@@ -206,6 +206,13 @@ test("FR-01A creates a space, edits a page and finds it after reload", async ({
     .fill("Documento FR revisto");
   await article.getByRole("button", { name: "Salvar documento" }).click();
   await expect(article).toContainText("Documento FR revisto");
+  await article
+    .getByText("Versões, revisão e publicação", { exact: true })
+    .click();
+  await article.getByRole("button", { name: "Publicar revisão" }).click();
+  await expect(article.getByText(/Publicada: revisão/)).toContainText(
+    "Documento FR revisto",
+  );
   await wiki.getByLabel("Buscar documentos").fill("Documento FR revisto");
   await wiki.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(
