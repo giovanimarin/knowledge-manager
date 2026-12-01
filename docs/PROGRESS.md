@@ -612,3 +612,7 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 | Prontidão produtiva | Aguardando aceite. Listas de ativação e templates vazias por padrão. |
 
 PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não iniciado.
+
+## PKG-11 — Microsoft Teams
+
+Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autenticação Azure Bot e instalação → vínculo e mensagem → envio → anexos → distribuição → estados e recuperação. G4 e credenciais reais ficam em H4. Configuração aceita identidade Entra de tenant único e destino comercial do conector fixado por instalação.
