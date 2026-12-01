@@ -20,6 +20,13 @@ type Entitlements = {
   storage_bytes: string;
   credit_cents: number;
 };
+type MemberGrant = {
+  id: string;
+  member_id: string | null;
+  role_id: string;
+  effect: "allow" | "deny";
+};
+
 type SecurityPolicy = {
   session_limit: number;
   require_mfa: boolean;
@@ -271,6 +278,7 @@ export function CompanyAdministration({
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
   const [security, setSecurity] = useState<SecurityPolicy>();
+  const [grants, setGrants] = useState<MemberGrant[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [proof, setProof] = useState("");
   const [error, setError] = useState("");
@@ -285,14 +293,16 @@ export function CompanyAdministration({
       request<Branding>("/organization/branding"),
       request<Entitlements | null>("/organization/entitlements"),
       request<SecurityPolicy>("/organization/security").catch(() => undefined),
+      request<MemberGrant[]>("/grants").catch(() => []),
     ]).then(
-      ([people, permissions, appearance, limits, configuration]) => {
+      ([people, permissions, appearance, limits, configuration, assignments]) => {
         if (!current) return;
         setMembers(people);
         setRoles(permissions);
         setBrand(appearance);
         setEntitlements(limits);
         setSecurity(configuration);
+        setGrants(assignments);
       },
       () => {
         if (current) setError(failure);
@@ -465,6 +475,7 @@ export function CompanyAdministration({
               roleId: data.get("role"),
               effect: data.get("effect"),
             });
+            setGrants(await request<MemberGrant[]>("/grants"));
           })
         }
       >
@@ -499,6 +510,31 @@ export function CompanyAdministration({
         </label>
         <button disabled={busy}>Salvar permissão</button>
       </form>
+      <ul aria-label="Concessões individuais">
+        {grants
+          .filter((grant) => grant.member_id)
+          .map((grant) => (
+            <li key={grant.id}>
+              {members.find((member) => member.id === grant.member_id)?.name ??
+                "Colaborador"}{" "}
+              · {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
+              · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm("Remover esta concessão?")) return;
+                  void act(async () => {
+                    await request("/grants/" + grant.id, "DELETE");
+                    setGrants(await request<MemberGrant[]>("/grants"));
+                  });
+                }}
+              >
+                Remover
+              </button>
+            </li>
+          ))}
+      </ul>
       <h3>Identidade visual</h3>
       {brand && (
         <form
