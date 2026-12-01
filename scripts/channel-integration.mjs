@@ -1,4 +1,4 @@
-import { pdf } from "./api/dist/wiki/conversions.js";
+import { measuredPdf, pdf } from "./api/dist/wiki/conversions.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { retryDelivery } from "./api/dist/channels/delivery.js";
 import assert from "node:assert/strict";
@@ -302,6 +302,8 @@ try {
   );
   assert.deepEqual(stale.rows, [{ state: "denied", payload: "" }]);
   console.log("F09-A3: retenção idempotente, dedup e isolamento aprovados");
+  const sample = Buffer.from((await pdf("PDF contabilizado")).bytes);
+  assert.equal((await measuredPdf(sample)).pages, 1);
   await receive("measured-media", {
     attachmentRefs: ["document.pdf", "document.txt"],
   });
