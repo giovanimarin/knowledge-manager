@@ -37,6 +37,12 @@ try {
       await sql`select id from km.memberships where admin limit 1`.execute(tx);
     return rows[0].id;
   });
+  await db.inTenant(foreign, (tx) =>
+    sql`update km.memberships set totp_secret='disposable-fixture'
+      where tenant_id=${foreign} and id=${foreignId} and totp_secret is null`.execute(
+      tx,
+    ),
+  );
   const foreignAuth = await session(foreign, foreignId);
   await assert.rejects(endpoint(foreignAuth, "GET", "/v1/platform/tenants"), {
     status: 403,
