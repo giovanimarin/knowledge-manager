@@ -32,6 +32,14 @@ if (phase === "--after-restart") {
   const saved = JSON.parse(readFileSync(reportPath, "utf8"));
   const page = await call("GET", "/wiki/pages/" + saved.page);
   assert.equal(page.title, saved.title);
+  const query = new URLSearchParams({
+    q: saved.question,
+    scope: saved.space,
+    mode: "semantic",
+  });
+  const path = "/search?" + query;
+  const search = await call("GET", path);
+  assert.ok(search.results.some(({ pageId }) => pageId === saved.page));
   const reopened = await call("GET", "/conversations/" + saved.conversation);
   assert.ok(reopened.turns.some((turn) => turn.id === saved.turn));
   const citation = await call("GET", saved.citation.slice(3));
@@ -44,7 +52,10 @@ if (phase === "--after-restart") {
   const replay = await call("GET", replayRoute, undefined, { stream: true });
   assert.match(replay, /event: revoked/);
   assert.doesNotMatch(replay, /"type":"delta"|"type":"citation"/);
+  const withdrawn = await call("GET", path);
+  assert.ok(!withdrawn.results.some(({ pageId }) => pageId === saved.page));
   saved.persistedAfterRestart = true;
+  saved.semanticSearchAfterRestart = true;
   saved.withdrawalBlockedReplay = true;
   writeFileSync(reportPath, JSON.stringify(saved, null, 2) + "\n");
   console.log(
@@ -96,6 +107,8 @@ if (phase === "--after-restart") {
     sourceSha256: createHash("sha256").update(sourceText).digest("hex"),
     title,
     page,
+    question,
+    space: space.id,
     searchMode: "semantic",
     persistedAfterRestart: false,
   };

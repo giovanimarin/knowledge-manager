@@ -758,20 +758,17 @@ Implementação e evidências automatizadas acompanhadas no PR #33. As capturas 
 
 ### FR-01C — Validação funcional
 
-O smoke Foundation usa uma instalação Compose descartável e PostgreSQL persistente. A execução opcional `FR-01C real local model` repete a mesma instalação e acrescenta o percurso C4/C5 com o Ollama local.
-
-| Jornada | Evidência a registrar por SHA |
+| Jornada | Resultado e tipo de evidência |
 | --- | --- |
-| Instalação, identidade e permissões | Inicialização limpa e regressões C1 e PostgreSQL no Foundation. |
-| Wiki e colaboração | Navegador, documentos, CRDT, revisão/publicação, anexos e portabilidade no smoke. A jornada real reabre a página e a citação após reinício. |
-| Fontes | Pipeline local de publicação, extração, embeddings BGE-M3, indexação, reprocessamento e retirada. Gate externo das fontes continua pendente. |
-| IA local | Qwen2.5 1.5B, Apache-2.0 e manifesto fixo `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b`. Evidência separada no artefato real, com uso retornado pelo Ollama. |
-| Chat e segurança | Regressões de replay, cancelamento, ACL, revogação e isolamento em PostgreSQL. O ensaio real acrescenta citações, SSE, anexos, ramificação, exportação e persistência. |
-| Interface | Playwright na interface final, desktop/mobile, tema claro/escuro. |
-| SSO, WhatsApp e Teams | OIDC/SAML em IdP descartável; adaptadores C6 com transporte descartável. Homologação bloqueada pela falta de IdP, app/tenant e credenciais reais autorizados. |
+| Instalação e identidade | Software real em Compose descartável com PostgreSQL. Bootstrap, MFA, usuários, papéis, permissões e isolamento A/B. |
+| Wiki e colaboração | Software real em navegador e PostgreSQL. Espaços, edição, CRDT, publicação, anexos, importação/exportação. A publicação e a citação real foram reabertas após reinício. |
+| Fontes | Pipeline real de publicação, extração, indexação, reprocessamento e retirada. BGE-M3 local com digest fixo; pesquisa semântica encontrou o trecho publicado do runbook. A homologação dos conectores externos permanece bloqueada por ambientes e credenciais autorizados. |
+| IA local | Qwen2.5 1.5B Apache-2.0, manifesto `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b` e contagem de tokens do Ollama. Gate C5 aprovado, perfil ativado no laboratório e C4 respondeu com citação do trecho real do runbook. |
+| Chat | Ollama real para resposta fundamentada, SSE, ramificação, exportação Markdown e anexo do README. Conversa e publicação persistiram após reinício. Cancelamento com latência induzida foi validado separadamente com transporte descartável. |
+| Segurança funcional | PostgreSQL real, tenants distintos e permissões distintas. Citação e SSE recusados ao outro tenant; após retirada, SSE emitiu revogação e omitiu trechos e citações. |
+| Interface | Playwright no produto final, em desktop/mobile e nos temas claro/escuro. A prova de inferência real é da API; os cenários visuais usam o ambiente descartável do Foundation. |
+| SSO, WhatsApp e Teams | Protocolos e transportes descartáveis aprovados. Validação externa bloqueada pela falta de IdP, conta/aplicativo Meta e tenant/aplicativo Teams com credenciais e instalações autorizadas. |
 
-Resultado por SHA e artefatos no PR #33. A fixture de geração do Foundation fica separada da prova de inferência local. FR-01D, G4, homologação externa e os pacotes em stand-by mantêm o estado anterior.
+O primeiro Qwen abstinha-se em positivos do C5. A instrução passou a explicar `partial` com exemplos, preservando os critérios do gate. A regressão trata classificação interna antes de exportar e retomada SSE com `Last-Event-ID` em operações que atravessam uma janela de streaming.
 
-A primeira execução real do C5 rejeitou o perfil por seleção de citações insuficiente. A sondagem isolada mostrou que explicitar o significado de `partial` com exemplos de seleção e abstenção recupera os quatro positivos. A validação de oito casos e a exigência de aprovação continuam iguais. [Execução inicial](https://github.com/giovanimarin/knowledge-manager/actions/runs/46738172266) · [Sondagem isolada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46740076996).
-
-Evidência executada: [Foundation](https://github.com/giovanimarin/knowledge-manager/actions/runs/46741127359) aprovou a instalação, identidade, Wiki/editor, ingestão BGE-M3, Chat, isolamento e interface. Cancelamento com latência induzida e canais usam transporte descartável. O [ensaio Ollama](https://github.com/giovanimarin/knowledge-manager/actions/runs/46750854907) aprovou o gate C5, confirmou uso real e citação na resposta, SSE, isolamento e ramificação. A tentativa de exportação retornou 404 antes da classificação interna explícita; a regressão foi ajustada para respeitar essa política. Anexo, exportação e reinício aguardam a execução do ensaio corrigido.
+[Foundation com as jornadas de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46750855253) · [Ollama real, documento, tokens e persistência](https://github.com/giovanimarin/knowledge-manager/actions/runs/46752603489/artifacts/15544360775). As execuções do head ficam no PR #33. G4, FR-01D e pacotes em stand-by mantêm o estado anterior.
