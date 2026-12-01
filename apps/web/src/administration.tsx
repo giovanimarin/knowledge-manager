@@ -11,6 +11,7 @@ type Company = {
   state: string;
   member_count: string;
   plan: string;
+  onboarding_guide: boolean;
 };
 type Member = { id: string; name: string; email: string; state: string };
 type Role = { id: string; name: string };
@@ -80,6 +81,29 @@ export function PlatformAdministration({ request }: { request: Request }) {
       );
       setPage((rows) => [...rows, ...result.tenants]);
       setNext(result.next);
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleGuide(company: Company) {
+    const onboardingGuide = !company.onboarding_guide;
+    if (!window.confirm("Alterar guia inicial de " + company.name + "?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("/platform/tenants/" + company.tenant_id + "/flags", "PATCH", {
+        onboardingGuide,
+      });
+      setPage((rows) =>
+        rows.map((row) =>
+          row.tenant_id === company.tenant_id
+            ? { ...row, onboarding_guide: onboardingGuide }
+            : row,
+        ),
+      );
     } catch {
       setError(failure);
     } finally {
@@ -245,6 +269,11 @@ export function PlatformAdministration({ request }: { request: Request }) {
         {page.map((company) => (
           <li key={company.tenant_id}>
             {company.name} · {company.member_count} ativos · {company.state}{" "}
+            {company.state !== "closed" && (
+              <button disabled={busy} onClick={() => void toggleGuide(company)}>
+                {company.onboarding_guide ? "Ocultar guia inicial" : "Exibir guia inicial"}
+              </button>
+            )}
             {company.plan === "trial" && company.state !== "closed" && (
               <button
                 disabled={busy}

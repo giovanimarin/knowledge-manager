@@ -93,6 +93,7 @@ export function Identity() {
     label: string;
     accent: string;
   }>();
+  const [guideSession, setGuideSession] = useState<string>();
   const brandingSession = credentials?.sessionId;
   useEffect(() => {
     if (!brandingSession) return;
@@ -102,6 +103,11 @@ export function Identity() {
     )
       .then((brand) => {
         if (active) setBranding({ session: brandingSession, ...brand });
+      })
+      .catch(() => {});
+    void adminRequest<{ onboardingGuide: boolean }>("/organization/features")
+      .then(({ onboardingGuide }) => {
+        if (active) setGuideSession(onboardingGuide ? brandingSession : undefined);
       })
       .catch(() => {});
     return () => {
@@ -519,7 +525,7 @@ export function Identity() {
                   </button>
                 )}
               </nav>
-              {profile.ssoAdmin && (
+              {profile.ssoAdmin && guideSession === credentials.sessionId && (
                 <details>
                   <summary>Primeiros passos da empresa</summary>
                   <ol>

@@ -20,6 +20,8 @@ DROP POLICY IF EXISTS control_migration_owner ON km.proofs;
 DROP POLICY IF EXISTS control_migration_owner ON km.wiki_attachments;
 DROP FUNCTION IF EXISTS km.control_convert_trial(uuid);
 DROP FUNCTION IF EXISTS km.control_tenants(uuid);
+DROP FUNCTION IF EXISTS km.control_onboarding_guide(uuid,boolean);
+DROP TABLE IF EXISTS km.organization_features;
 DROP FUNCTION IF EXISTS km.control_quota(uuid,integer,bigint);
 DROP TRIGGER IF EXISTS control_membership_quota ON km.memberships;
 DROP FUNCTION IF EXISTS km.control_membership_quota();

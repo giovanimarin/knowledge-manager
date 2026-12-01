@@ -140,6 +140,27 @@ export function control(
         );
         return { memberLimit, storageBytes };
       }
+      const flags = /^\/v1\/platform\/tenants\/([^/]+)\/flags$/.exec(path);
+      if (method === "PATCH" && flags) {
+        const target = id(flags[1]);
+        const { onboardingGuide } = body;
+        if (typeof onboardingGuide !== "boolean") throw new IdentityError(400);
+        const { rows } = await sql<{
+          changed: boolean;
+        }>`select km.control_onboarding_guide(
+          ${target}::uuid,${onboardingGuide}
+        ) changed`.execute(tx);
+        if (!rows[0]?.changed) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.flags",
+          "success",
+          target,
+        );
+        return { onboardingGuide };
+      }
       const conversion =
         /^\/v1\/platform\/tenants\/([^/]+)\/trial-conversion$/.exec(path);
       if (method === "POST" && conversion) {
@@ -183,6 +204,12 @@ export function control(
         );
         return { state: body.state };
       }
+    }
+    if (path === "/v1/organization/features" && method === "GET") {
+      const { rows } = await sql<{ onboarding_guide: boolean }>`
+        select onboarding_guide from km.organization_features
+        where tenant_id=${tenant}`.execute(tx);
+      return { onboardingGuide: rows[0]?.onboarding_guide ?? true };
     }
     if (path === "/v1/organization/entitlements" && method === "GET") {
       const { rows } =

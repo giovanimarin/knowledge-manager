@@ -239,6 +239,7 @@ export class IdentityController {
       pathname.startsWith("/v1/platform/") ||
       pathname === "/v1/organization/branding" ||
       pathname === "/v1/organization/entitlements" ||
+      pathname === "/v1/organization/features" ||
       pathname === "/v1/trials" ||
       pathname === "/v1/tenant-provisioning"
     )

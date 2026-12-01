@@ -31,11 +31,36 @@ CREATE POLICY control_migration_owner ON km.tenant_entitlements TO km_migrate
  USING (true) WITH CHECK (true);
 GRANT SELECT ON km.tenant_entitlements TO km_app;
 
+CREATE TABLE km.organization_features (
+ tenant_id uuid PRIMARY KEY REFERENCES km.organizations(tenant_id),
+ onboarding_guide boolean NOT NULL DEFAULT true
+);
+ALTER TABLE km.organization_features ENABLE ROW LEVEL SECURITY;
+ALTER TABLE km.organization_features FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_scope ON km.organization_features
+ USING (tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid);
+CREATE POLICY control_migration_owner ON km.organization_features TO km_migrate
+ USING (true) WITH CHECK (true);
+GRANT SELECT ON km.organization_features TO km_app;
+
+CREATE FUNCTION km.control_onboarding_guide(target uuid, enabled boolean)
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+ WITH changed AS (
+   INSERT INTO km.organization_features(tenant_id,onboarding_guide)
+   SELECT tenant_id,enabled FROM km.organizations WHERE tenant_id=target AND state<>'closed'
+   ON CONFLICT(tenant_id) DO UPDATE SET onboarding_guide=excluded.onboarding_guide
+   RETURNING tenant_id
+ )
+ SELECT EXISTS(SELECT FROM changed);
+$$;
+REVOKE ALL ON FUNCTION km.control_onboarding_guide(uuid,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION km.control_onboarding_guide(uuid,boolean) TO km_app;
+
 CREATE FUNCTION km.control_tenants(cursor_id uuid)
-RETURNS TABLE(tenant_id uuid,name text,state text,member_count bigint,plan text)
+RETURNS TABLE(tenant_id uuid,name text,state text,member_count bigint,plan text,onboarding_guide boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-  SELECT o.tenant_id,o.name,o.state,(SELECT count(*) FROM km.memberships m WHERE m.tenant_id=o.tenant_id AND m.state='active'),coalesce(e.plan,'standard')
-  FROM km.organizations o LEFT JOIN km.tenant_entitlements e USING(tenant_id) WHERE cursor_id IS NULL OR o.tenant_id>cursor_id ORDER BY o.tenant_id LIMIT 51;
+  SELECT o.tenant_id,o.name,o.state,(SELECT count(*) FROM km.memberships m WHERE m.tenant_id=o.tenant_id AND m.state='active'),coalesce(e.plan,'standard'),coalesce(f.onboarding_guide,true)
+  FROM km.organizations o LEFT JOIN km.tenant_entitlements e USING(tenant_id) LEFT JOIN km.organization_features f USING(tenant_id) WHERE cursor_id IS NULL OR o.tenant_id>cursor_id ORDER BY o.tenant_id LIMIT 51;
 $$;
 REVOKE ALL ON FUNCTION km.control_tenants(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION km.control_tenants(uuid) TO km_app;

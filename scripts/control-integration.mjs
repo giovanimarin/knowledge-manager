@@ -174,6 +174,19 @@ try {
       await sql`select id from km.memberships where admin`.execute(tx);
     assert.ok(owners.rows.some(({ id }) => id === accepted.id));
   });
+  assert.deepEqual(
+    await endpoint(auth, "PATCH", "/v1/platform/tenants/" + foreign + "/flags", {
+      onboardingGuide: false,
+    }),
+    { onboardingGuide: false },
+  );
+  assert.deepEqual(
+    await endpoint(foreignAuth, "GET", "/v1/organization/features"),
+    { onboardingGuide: false },
+  );
+  assert.deepEqual(await endpoint(auth, "GET", "/v1/organization/features"), {
+    onboardingGuide: true,
+  });
   const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
   assert.equal(example.status, 200);
   const data = await example.json();

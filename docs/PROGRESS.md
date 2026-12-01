@@ -665,7 +665,7 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 
 - O titular aceita a versão dos termos ao resgatar o convite inicial. A auditoria registra o aceite. Nome e cor da empresa são carregados na área de trabalho com isolamento pela sessão.
 
-- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa. O guia opcional abre convites e permissões, SSO, Wiki e Chat.
+- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa. O guia opcional abre convites e permissões, SSO, Wiki e Chat. O console global controla a exibição do guia por empresa e audita a mudança.
 
 | Indicador | Estado |
 | --- | --- |
@@ -675,4 +675,4 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |
 
-Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, exportação de trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
+Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, exportação de trial e proteção do crédito, demais flags operacionais, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
