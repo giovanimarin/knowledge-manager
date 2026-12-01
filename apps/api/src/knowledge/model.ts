@@ -242,7 +242,8 @@ export async function generateSelection(
       prompt,
       cancellation,
     );
-    await settle?.(result.input + result.output);
+    if (result.input !== undefined && result.output !== undefined)
+      await settle?.(result.input + result.output);
     return parseSelection(result.text, evidence, result.input, result.output);
   } catch (error) {
     if (error instanceof IdentityError) throw error;
