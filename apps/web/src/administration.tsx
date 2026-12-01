@@ -1,3 +1,4 @@
+import "./console-layout.css";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -275,7 +276,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
   }
 
   return (
-    <section aria-label="Console da plataforma">
+    <section className="km-console" aria-label="Console da plataforma">
       <h2>Plataforma</h2>
       <button
         type="button"
@@ -537,8 +538,15 @@ export function CompanyAdministration({
   }
 
   return (
-    <section aria-label="Administração da empresa">
+    <section className="km-console" aria-label="Administração da empresa">
       <h2>Administração da empresa</h2>
+      <nav className="km-console-index" aria-label="Configurações da empresa">
+        <a href="#km-members">Colaboradores</a>
+        <a href="#km-groups">Grupos</a>
+        <a href="#km-roles">Permissões</a>
+        <a href="#km-branding">Marca</a>
+        <a href="#km-audit">Auditoria</a>
+      </nav>
       {security && (
         <form
           onSubmit={(event) =>
@@ -624,7 +632,7 @@ export function CompanyAdministration({
           </dl>
         </section>
       )}
-      <h3>Colaboradores</h3>
+      <h3 id="km-members">Colaboradores</h3>
       <ul>
         {members.map((member) => (
           <li key={member.id}>
@@ -680,7 +688,7 @@ export function CompanyAdministration({
           <input readOnly value={proof} />
         </label>
       )}
-      <h3>Grupos</h3>
+      <h3 id="km-groups">Grupos</h3>
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
@@ -774,7 +782,7 @@ export function CompanyAdministration({
           <button disabled={busy}>Criar papel</button>
         </form>
       )}
-      <h3>Permissões</h3>
+      <h3 id="km-roles">Permissões</h3>
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
@@ -864,7 +872,7 @@ export function CompanyAdministration({
           ))}
       </ul>
       <ServiceAdministration request={request} onClients={setClients} />
-      <h3>Identidade visual</h3>
+      <h3 id="km-branding">Identidade visual</h3>
       {brand && (
         <form
           onSubmit={(event) =>
@@ -900,7 +908,7 @@ export function CompanyAdministration({
           <button disabled={busy}>Salvar identidade visual</button>
         </form>
       )}
-      <h3>Auditoria</h3>
+      <h3 id="km-audit">Auditoria</h3>
       <button
         type="button"
         disabled={busy}

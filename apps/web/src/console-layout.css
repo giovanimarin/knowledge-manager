@@ -1,0 +1,35 @@
+.km-console-index {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  row-gap: 0.5rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--km-line);
+}
+
+.km-console h3[id] {
+  scroll-margin-block-start: 1rem;
+}
+
+.km-console h3:not(form h3) {
+  margin-block-start: 2rem;
+}
+
+.km-console > form {
+  max-width: 42rem;
+  padding: 1rem;
+  border: 1px solid var(--km-line);
+  background: var(--km-panel);
+  border-radius: var(--km-radius);
+}
+
+.km-console > ul {
+  list-style: none;
+  padding: 0;
+}
+
+.km-console > ul > li {
+  border-bottom: 1px solid var(--km-line);
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+}
