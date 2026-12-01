@@ -640,3 +640,7 @@ Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autentica�
 | Prontidão produtiva | Aguardando aceite. `KM_TEAMS_G4_INSTALLATIONS` é vazio por padrão. |
 
 SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre `feat/pkg-10`. PKG-11S ainda não iniciado.
+
+### Decisão de prioridade — 2026-12-01
+
+Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, preservando seu escopo V1 e gates. Próximo pacote: PKG-12, sobre feat/pkg-11. PKG-11S permanece no backlog de implementação, a retomar antes do fechamento integral V1; não contabilizar como concluído. Preservar dependências normativas de PKG-14/15.
