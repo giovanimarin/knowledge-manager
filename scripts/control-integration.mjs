@@ -242,6 +242,14 @@ try {
       headers: { authorization, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  const actionCatalog = await fetch("http://127.0.0.1:3000/v1/role-actions", {
+    headers: { authorization: auth },
+  });
+  assert.ok(actionCatalog.ok);
+  assert.ok((await actionCatalog.json()).includes("content.read"));
+  const roleBody = { name: "Onboarding role", actions: ["content.read"] };
+  assert.equal((await post("/roles", weak, roleBody)).status, 403);
+  assert.ok((await post("/roles", auth, roleBody)).ok);
   const team = await post("/groups", auth, { name: "Onboarding group" });
   assert.ok(team.ok);
   const { id: teamId } = await team.json();

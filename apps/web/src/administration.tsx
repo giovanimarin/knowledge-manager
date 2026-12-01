@@ -455,6 +455,7 @@ export function CompanyAdministration({
 }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [actions, setActions] = useState<string[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
   const [security, setSecurity] = useState<SecurityPolicy>();
@@ -477,6 +478,7 @@ export function CompanyAdministration({
       request<SecurityPolicy>("/organization/security").catch(() => undefined),
       request<MemberGrant[]>("/grants").catch(() => []),
       request<Group[]>("/groups").catch(() => []),
+      request<string[]>("/role-actions").catch(() => []),
     ]).then(
       ([
         people,
@@ -486,6 +488,7 @@ export function CompanyAdministration({
         configuration,
         assignments,
         teamGroups,
+        assignableActions,
       ]) => {
         if (!current) return;
         setMembers(people);
@@ -495,6 +498,7 @@ export function CompanyAdministration({
         setSecurity(configuration);
         setGrants(assignments);
         setGroups(teamGroups);
+        setActions(assignableActions);
       },
       () => {
         if (current) setError(failure);
@@ -715,6 +719,41 @@ export function CompanyAdministration({
             </select>
           </label>
           <button disabled={busy}>Salvar integrantes do grupo</button>
+        </form>
+      )}
+      {actions.length > 0 && (
+        <form
+          onSubmit={(event) =>
+            submit(event, async (data) => {
+              await request("/roles", "POST", {
+                name: data.get("name"),
+                actions: data.getAll("actions"),
+                requireMfa: data.has("requireMfa"),
+              });
+              setRoles(await request<Role[]>("/roles"));
+            })
+          }
+        >
+          <h3>Novo papel</h3>
+          <label>
+            Nome
+            <input name="name" required maxLength={160} />
+          </label>
+          <label>
+            Ações permitidas
+            <select multiple name="actions" required>
+              {actions.map((action) => (
+                <option key={action} value={action}>
+                  {action}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input name="requireMfa" type="checkbox" />
+            Exigir autenticação em dois fatores
+          </label>
+          <button disabled={busy}>Criar papel</button>
         </form>
       )}
       <h3>Permissões</h3>

@@ -10,7 +10,7 @@ import {
 import { IdentityError, id, string } from "./security.js";
 import type { Actor } from "./sessions.js";
 
-const actions = [
+export const actions = [
   "identity.members.manage",
   "identity.policy.manage",
   "identity.service.manage",

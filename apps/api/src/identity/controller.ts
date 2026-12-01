@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import {
   accessRequest,
+  actions,
   assess,
   localMember,
   requireEnrollment,
@@ -579,6 +580,9 @@ export class IdentityController {
           return this.management.role(tx, tenant, actor, body);
         case "POST /v1/grants":
           return this.management.grant(tx, tenant, actor, body);
+        case "GET /v1/role-actions":
+          await requirePermission(tx, tenant, actor, "identity.policy.manage");
+          return actions;
         case "GET /v1/groups":
         case "GET /v1/roles":
         case "GET /v1/grants": {
