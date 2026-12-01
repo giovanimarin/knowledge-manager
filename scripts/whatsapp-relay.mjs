@@ -9,7 +9,10 @@ const limit = 2 * 1024 * 1024;
 const mode = process.argv[3] ?? "meta";
 if (mode !== "meta" && mode !== "teams") throw new Error("Relay desconhecido");
 const teamsFilesHost = process.argv[4];
-if (teamsFilesHost && !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(teamsFilesHost))
+if (
+  teamsFilesHost &&
+  !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(teamsFilesHost)
+)
   throw new Error("Host SharePoint inválido");
 
 export function metaDestination(value, method) {
@@ -50,25 +53,46 @@ function teamsDestination(value, method) {
     return null;
   }
   if (url.username || url.password || url.hash) return null;
-  if (method === "GET" && teamsFilesHost &&
+  if (
+    method === "GET" &&
+    teamsFilesHost &&
     url.origin === "https://" + teamsFilesHost &&
-    /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)) return url;
-  if (method === "GET" && url.origin === "https://smba.trafficmanager.net" &&
-    /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/pagedmembers$/.test(url.pathname) &&
-    url.search === "?pageSize=21") return url;
+    /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)
+  )
+    return url;
+  if (
+    method === "GET" &&
+    url.origin === "https://smba.trafficmanager.net" &&
+    /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/pagedmembers$/.test(
+      url.pathname,
+    ) &&
+    url.search === "?pageSize=21"
+  )
+    return url;
   if (url.search) return null;
   if (
-    method === "GET" && url.href === "https://login.botframework.com/v1/.well-known/keys"
-  ) return url;
+    method === "GET" &&
+    url.href === "https://login.botframework.com/v1/.well-known/keys"
+  )
+    return url;
   if (
-    method === "POST" && url.origin === "https://login.microsoftonline.com" &&
+    method === "POST" &&
+    url.origin === "https://login.microsoftonline.com" &&
     /^\/[a-f0-9-]{36}\/oauth2\/v2\.0\/token$/.test(url.pathname)
-  ) return url;
+  )
+    return url;
   if (
     url.origin === "https://smba.trafficmanager.net" &&
-    ((method === "POST" && /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/(activities|attachments)$/.test(url.pathname)) ||
-      (method === "GET" && /^\/(teams|amer|emea|apac)\/v3\/attachments\/[^/]+\/views\/original$/.test(url.pathname)))
-  ) return url;
+    ((method === "POST" &&
+      /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/(activities|attachments)$/.test(
+        url.pathname,
+      )) ||
+      (method === "GET" &&
+        /^\/(teams|amer|emea|apac)\/v3\/attachments\/[^/]+\/views\/original$/.test(
+          url.pathname,
+        )))
+  )
+    return url;
   return null;
 }
 

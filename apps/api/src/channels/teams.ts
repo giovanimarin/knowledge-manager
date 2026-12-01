@@ -22,7 +22,9 @@ function teamsFileUrl(value: unknown, host: string | undefined) {
   try {
     const url = new URL(value);
     return url.origin === "https://" + host &&
-      !url.username && !url.password && !url.hash &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
       /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)
       ? url
       : null;
@@ -35,7 +37,11 @@ export class Teams implements ChannelAdapter {
   private keys?: { expires: number; keys: EndorsedKey[] };
   private refreshing: Promise<EndorsedKey[]> | undefined;
 
-  constructor(private readonly fetcher: typeof fetch = channelFetch("KM_TEAMS_RELAY_SOCKET")) {}
+  constructor(
+    private readonly fetcher: typeof fetch = channelFetch(
+      "KM_TEAMS_RELAY_SOCKET",
+    ),
+  ) {}
 
   validateCredential(value: string) {
     teamsCredential(value);
@@ -59,7 +65,9 @@ export class Teams implements ChannelAdapter {
           throw new IdentityError(502);
         this.keys = { expires: Date.now() + 300000, keys: data.keys };
         return data.keys;
-      })().finally(() => { this.refreshing = undefined; });
+      })().finally(() => {
+        this.refreshing = undefined;
+      });
     }
     return this.refreshing;
   }
@@ -81,9 +89,11 @@ export class Teams implements ChannelAdapter {
     } catch {
       throw new IdentityError(401);
     }
-    if (!requestedKey || requestedKey.length > 200) throw new IdentityError(401);
-    const keys = (await this.signingKeys()).filter((key) =>
-      key.kid === requestedKey && key.endorsements?.includes("msteams"),
+    if (!requestedKey || requestedKey.length > 200)
+      throw new IdentityError(401);
+    const keys = (await this.signingKeys()).filter(
+      (key) =>
+        key.kid === requestedKey && key.endorsements?.includes("msteams"),
     );
     let service: unknown;
     try {
@@ -121,7 +131,9 @@ export class Teams implements ChannelAdapter {
     )
       throw new IdentityError(403);
 
-    const direct = conversation.conversationType === "personal" && conversation.isGroup !== true;
+    const direct =
+      conversation.conversationType === "personal" &&
+      conversation.isGroup !== true;
     const collective = conversation.conversationType === "groupChat";
     if (!direct && !collective) return [];
     const occurredAt = Date.parse(string(activity.timestamp, 80));
@@ -144,56 +156,88 @@ export class Teams implements ChannelAdapter {
       occurredAt,
       attachmentRefs: [],
     };
-    if (direct && activity.type === "installationUpdate" && activity.action === "remove")
+    if (
+      direct &&
+      activity.type === "installationUpdate" &&
+      activity.action === "remove"
+    )
       return [{ ...common, type: "uninstall", text: "" }];
-    if (direct && activity.type === "event" && activity.name === "application/vnd.microsoft.readReceipt") {
+    if (
+      direct &&
+      activity.type === "event" &&
+      activity.name === "application/vnd.microsoft.readReceipt"
+    ) {
       const providerRef = string(input(activity.value).lastReadMessageId, 240);
-      return [{
-        providerEventId,
-        senderRef,
-        threadId,
-        type: "receipt",
-        text: "",
-        attachmentRefs: [],
-        receipt: { providerRef, status: "read" },
-      }];
+      return [
+        {
+          providerEventId,
+          senderRef,
+          threadId,
+          type: "receipt",
+          text: "",
+          attachmentRefs: [],
+          receipt: { providerRef, status: "read" },
+        },
+      ];
     }
     if (activity.type !== "message") return [];
     const text = typeof activity.text === "string" ? activity.text.trim() : "";
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
-    if (proof) return direct ? [{ ...common, type: "link", text: proof[1]! }] : [];
+    if (proof)
+      return direct ? [{ ...common, type: "link", text: proof[1]! }] : [];
     const attachmentRefs = (
       Array.isArray(activity.attachments) ? activity.attachments : []
-    ).flatMap((attachment: unknown) => {
-      const file = input(attachment);
-      const mime = file.contentType;
-      if (mime === "application/vnd.microsoft.teams.file.download.info") {
-        const info = input(file.content);
-        const kind = info.fileType === "jpg" || info.fileType === "jpeg" ? "jpeg"
-          : info.fileType === "png" ? "png" : info.fileType === "pdf" ? "pdf" : null;
-        const url = teamsFileUrl(info.downloadUrl, credential.filesHost);
-        return kind && url ? ["file:" + kind + ":" + url.href] : [];
-      }
-      const kind = mime === "image/png" ? "png"
-        : mime === "image/jpeg" ? "jpeg"
-        : mime === "application/pdf" ? "pdf" : null;
-      const prefix = credential.serviceUrl + "v3/attachments/";
-      if (!kind || typeof file.contentUrl !== "string" || !file.contentUrl.startsWith(prefix))
-        return [];
-      const id = /^([A-Za-z0-9_=-]{1,160})\/views\/original$/.exec(file.contentUrl.slice(prefix.length))?.[1];
-      return id ? [kind + ":" + id] : [];
-    }).slice(0, 3);
+    )
+      .flatMap((attachment: unknown) => {
+        const file = input(attachment);
+        const mime = file.contentType;
+        if (mime === "application/vnd.microsoft.teams.file.download.info") {
+          const info = input(file.content);
+          const kind =
+            info.fileType === "jpg" || info.fileType === "jpeg"
+              ? "jpeg"
+              : info.fileType === "png"
+                ? "png"
+                : info.fileType === "pdf"
+                  ? "pdf"
+                  : null;
+          const url = teamsFileUrl(info.downloadUrl, credential.filesHost);
+          return kind && url ? ["file:" + kind + ":" + url.href] : [];
+        }
+        const kind =
+          mime === "image/png"
+            ? "png"
+            : mime === "image/jpeg"
+              ? "jpeg"
+              : mime === "application/pdf"
+                ? "pdf"
+                : null;
+        const prefix = credential.serviceUrl + "v3/attachments/";
+        if (
+          !kind ||
+          typeof file.contentUrl !== "string" ||
+          !file.contentUrl.startsWith(prefix)
+        )
+          return [];
+        const id = /^([A-Za-z0-9_=-]{1,160})\/views\/original$/.exec(
+          file.contentUrl.slice(prefix.length),
+        )?.[1];
+        return id ? [kind + ":" + id] : [];
+      })
+      .slice(0, 3);
     if (!text && !attachmentRefs.length) return [];
     const action = /^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text);
     const feedback = text === "/util" || text === "/nao-util";
-    return [{
-      ...common,
-      attachmentRefs,
-      type: action || feedback ? "action" : "message",
-      text: feedback
-        ? "feedback:" + (text === "/util" ? "helpful" : "unhelpful")
-        : text.slice(0, 1000),
-    }];
+    return [
+      {
+        ...common,
+        attachmentRefs,
+        type: action || feedback ? "action" : "message",
+        text: feedback
+          ? "feedback:" + (text === "/util" ? "helpful" : "unhelpful")
+          : text.slice(0, 1000),
+      },
+    ];
   }
 
   async fetchAttachment(value: string, reference: string, signal: AbortSignal) {
@@ -213,8 +257,10 @@ export class Teams implements ChannelAdapter {
     } else {
       const token = await teamsAccessToken(this.fetcher, credential);
       response = await this.fetcher(
-        credential.serviceUrl + "v3/attachments/" +
-          encodeURIComponent(hosted![2]!) + "/views/original",
+        credential.serviceUrl +
+          "v3/attachments/" +
+          encodeURIComponent(hosted![2]!) +
+          "/views/original",
         {
           headers: { Authorization: "Bearer " + token },
           redirect: "error",
@@ -257,17 +303,24 @@ export class Teams implements ChannelAdapter {
     route?: ChannelRoute,
   ) {
     if (
-      !route || !["application/pdf", "image/png", "image/jpeg"].includes(media.contentType) ||
-      media.bytes.length < 1 || media.bytes.length > 1048576
-    ) return "denied" as const;
+      !route ||
+      !["application/pdf", "image/png", "image/jpeg"].includes(
+        media.contentType,
+      ) ||
+      media.bytes.length < 1 ||
+      media.bytes.length > 1048576
+    )
+      return "denied" as const;
     const credential = teamsCredential(value);
     let token: string;
     let providerId: string;
     try {
       token = await teamsAccessToken(this.fetcher, credential);
       const response = await this.fetcher(
-        credential.serviceUrl + "v3/conversations/" +
-          encodeURIComponent(route.conversationId) + "/attachments",
+        credential.serviceUrl +
+          "v3/conversations/" +
+          encodeURIComponent(route.conversationId) +
+          "/attachments",
         {
           method: "POST",
           redirect: "error",
@@ -284,7 +337,8 @@ export class Teams implements ChannelAdapter {
         },
       );
       if (response.status === 401) return "credential_rejected" as const;
-      if (response.status === 429 || response.status >= 500) return "retry" as const;
+      if (response.status === 429 || response.status >= 500)
+        return "retry" as const;
       if (!response.ok) return "denied" as const;
       providerId = string(input(await response.json()).id, 160);
     } catch (error) {
@@ -292,12 +346,25 @@ export class Teams implements ChannelAdapter {
         ? ("credential_rejected" as const)
         : ("retry" as const);
     }
-    return this.send(value, destination, key, "", route, [{
-      contentType: media.contentType,
-      name: media.filename,
-      contentUrl: credential.serviceUrl + "v3/attachments/" +
-        encodeURIComponent(providerId) + "/views/original",
-    }], token);
+    return this.send(
+      value,
+      destination,
+      key,
+      "",
+      route,
+      [
+        {
+          contentType: media.contentType,
+          name: media.filename,
+          contentUrl:
+            credential.serviceUrl +
+            "v3/attachments/" +
+            encodeURIComponent(providerId) +
+            "/views/original",
+        },
+      ],
+      token,
+    );
   }
 
   async readAudience(value: string, thread: string, signal: AbortSignal) {
@@ -317,8 +384,10 @@ export class Teams implements ChannelAdapter {
     signal: AbortSignal,
   ) {
     const response = await this.fetcher(
-      credential.serviceUrl + "v3/conversations/" +
-        encodeURIComponent(string(thread, 220)) + "/pagedmembers?pageSize=21",
+      credential.serviceUrl +
+        "v3/conversations/" +
+        encodeURIComponent(string(thread, 220)) +
+        "/pagedmembers?pageSize=21",
       {
         headers: { Authorization: "Bearer " + token },
         redirect: "error",
@@ -328,11 +397,18 @@ export class Teams implements ChannelAdapter {
     if (!response.ok) throw new IdentityError(403);
     const page = input(await response.json());
     const rows = page.members;
-    if (page.continuationToken || !Array.isArray(rows) || rows.length < 2 || rows.length > 21)
+    if (
+      page.continuationToken ||
+      !Array.isArray(rows) ||
+      rows.length < 2 ||
+      rows.length > 21
+    )
       throw new IdentityError(403);
-    return rows.map((item: unknown) => string(input(item).id, 200)).filter(
-      (id) => id !== credential.appId && id !== "28:" + credential.appId,
-    );
+    return rows
+      .map((item: unknown) => string(input(item).id, 200))
+      .filter(
+        (id) => id !== credential.appId && id !== "28:" + credential.appId,
+      );
   }
 
   async sendGroup(
@@ -351,15 +427,28 @@ export class Teams implements ChannelAdapter {
         ? ("credential_rejected" as const)
         : ("retry" as const);
     }
-    const roster = await this.members(credential, audience.thread, token, signal).catch(() => null);
-    if (!roster || JSON.stringify(roster.sort()) !== JSON.stringify([...audience.subjects].sort()))
+    const roster = await this.members(
+      credential,
+      audience.thread,
+      token,
+      signal,
+    ).catch(() => null);
+    if (
+      !roster ||
+      JSON.stringify(roster.sort()) !==
+        JSON.stringify([...audience.subjects].sort())
+    )
       return "denied" as const;
     const activity = Activity.fromObject({
       type: "message",
       channelId: "msteams",
       serviceUrl: credential.serviceUrl,
       from: { id: "28:" + credential.appId },
-      conversation: { id: audience.thread, conversationType: "groupChat", isGroup: true },
+      conversation: {
+        id: audience.thread,
+        conversationType: "groupChat",
+        isGroup: true,
+      },
       channelData: { tenant: { id: credential.directoryId } },
       textFormat: "plain",
       text: string(text, 10000),
@@ -373,12 +462,20 @@ export class Teams implements ChannelAdapter {
     _key: string,
     text: string,
     route?: ChannelRoute,
-    attachments: { contentType: string; name: string; contentUrl: string }[] = [],
+    attachments: {
+      contentType: string;
+      name: string;
+      contentUrl: string;
+    }[] = [],
     accessToken?: string,
   ) {
-    if (!route || (!text.trim() && !attachments.length) || text.length > 10000) return "denied" as const;
+    if (!route || (!text.trim() && !attachments.length) || text.length > 10000)
+      return "denied" as const;
     const credential = teamsCredential(value);
-    if (route.botId !== credential.appId && route.botId !== "28:" + credential.appId)
+    if (
+      route.botId !== credential.appId &&
+      route.botId !== "28:" + credential.appId
+    )
       return "denied" as const;
     let token: string;
     try {
@@ -413,8 +510,10 @@ export class Teams implements ChannelAdapter {
   ) {
     try {
       const response = await this.fetcher(
-        credential.serviceUrl + "v3/conversations/" +
-          encodeURIComponent(conversationId) + "/activities",
+        credential.serviceUrl +
+          "v3/conversations/" +
+          encodeURIComponent(conversationId) +
+          "/activities",
         {
           method: "POST",
           redirect: "error",
@@ -431,7 +530,9 @@ export class Teams implements ChannelAdapter {
       if (response.status >= 500) return "uncertain" as const;
       if (!response.ok) return "denied" as const;
       const result = input(await response.json());
-      return typeof result.id === "string" && result.id.length > 0 && result.id.length <= 240
+      return typeof result.id === "string" &&
+        result.id.length > 0 &&
+        result.id.length <= 240
         ? { providerId: result.id }
         : ("uncertain" as const);
     } catch {

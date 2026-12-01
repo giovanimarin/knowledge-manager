@@ -57,7 +57,9 @@ export class IdentityController {
         .filter(Boolean),
     );
     const approvedTeams = new Set(
-      (process.env.KM_TEAMS_G4_INSTALLATIONS ?? "").split(/\s*,\s*/).filter(Boolean),
+      (process.env.KM_TEAMS_G4_INSTALLATIONS ?? "")
+        .split(/\s*,\s*/)
+        .filter(Boolean),
     );
     this.channels = new Channels(
       sessions,

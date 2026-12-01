@@ -39,7 +39,8 @@ export function teamsCredential(raw: string): TeamsCredential {
     throw new IdentityError(400);
   }
   const value = input(decoded);
-  const filesHost = value.filesHost === undefined ? undefined : string(value.filesHost, 120);
+  const filesHost =
+    value.filesHost === undefined ? undefined : string(value.filesHost, 120);
   if (filesHost && !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(filesHost))
     throw new IdentityError(400);
   return {
@@ -56,7 +57,9 @@ export async function teamsAccessToken(
   credential: TeamsCredential,
 ) {
   const response = await fetcher(
-    "https://login.microsoftonline.com/" + credential.directoryId + "/oauth2/v2.0/token",
+    "https://login.microsoftonline.com/" +
+      credential.directoryId +
+      "/oauth2/v2.0/token",
     {
       method: "POST",
       body: new URLSearchParams({
@@ -69,11 +72,18 @@ export async function teamsAccessToken(
       signal: AbortSignal.timeout(5000),
     },
   );
-  if (response.status === 400 || response.status === 401 || response.status === 403)
+  if (
+    response.status === 400 ||
+    response.status === 401 ||
+    response.status === 403
+  )
     throw new IdentityError(401);
   if (!response.ok) throw new IdentityError(502);
   const token = input(await response.json());
-  if (typeof token.token_type !== "string" || token.token_type.toLowerCase() !== "bearer")
+  if (
+    typeof token.token_type !== "string" ||
+    token.token_type.toLowerCase() !== "bearer"
+  )
     throw new IdentityError(502);
   return string(token.access_token, 8192);
 }

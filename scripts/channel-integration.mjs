@@ -625,7 +625,9 @@ try {
     await sql`update km.channel_installations set provider='teams',credential=${teamsCredential},
       active=true,generation=generation+1 where id=${installation}`.execute(tx);
     await sql`update km.channel_links set provider_subject=null,revoked_at=null,expires_at=null,
-      proof_digest=${digest(teamsProof)},proof_until=now()+interval '5 minutes' where id=${link}`.execute(tx);
+      proof_digest=${digest(teamsProof)},proof_until=now()+interval '5 minutes' where id=${link}`.execute(
+      tx,
+    );
   });
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
@@ -645,13 +647,17 @@ try {
           access_token: "disposable-teams",
           token_type: "Bearer",
         });
-      assert.equal(url, teamsService + "v3/conversations/a%3Aprivate/activities");
+      assert.equal(
+        url,
+        teamsService + "v3/conversations/a%3Aprivate/activities",
+      );
       assert.equal(init.headers.Authorization, "Bearer disposable-teams");
       teamsSends.push(JSON.parse(init.body));
       return Response.json({ id: "teams-provider-reply" });
     }),
   });
-  const code = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const code = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const claims = code({
     iss: "https://api.botframework.com",
@@ -661,7 +667,9 @@ try {
     serviceurl: teamsService,
   });
   const unsigned = code({ alg: "RS256", kid: jwk.kid }) + "." + claims;
-  const signature = sign("sha256", Buffer.from(unsigned), privateKey).toString("base64url");
+  const signature = sign("sha256", Buffer.from(unsigned), privateKey).toString(
+    "base64url",
+  );
   const sendTeams = (activityId, attributes) => {
     const activity = {
       id: activityId,
@@ -675,13 +683,28 @@ try {
       type: "message",
       ...attributes,
     };
-    return teams.receive(tenant, installation, Buffer.from(JSON.stringify(activity)), {
-      authorization: "Bearer " + unsigned + "." + signature,
-    });
+    return teams.receive(
+      tenant,
+      installation,
+      Buffer.from(JSON.stringify(activity)),
+      {
+        authorization: "Bearer " + unsigned + "." + signature,
+      },
+    );
   };
-  assert.equal((await sendTeams("teams-link", { text: "/vincular " + teamsProof })).duplicate, false);
-  assert.equal((await sendTeams("teams-message", { text: "Olá" })).duplicate, false);
-  assert.equal((await sendTeams("teams-message", { text: "Olá" })).duplicate, true);
+  assert.equal(
+    (await sendTeams("teams-link", { text: "/vincular " + teamsProof }))
+      .duplicate,
+    false,
+  );
+  assert.equal(
+    (await sendTeams("teams-message", { text: "Olá" })).duplicate,
+    false,
+  );
+  assert.equal(
+    (await sendTeams("teams-message", { text: "Olá" })).duplicate,
+    true,
+  );
   assert.equal(await teams.delivery.processNext(tenant), true);
   assert.equal(await teams.delivery.sendNext(tenant), true);
   assert.equal(teamsSends.length, 1);
@@ -705,7 +728,9 @@ try {
   });
   assert.equal(await teams.delivery.sendNext(tenant), true);
   assert.equal(teamsSends.length, 1);
-  console.log("PKG-11: JWT, vínculo, dedup, resposta, recibo e desinstalação aprovados");
+  console.log(
+    "PKG-11: JWT, vínculo, dedup, resposta, recibo e desinstalação aprovados",
+  );
 } finally {
   try {
     await remove(tenant);
