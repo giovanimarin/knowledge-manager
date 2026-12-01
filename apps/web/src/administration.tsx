@@ -295,7 +295,14 @@ export function CompanyAdministration({
       request<SecurityPolicy>("/organization/security").catch(() => undefined),
       request<MemberGrant[]>("/grants").catch(() => []),
     ]).then(
-      ([people, permissions, appearance, limits, configuration, assignments]) => {
+      ([
+        people,
+        permissions,
+        appearance,
+        limits,
+        configuration,
+        assignments,
+      ]) => {
         if (!current) return;
         setMembers(people);
         setRoles(permissions);
@@ -517,7 +524,8 @@ export function CompanyAdministration({
             <li key={grant.id}>
               {members.find((member) => member.id === grant.member_id)?.name ??
                 "Colaborador"}{" "}
-              · {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
+              ·{" "}
+              {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
               · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}
               <button
                 type="button"
