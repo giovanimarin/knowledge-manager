@@ -23,6 +23,8 @@ export type ChannelMedia = {
 export type Outcome =
   "sent" | "denied" | "retry" | "uncertain" | "credential_rejected";
 
+export type DeliveryResult = Outcome | { providerId: string };
+
 export class ChannelCredentialRejected extends Error {}
 
 // Domain processing writes through the supplied transaction. External delivery
@@ -54,7 +56,7 @@ export interface ChannelRuntime {
     group?: GroupAudience,
     media?: ChannelMedia,
     notification?: boolean,
-  ): Promise<Outcome>;
+  ): Promise<DeliveryResult>;
 }
 
 const maxAttempts = 6;
@@ -337,6 +339,7 @@ export class ChannelDelivery {
       if (!row) return false;
       const started = performance.now();
       let outcome: Outcome = "denied";
+      let providerId: string | undefined;
       let transferredBytes = 0;
       await sql`savepoint channel_send`.execute(tx);
       try {
@@ -375,8 +378,8 @@ export class ChannelDelivery {
             ).rows[0]?.epoch;
             authorized = !!epoch && epoch === mediaEpoch;
           }
-          if (text !== null && authorized)
-            outcome = await this.runtime.send(
+          if (text !== null && authorized) {
+            const result = await this.runtime.send(
               tenant,
               row.installation_id,
               row.generation,
@@ -387,6 +390,12 @@ export class ChannelDelivery {
               typeof text === "string" ? undefined : text.media,
               reference.startsWith("km-notification:"),
             );
+            if (typeof result === "string") outcome = result;
+            else {
+              outcome = "sent";
+              providerId = result.providerId;
+            }
+          }
         }
       } catch {
         await sql`rollback to savepoint channel_send`.execute(tx);
@@ -416,6 +425,7 @@ export class ChannelDelivery {
       );
       await sql`update km.channel_outbox set state=${state},attempts=attempts+1,send_fence=null,send_until=null,
         provider_status=case when ${state}='sent' then coalesce(provider_status,'accepted') else provider_status end,
+        provider_ref=coalesce(${providerId ?? null},provider_ref),
         due_at=clock_timestamp()+make_interval(secs=>${delay(row.attempts)}),
         finished_at=case when ${state}<>'pending' then clock_timestamp() end,
         payload=case when ${state} in ('sent','denied') then '' else payload end

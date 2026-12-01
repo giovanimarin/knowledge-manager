@@ -132,6 +132,18 @@ export class Teams implements ChannelAdapter {
     };
     if (activity.type === "installationUpdate" && activity.action === "remove")
       return [{ ...common, type: "uninstall", text: "" }];
+    if (activity.type === "event" && activity.name === "application/vnd.microsoft.readReceipt") {
+      const providerRef = string(input(activity.value).lastReadMessageId, 240);
+      return [{
+        providerEventId,
+        senderRef,
+        threadId,
+        type: "receipt",
+        text: "",
+        attachmentRefs: [],
+        receipt: { providerRef, status: "read" },
+      }];
+    }
     if (activity.type !== "message") return [];
     const text = typeof activity.text === "string" ? activity.text.trim() : "";
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
@@ -311,8 +323,8 @@ export class Teams implements ChannelAdapter {
       if (response.status >= 500) return "uncertain" as const;
       if (!response.ok) return "denied" as const;
       const result = input(await response.json());
-      return typeof result.id === "string" && result.id
-        ? ("sent" as const)
+      return typeof result.id === "string" && result.id.length > 0 && result.id.length <= 240
+        ? { providerId: result.id }
         : ("uncertain" as const);
     } catch {
       return "uncertain" as const;

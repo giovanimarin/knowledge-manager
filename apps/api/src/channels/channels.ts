@@ -6,6 +6,7 @@ import {
   type GroupAudience,
   type ChannelMedia,
   type Outcome,
+  type DeliveryResult,
 } from "./delivery.js";
 import { notificationCategories } from "./notifications.js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -39,7 +40,8 @@ export type ChannelEvent = {
   occurredAt?: number;
   route?: ChannelRoute;
   receipt?: {
-    deliveryId: string;
+    deliveryId?: string;
+    providerRef?: string;
     status: "accepted" | "delivered" | "read" | "failed";
   };
 };
@@ -84,7 +86,7 @@ export interface ChannelAdapter {
     media: ChannelMedia,
     signal: AbortSignal,
     route?: ChannelRoute,
-  ): Promise<Outcome>;
+  ): Promise<DeliveryResult>;
   // Adapters own provider deadlines and return uncertain if delivery may have
   // happened and the provider cannot deduplicate the immutable key.
   send(
@@ -396,7 +398,17 @@ export class Channels {
             )
           )
             throw new IdentityError(400);
-          const delivery = id(receipt.deliveryId);
+          let delivery = receipt.deliveryId ? id(receipt.deliveryId) : undefined;
+          if (!delivery && config.provider === "teams" && receipt.providerRef) {
+            delivery = (
+              await sql<{ id: string }>`select id from km.channel_outbox
+                where installation_id=${installation} and generation=${config.generation}
+                  and destination=${event.senderRef} and provider_ref=${string(receipt.providerRef, 240)}`.execute(
+                tx,
+              )
+            ).rows[0]?.id;
+          }
+          if (!delivery) continue;
           if (receipt.status === "failed") {
             // A failure receipt has no attempt identifier. It cannot prove that
             // an uncertain delivery with this stable key is safe to resend.
