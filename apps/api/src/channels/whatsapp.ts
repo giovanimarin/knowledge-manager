@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { uuid } from "@km/foundation";
 import { IdentityError, input, string } from "../identity/security.js";
 import type { ChannelAdapter, ChannelEvent } from "./channels.js";
-import type { ChannelMedia } from "./delivery.js";
+import { ChannelCredentialRejected, type ChannelMedia } from "./delivery.js";
 import {
   graphRequest,
   metaId,
@@ -12,6 +12,15 @@ import {
 
 const secureMatch = (left: Buffer, right: Buffer) =>
   left.length === right.length && timingSafeEqual(left, right);
+
+async function credentialRejected(response: Response) {
+  if (response.status === 401) return true;
+  if (response.status !== 400) return false;
+  const body = (await response.json().catch(() => null)) as {
+    error?: { code?: number };
+  } | null;
+  return body?.error?.code === 190;
+}
 
 export class WhatsApp implements ChannelAdapter {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
@@ -137,6 +146,7 @@ export class WhatsApp implements ChannelAdapter {
       identifier + "?" + query,
       { signal },
     );
+    if (await credentialRejected(response)) throw new ChannelCredentialRejected();
     if (!response.ok) throw new IdentityError(502);
     const meta = input(await response.json());
     const providerType = string(meta.mime_type, 80);
@@ -230,7 +240,10 @@ export class WhatsApp implements ChannelAdapter {
       );
       if (response.status === 429 || response.status >= 500)
         return "retry" as const;
-      if (!response.ok) return "denied" as const;
+      if (!response.ok)
+        return (await credentialRejected(response))
+          ? ("credential_rejected" as const)
+          : ("denied" as const);
       identifier = metaId(input(await response.json()).id);
     } catch {
       // A failed upload has not submitted a message to the destination.
@@ -279,7 +292,10 @@ export class WhatsApp implements ChannelAdapter {
       );
       if (response.status === 429) return "retry" as const;
       if (response.status >= 500) return "uncertain" as const;
-      if (!response.ok) return "denied" as const;
+      if (!response.ok)
+        return (await credentialRejected(response))
+          ? ("credential_rejected" as const)
+          : ("denied" as const);
       const result = (await response.json()) as { messages?: { id?: string }[] };
       return typeof result.messages?.[0]?.id === "string"
         ? ("sent" as const)

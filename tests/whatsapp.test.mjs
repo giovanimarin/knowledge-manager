@@ -106,9 +106,10 @@ test("Meta Graph dispatch distinguishes retryable rejection and unknown acceptan
     calls.push([url, JSON.parse(options.body)]);
     if (calls.length === 1) return new Response(null, { status: 429 });
     if (calls.length === 2) throw new Error("connection interrupted");
+    if (calls.length === 3) return Response.json({ error: { code: 190 } }, { status: 400 });
     return Response.json({ messages: [{ id: "wamid.1" }] });
   });
-  for (const outcome of ["retry", "uncertain", "sent"]) {
+  for (const outcome of ["retry", "uncertain", "credential_rejected", "sent"]) {
     assert.equal(await adapter.send(raw, "5511999999999", key, "Olá"), outcome);
   }
   for (const [url, body] of calls) {

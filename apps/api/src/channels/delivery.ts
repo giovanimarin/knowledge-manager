@@ -20,7 +20,9 @@ export type ChannelMedia = {
   contentType: string;
   bytes: Buffer;
 };
-export type Outcome = "sent" | "denied" | "retry" | "uncertain";
+export type Outcome = "sent" | "denied" | "retry" | "uncertain" | "credential_rejected";
+
+export class ChannelCredentialRejected extends Error {}
 
 // Domain processing writes through the supplied transaction. External delivery
 // must reuse the delivery key across retries, including after a worker crashes.
@@ -58,6 +60,24 @@ const maxAttempts = 6;
 const delay = (attempts: number) => Math.min(300, 2 ** (attempts + 2));
 const encrypted = (tenant: string, installation: string) =>
   `channel-outbox:${tenant}:${installation}`;
+
+async function suspendCredential(
+  tx: TenantTransaction,
+  tenant: string,
+  installation: string,
+  generation: number,
+) {
+  const suspended = await sql`update km.channel_installations set active=false,
+    generation=generation+1 where id=${installation} and generation=${generation}
+    and active returning id`.execute(tx);
+  if (!suspended.rows.length) return;
+  await sql`update km.channel_links set revoked_at=clock_timestamp()
+    where installation_id=${installation} and revoked_at is null`.execute(tx);
+  await audit(tx, tenant, null, "channel.credential.rejected", "success", installation);
+  await sql`select km.record_channel_notice(m.tenant_id,m.id,
+    'channel-credential:'||${installation}||':'||${generation}::text,'security',true,null)
+    from km.memberships m where m.admin and m.state='active'`.execute(tx);
+}
 
 async function linked(
   tx: TenantTransaction,
@@ -180,9 +200,13 @@ export class ChannelDelivery {
           }
           state = "done";
         }
-      } catch {
+      } catch (error) {
         await sql`rollback to savepoint channel_process`.execute(tx);
-        state = row.attempts + 1 >= maxAttempts ? "dead" : "pending";
+        if (error instanceof ChannelCredentialRejected) {
+          await suspendCredential(tx, tenant, installation, row.generation);
+        } else {
+          state = row.attempts + 1 >= maxAttempts ? "dead" : "pending";
+        }
       }
       await sql`release savepoint channel_process`.execute(tx);
       await sql`update km.channel_inbox set state=${state},attempts=attempts+1,
@@ -354,6 +378,10 @@ export class ChannelDelivery {
         outcome = "uncertain";
       }
       await sql`release savepoint channel_send`.execute(tx);
+      if (outcome === "credential_rejected") {
+        await suspendCredential(tx, tenant, row.installation_id, row.generation);
+        outcome = "denied";
+      }
       const state =
         outcome === "retry"
           ? row.attempts + 1 >= maxAttempts
