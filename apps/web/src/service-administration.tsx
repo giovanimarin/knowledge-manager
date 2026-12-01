@@ -105,6 +105,16 @@ export function ServiceAdministration({
             Copie a chave agora. Ela só é exibida nesta operação.
             <input type="password" readOnly value={issued.key} />
           </label>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(issued.key)
+                .catch(() => setError(true));
+            }}
+          >
+            Copiar chave
+          </button>
           <button type="button" onClick={() => setIssued(undefined)}>
             Fechar credencial
           </button>
