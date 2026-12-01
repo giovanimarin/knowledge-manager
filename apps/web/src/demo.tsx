@@ -28,7 +28,7 @@ export function Demo() {
   }, [query]);
 
   return (
-    <main className="km-entry">
+    <main className="km-entry km-demo">
       <header className="km-header">
         <Brand />
       </header>
