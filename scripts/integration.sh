@@ -154,6 +154,43 @@ make setup
 echo "Isolamento Compose confirmado: rede interna e bridge web sem NAT"
 make smoke
 node scripts/identity-integration.mjs primary "$scratch/identity"
+if [[ "${KM_FR_REAL_MODEL:-0}" == 1 ]]; then
+  export KM_FR_MODEL_TAG=qwen2.5:1.5b
+  export KM_FR_MODEL_DIGEST=65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b
+  docker exec "$embed_container" ollama pull "$KM_FR_MODEL_TAG" > "$artifacts/generation-model.log" 2>&1
+  curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" | node -e '
+  let data="";
+  process.stdin.setEncoding("utf8").on("data", part=>data+=part).on("end", () => {
+    const model=JSON.parse(data).models.find(item=>item.name===process.env.KM_FR_MODEL_TAG);
+    if(model?.digest!==process.env.KM_FR_MODEL_DIGEST) process.exit(1);
+    console.log(model.name+" "+model.digest);
+  });' | tee "$artifacts/generation-digest.log"
+  node scripts/fr-real-ollama.mjs "$KM_OCR_DIR/generation-real.sock" "$embed_port" "$artifacts/generation-rpc.jsonl" &
+  fr_model_pid=$!
+  for _ in {1..40}; do
+    [[ -S "$KM_OCR_DIR/generation-real.sock" ]] && break
+    sleep .1
+  done
+  [[ -S "$KM_OCR_DIR/generation-real.sock" ]]
+  curl --fail --silent --show-error --max-time 90 --unix-socket "$KM_OCR_DIR/generation-real.sock" \
+    -H 'Content-Type: application/json' -d '{"model":"qwen2.5:1.5b","prompt":"Ready","stream":false,"options":{"num_predict":1}}' \
+    http://localhost/api/generate >/dev/null
+  export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
+  if [[ -n "${KM_BUILD_CA:-}" ]]; then
+    export COMPOSE_FILE="$COMPOSE_FILE:$PWD/infra/compose.proxy.yaml"
+  fi
+  export KM_MODEL_EVIDENCE=real-provider
+  export KM_RAG_MODEL_SOCKET=/km-ocr/generation-real.sock
+  compose up -d --force-recreate --wait --no-build api worker
+  admin_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).tenant' "$scratch/identity")"
+  bash scripts/local.sh workspace-grant "$admin_tenant" admin-a@example.invalid
+  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json"
+  compose stop web worker api db redis
+  compose up -d --wait --no-build
+  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json" --after-restart
+  exit 0
+fi
+
 node scripts/federation-integration.mjs "$scratch/identity" "$artifacts/federation.json"
 node scripts/knowledge-integration.mjs "$scratch/identity" "$artifacts/knowledge-baseline.json"
 node scripts/knowledge-revocation-integration.mjs fixture "$KM_OCR_DIR" &
@@ -190,34 +227,6 @@ compose exec -T api node - "${channel_fixture[@]}" < scripts/channel-integration
 compose exec -T api node - "${channel_fixture[@]:0:3}" < scripts/control-integration.mjs
 
 
-if [[ "${KM_FR_REAL_MODEL:-0}" == 1 ]]; then
-  export KM_FR_MODEL_TAG=qwen2.5:1.5b
-  export KM_FR_MODEL_DIGEST=65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b
-  docker exec "$embed_container" ollama pull "$KM_FR_MODEL_TAG" > "$artifacts/generation-model.log" 2>&1
-  curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" | node -e '
-  let data="";
-  process.stdin.setEncoding("utf8").on("data", part=>data+=part).on("end", () => {
-    const model=JSON.parse(data).models.find(item=>item.name===process.env.KM_FR_MODEL_TAG);
-    if(model?.digest!==process.env.KM_FR_MODEL_DIGEST) process.exit(1);
-    console.log(model.name+" "+model.digest);
-  });' | tee "$artifacts/generation-digest.log"
-  node scripts/fr-real-ollama.mjs "$KM_OCR_DIR/generation-real.sock" "$embed_port" "$artifacts/generation-rpc.jsonl" &
-  fr_model_pid=$!
-  for _ in {1..40}; do
-    [[ -S "$KM_OCR_DIR/generation-real.sock" ]] && break
-    sleep .1
-  done
-  [[ -S "$KM_OCR_DIR/generation-real.sock" ]]
-  curl --fail --silent --show-error --max-time 90 --unix-socket "$KM_OCR_DIR/generation-real.sock" \
-    -H 'Content-Type: application/json' -d '{"model":"qwen2.5:1.5b","prompt":"Ready","stream":false,"options":{"num_predict":1}}' \
-    http://localhost/api/generate >/dev/null
-  export KM_MODEL_EVIDENCE=real-provider
-  export KM_RAG_MODEL_SOCKET=/km-ocr/generation-real.sock
-  compose up -d --force-recreate --wait --no-build api worker
-  admin_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).tenant' "$scratch/identity")"
-  bash scripts/local.sh workspace-grant "$admin_tenant" admin-a@example.invalid
-  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json"
-fi
 
 compose stop db
 [[ "$(http_status healthz)" == 200 ]]
@@ -235,11 +244,6 @@ compose exec -T redis redis-cli FLUSHALL
 compose up -d --wait --no-build api worker web
 make smoke
 echo "Readiness e fila recuperadas com perda sintética de Redis"
-if [[ "${KM_FR_REAL_MODEL:-0}" == 1 ]]; then
-  compose restart api worker web
-  compose up -d --wait --no-build api worker web
-  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json" --after-restart
-fi
 
 db -Atc 'TABLE km.migrations; SELECT * FROM km.fixture_objects ORDER BY tenant_id, id; SELECT id FROM km.probe_receipts ORDER BY id' > "$scratch/expected"
 make backup DIR="$scratch/backup"
