@@ -1,0 +1,21 @@
+name: FR-01C model preflight
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    if: github.head_ref == 'feat/functional-release'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          registry=https://registry.ollama.ai/v2/library/qwen2.5
+          curl -fsS --max-time 30 "$registry/manifests/1.5b" -o manifest.json
+          sha256sum manifest.json
+          jq -r '.layers[] | [.mediaType,.digest,.size] | @tsv' manifest.json
+          license="$(jq -er '.layers[] | select(.mediaType=="application/vnd.ollama.image.license") | .digest' manifest.json)"
+          curl -fsSL --max-time 30 "$registry/blobs/$license" -o license.txt
+          printf '%s  license.txt\n' "${license#sha256:}" | sha256sum -c
+          grep -m1 'Apache License' license.txt
+          grep -m1 'Version 2.0' license.txt
