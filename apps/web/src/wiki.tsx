@@ -392,6 +392,38 @@ export function Wiki({ token }: { token: string }) {
           >
             Mover documento para a lixeira
           </button>
+          {current.space_id && (
+            <details>
+              <summary>Organizar na árvore</summary>
+              <form
+                onSubmit={(event) =>
+                  submit(event, async (form) => {
+                    await call("/pages/" + current.id + "/move", "POST", {
+                      spaceId: current.space_id,
+                      parentId: form.get("parent") || null,
+                    });
+                    await browse();
+                    await open(current.id);
+                  })
+                }
+              >
+                <label>
+                  Documento pai
+                  <select name="parent" defaultValue={current.parent_id ?? ""}>
+                    <option value="">Raiz do espaço</option>
+                    {pages
+                      .filter((item) => item.id !== current.id && item.space_id === current.space_id)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button>Mover na árvore</button>
+              </form>
+            </details>
+          )}
           <details>
             <summary>Abrir editor colaborativo</summary>
             <CollaborationPanel
