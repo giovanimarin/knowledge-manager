@@ -13,6 +13,7 @@ const layers = {
     "otpauth",
     "csv-parse/sync",
     "jose",
+    "@microsoft/agents-activity",
     "@nestjs/core",
     "@nestjs/platform-express",
     "fflate",
