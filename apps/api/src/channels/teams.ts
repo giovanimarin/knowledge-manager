@@ -302,8 +302,12 @@ export class Teams implements ChannelAdapter {
 
   async readAudience(value: string, thread: string, signal: AbortSignal) {
     const credential = teamsCredential(value);
-    const token = await teamsAccessToken(this.fetcher, credential);
-    return this.members(credential, thread, token, signal);
+    try {
+      const token = await teamsAccessToken(this.fetcher, credential);
+      return await this.members(credential, thread, token, signal);
+    } catch {
+      return [];
+    }
   }
 
   private async members(
@@ -314,7 +318,7 @@ export class Teams implements ChannelAdapter {
   ) {
     const response = await this.fetcher(
       credential.serviceUrl + "v3/conversations/" +
-        encodeURIComponent(string(thread, 220)) + "/members",
+        encodeURIComponent(string(thread, 220)) + "/pagedmembers?pageSize=21",
       {
         headers: { Authorization: "Bearer " + token },
         redirect: "error",
@@ -322,8 +326,9 @@ export class Teams implements ChannelAdapter {
       },
     );
     if (!response.ok) throw new IdentityError(403);
-    const rows: unknown = await response.json();
-    if (!Array.isArray(rows) || rows.length < 2 || rows.length > 21)
+    const page = input(await response.json());
+    const rows = page.members;
+    if (page.continuationToken || !Array.isArray(rows) || rows.length < 2 || rows.length > 21)
       throw new IdentityError(403);
     return rows.map((item: unknown) => string(input(item).id, 200)).filter(
       (id) => id !== credential.appId && id !== "28:" + credential.appId,
@@ -391,7 +396,7 @@ export class Teams implements ChannelAdapter {
       recipient: { id: destination },
       conversation: { id: route.conversationId, conversationType: "personal" },
       channelData: { tenant: { id: credential.directoryId } },
-      replyToId: route.activityId,
+      ...(route.activityId ? { replyToId: route.activityId } : {}),
       textFormat: "plain",
       attachments,
       text,

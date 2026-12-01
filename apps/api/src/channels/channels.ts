@@ -185,7 +185,13 @@ export class Channels {
               AbortSignal.timeout(5000),
             );
           }
-          return adapter.send(credential, destination, key, text, route);
+          return adapter.send(
+            credential,
+            destination,
+            key,
+            text,
+            notification && route ? { ...route, activityId: "" } : route,
+          );
         },
         async (tenant, installation, reference) => {
           const record = await this.installation(tenant, installation);

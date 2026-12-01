@@ -159,8 +159,8 @@ test("Teams never submits group content after the Connector roster changes", asy
   const adapter = new Teams(async (url) => {
     if (url.includes("login.microsoftonline.com"))
       return Response.json({ token_type: "Bearer", access_token: "fixture" });
-    if (url.endsWith("/members"))
-      return Response.json(members.map((id) => ({ id })));
+    if (url.endsWith("/pagedmembers?pageSize=21"))
+      return Response.json({ members: members.map((id) => ({ id })) });
     posts++;
     return Response.json({ id: "group-reply" });
   });

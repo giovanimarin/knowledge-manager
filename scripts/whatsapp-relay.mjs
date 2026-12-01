@@ -53,6 +53,9 @@ function teamsDestination(value, method) {
   if (method === "GET" && teamsFilesHost &&
     url.origin === "https://" + teamsFilesHost &&
     /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)) return url;
+  if (method === "GET" && url.origin === "https://smba.trafficmanager.net" &&
+    /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/pagedmembers$/.test(url.pathname) &&
+    url.search === "?pageSize=21") return url;
   if (url.search) return null;
   if (
     method === "GET" && url.href === "https://login.botframework.com/v1/.well-known/keys"
@@ -64,7 +67,6 @@ function teamsDestination(value, method) {
   if (
     url.origin === "https://smba.trafficmanager.net" &&
     ((method === "POST" && /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/(activities|attachments)$/.test(url.pathname)) ||
-      (method === "GET" && /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/members$/.test(url.pathname)) ||
       (method === "GET" && /^\/(teams|amer|emea|apac)\/v3\/attachments\/[^/]+\/views\/original$/.test(url.pathname)))
   ) return url;
   return null;
