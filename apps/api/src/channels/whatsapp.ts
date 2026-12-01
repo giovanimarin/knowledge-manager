@@ -1,3 +1,4 @@
+import { whatsappFetch } from "./whatsapp-network.js";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { uuid } from "@km/foundation";
 import { IdentityError, input, string } from "../identity/security.js";
@@ -23,7 +24,7 @@ async function credentialRejected(response: Response) {
 }
 
 export class WhatsApp implements ChannelAdapter {
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  constructor(private readonly fetcher: typeof fetch = whatsappFetch) {}
 
   validateCredential(value: string) {
     whatsappCredential(value);
