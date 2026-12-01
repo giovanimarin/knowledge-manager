@@ -286,6 +286,18 @@ try {
   assert.deepEqual(expired.rows, [{ state: "denied", payload: "" }]);
   assert.equal((await receive("expired-outbox")).duplicate, true);
   assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), true);
+  await receive("stale-without-sweep");
+  await scoped((tx) =>
+    sql`update km.channel_inbox set received_at=now()-interval '25 hours'
+      where provider_event_id='stale-without-sweep'`.execute(tx),
+  );
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const stale = await scoped((tx) =>
+    sql`select state,payload from km.channel_inbox
+      where provider_event_id='stale-without-sweep'`.execute(tx),
+  );
+  assert.deepEqual(stale.rows, [{ state: "denied", payload: "" }]);
   console.log("F09-A3: retenção idempotente, dedup e isolamento aprovados");
   await receive("measured-media", {
     attachmentRefs: ["document.pdf", "document.txt"],
