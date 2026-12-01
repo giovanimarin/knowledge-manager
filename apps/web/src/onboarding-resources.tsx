@@ -1,3 +1,4 @@
+import "./integration-layout.css";
 import { OnboardingOperations } from "./onboarding-operations";
 import { downloadFile } from "./wiki-transfer";
 import { useEffect, useState, type FormEvent } from "react";
@@ -97,7 +98,7 @@ export function OnboardingResources({ request }: { request: Request }) {
   }
 
   return (
-    <section aria-label="Configuração inicial de integrações">
+    <section className="km-integrations" aria-label="Configuração inicial de integrações">
       <form
         onSubmit={(event) =>
           void submit(event, "/ingestion/sources", "Fonte cadastrada.")
