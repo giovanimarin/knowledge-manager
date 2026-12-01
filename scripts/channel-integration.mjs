@@ -356,6 +356,17 @@ try {
     data: raw.toString("base64"),
   });
   assert.equal(asset.scanState, "clean");
+  const role = randomUUID();
+  await scoped(async (tx) => {
+    await sql`insert into km.identity_roles(tenant_id,id,name,actions)
+      values(${tenant},${role},'C6 Media smoke publisher',array['content.publish'])`.execute(
+      tx,
+    );
+    await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+      values(${tenant},${randomUUID()},${role},${member},${mediaPage.id},'allow')`.execute(
+      tx,
+    );
+  });
   const revision = mediaPage.revision ?? 1;
   const publication = await wiki(
     "editor/pages/" + mediaPage.id + "/publication",
