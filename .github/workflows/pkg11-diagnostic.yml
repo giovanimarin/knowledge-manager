@@ -1,0 +1,26 @@
+name: PKG-11 dependency metadata
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  dependency:
+    if: github.head_ref == 'feat/pkg-11'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: pnpm --filter @km/api add @microsoft/agents-activity --save-exact --lockfile-only --ignore-scripts
+      - run: |
+          python - <<'PY'
+          import subprocess, json, re
+          for path in ["apps/api/package.json", "pnpm-lock.yaml"]:
+              patch=subprocess.check_output(["git","diff","--no-ext-diff","--unified=0","--",path],text=True)
+              for line in patch.splitlines():
+                  if line.startswith("@@") or (line[:1] in {"+","-"} and not line.startswith(("+++","---"))):
+                      print("SDK_PATCH "+json.dumps([path,line]))
+          PY
