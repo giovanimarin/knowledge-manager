@@ -18,13 +18,15 @@ DROP POLICY IF EXISTS control_migration_owner ON km.channel_links;
 DROP POLICY IF EXISTS control_migration_owner ON km.identity_audit;
 DROP POLICY IF EXISTS control_migration_owner ON km.proofs;
 DROP POLICY IF EXISTS control_migration_owner ON km.wiki_attachments;
+DROP FUNCTION IF EXISTS km.control_convert_trial(uuid);
+DROP FUNCTION IF EXISTS km.control_tenants(uuid);
 DROP FUNCTION IF EXISTS km.control_quota(uuid,integer,bigint);
 DROP TRIGGER IF EXISTS control_membership_quota ON km.memberships;
 DROP FUNCTION IF EXISTS km.control_membership_quota();
 DROP FUNCTION IF EXISTS km.control_provision(text,uuid,text,uuid,text,text,text,text,text,text,text);
 DROP FUNCTION IF EXISTS km.seed_identity_roles(uuid);
 DROP TABLE IF EXISTS km.control_provision_requests,km.tenant_entitlements;
-DROP FUNCTION IF EXISTS km.control_tenants(uuid),km.control_lifecycle(uuid,text,uuid);
+DROP FUNCTION IF EXISTS km.control_lifecycle(uuid,text,uuid);
 DROP TABLE IF EXISTS km.organization_branding;
 DROP TABLE IF EXISTS km.teams_routes;
 DROP TABLE IF EXISTS km.channel_delivery_attempts,km.channel_contribution_proofs,km.notification_follows,km.channel_media_usage,km.channel_notification_targets,km.channel_confirmations,km.channel_threads,km.channel_outbox,km.channel_notifications,km.notification_preferences,km.channel_inbox,

@@ -17,3 +17,15 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION km.control_quota(uuid,integer,bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION km.control_quota(uuid,integer,bigint) TO km_app;
+
+CREATE FUNCTION km.control_convert_trial(target uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ PERFORM pg_advisory_xact_lock(71189039,hashtext(target::text));
+ UPDATE km.tenant_entitlements SET plan='standard',expires_at=NULL
+   WHERE tenant_id=target AND plan='trial'
+   AND EXISTS (SELECT FROM km.organizations WHERE tenant_id=target AND state<>'closed');
+ RETURN FOUND;
+END $$;
+REVOKE ALL ON FUNCTION km.control_convert_trial(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION km.control_convert_trial(uuid) TO km_app;

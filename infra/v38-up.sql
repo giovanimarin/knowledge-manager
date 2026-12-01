@@ -9,12 +9,6 @@ CREATE POLICY control_migration_owner ON km.identity_audit TO km_migrate USING (
 CREATE POLICY control_migration_owner ON km.proofs TO km_migrate USING (true) WITH CHECK (true);
 CREATE POLICY control_migration_owner ON km.wiki_attachments TO km_migrate USING (true) WITH CHECK (true);
 
-CREATE FUNCTION km.control_tenants(cursor_id uuid)
-RETURNS TABLE(tenant_id uuid,name text,state text,member_count bigint)
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-  SELECT o.tenant_id,o.name,o.state,(SELECT count(*) FROM km.memberships m WHERE m.tenant_id=o.tenant_id AND m.state='active')
-  FROM km.organizations o WHERE cursor_id IS NULL OR o.tenant_id>cursor_id ORDER BY o.tenant_id LIMIT 51;
-$$;
 CREATE FUNCTION km.control_lifecycle(target uuid, desired text, operator_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
@@ -32,8 +26,8 @@ BEGIN
     VALUES(target,'platform.tenant.'||desired,'success',target);
   RETURN true;
 END $$;
-REVOKE ALL ON FUNCTION km.control_tenants(uuid),km.control_lifecycle(uuid,text,uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION km.control_tenants(uuid),km.control_lifecycle(uuid,text,uuid) TO km_app;
+REVOKE ALL ON FUNCTION km.control_lifecycle(uuid,text,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION km.control_lifecycle(uuid,text,uuid) TO km_app;
 
 CREATE TABLE km.organization_branding (
  tenant_id uuid PRIMARY KEY REFERENCES km.organizations(tenant_id),
