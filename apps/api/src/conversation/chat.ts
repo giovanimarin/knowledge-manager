@@ -1002,7 +1002,7 @@ export class Chat {
           : null;
     const image =
       allowImages && ["image/png", "image/jpeg", "image/webp"].includes(type);
-    const voice = allowImages && type === "audio/wav";
+    const voice = allowImages && ["audio/wav", "audio/ogg"].includes(type);
     if (
       (!format &&
         !image &&

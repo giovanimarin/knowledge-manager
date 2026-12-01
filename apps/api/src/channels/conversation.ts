@@ -374,7 +374,7 @@ export class ChannelConversations implements ChannelRuntime {
         installation,
         string(ref, 240),
       );
-      if (bytes.length > (contentType === "audio/wav" ? 1048576 : 48000))
+      if (bytes.length > (["audio/wav", "audio/ogg"].includes(contentType) ? 1048576 : 48000))
         throw new IdentityError(400);
       if (!(await fresh())) return null;
       const attachment = await this.chat.attachChannelDocument(

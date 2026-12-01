@@ -21,6 +21,7 @@ const formats = new Map([
   ["webp", "image/webp"],
   ["gif", "image/gif"],
   ["mp3", "audio/mpeg"],
+  ["ogg", "audio/ogg"],
   ["wav", "audio/wav"],
   ["mp4", "video/mp4"],
   ["zip", "application/zip"],

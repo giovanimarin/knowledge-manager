@@ -109,7 +109,10 @@ export class WhatsApp implements ChannelAdapter {
     );
     if (!response.ok) throw new IdentityError(502);
     const meta = input(await response.json());
-    const contentType = string(meta.mime_type, 80);
+    const providerType = string(meta.mime_type, 80);
+    const contentType = /^audio\/ogg;\s*codecs=opus$/i.test(providerType)
+      ? "audio/ogg"
+      : providerType;
     const extension = mediaExtension(contentType);
     const size = Number(meta.file_size);
     if (
@@ -173,7 +176,12 @@ export class WhatsApp implements ChannelAdapter {
       media.bytes.length > 1048576
     )
       return "denied" as const;
-    const type = media.contentType.startsWith("image/") ? "image" : "document";
+    const type = media.contentType.startsWith("image/")
+      ? "image"
+      : media.contentType === "audio/ogg"
+        ? "audio"
+        : "document";
+    if (media.contentType === "audio/wav") return "denied" as const;
     const body = new FormData();
     body.set("messaging_product", "whatsapp");
     body.set("type", media.contentType);
@@ -296,6 +304,7 @@ function mediaExtension(contentType: string) {
     ["image/jpeg", "jpg"],
     ["image/webp", "webp"],
     ["audio/wav", "wav"],
+    ["audio/ogg", "ogg"],
   ]).get(contentType);
 }
 

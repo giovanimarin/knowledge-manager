@@ -37,6 +37,7 @@ export function attachmentInput(body: Record<string, unknown>) {
     valid = matches(bytes, "\xff\xd8\xff");
   else if (extension === "gif")
     valid = matches(bytes, "GIF87a") || matches(bytes, "GIF89a");
+  else if (extension === "ogg") valid = matches(bytes, "OggS");
   else if (extension === "webp" || extension === "wav")
     valid =
       matches(bytes, "RIFF") &&
