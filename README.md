@@ -20,7 +20,13 @@ make smoke
 
 O bootstrap solicita a senha sem mostrá-la no terminal. Abra
 `http://localhost:3000`, entre com o e-mail e configure o MFA. Em uma
-empresa existente, atribua os papéis Editor, Administrador de espaço e
-Gestor de conhecimento pela administração da empresa a quem precisar
-dessas operações. A criação de espaços exige `content.edit` e a
-publicação continua obedecendo ao fluxo de revisão.
+empresa existente cujo primeiro administrador ainda não tem acesso à
+Wiki, use a operação local auditada com o ID da empresa e o e-mail do
+administrador ativo:
+
+```bash
+bash scripts/local.sh workspace-grant ID_DA_EMPRESA admin@example.org
+```
+
+A criação de espaços exige `content.edit`. A publicação segue a
+política de revisão do espaço.

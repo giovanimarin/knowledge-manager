@@ -140,15 +140,27 @@ UPDATE km.deployment_identity SET dedicated_tenant=:'organization' WHERE mode='d
 INSERT INTO km.memberships (tenant_id,id,email,name,password_hash,admin)
 VALUES (:'organization',:'member',lower(:'email'),:'display',:'encoded',true);
 SELECT km.seed_identity_roles(:'organization'::uuid) AS seeded \gset
-INSERT INTO km.identity_grants(tenant_id,id,role_id,member_id,effect)
-SELECT tenant_id,gen_random_uuid(),id,:'member','allow' FROM km.identity_roles
-WHERE tenant_id=:'organization' AND :'workspace'='--workspace'
-AND name IN ('Editor','Administrador de espaço','Gestor de conhecimento');
+SELECT :'workspace'='--workspace' AS with_workspace \gset
+\if :with_workspace
+  \ir /km-infra/workspace-grant.sql
+\endif
 INSERT INTO km.identity_audit (tenant_id,actor_id,action,resource_id,outcome)
 VALUES (:'organization',:'member','identity.organization-provisioned',:'organization','success');
 COMMIT;
 SQL
   printf '{"tenant":"%s","member":"%s"}\n' "$organization" "$member"
+}
+
+workspace_grant() {
+  local organization="${1:-}" email="${2:-}"
+  [[ -n "$organization" && -n "$email" ]]
+  db -q -v "organization=$organization" -v "email=$email" <<'SQL'
+BEGIN;
+SELECT id AS member FROM km.memberships
+WHERE tenant_id=:'organization' AND email=lower(:'email') AND admin AND state='active' \gset
+\ir /km-infra/workspace-grant.sql
+COMMIT;
+SQL
 }
 
 snapshot_dir() {
@@ -221,7 +233,7 @@ restore() {
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|start|stop|smoke|backup|restore|bootstrap|wiki-retention|editor-maintenance)
+  setup|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
     mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
@@ -231,6 +243,7 @@ esac
 case "$command" in
   setup) setup ;;
   bootstrap) bootstrap "$@" ;;
+  workspace-grant) workspace_grant "$@" ;;
   start)
     compose up -d --wait --no-build db redis
     resolve_access_context

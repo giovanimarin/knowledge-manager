@@ -30,4 +30,6 @@ mapfile -t fixture < <(node -e '
   console.log(operator.member);
   console.log(foreign.tenant);
 ' "$operator" "$foreign")
+bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
+bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
 compose exec -T -e KM_EXECUTION_CLASS=disposable-smoke api node - "${fixture[@]}" < scripts/control-integration.mjs
