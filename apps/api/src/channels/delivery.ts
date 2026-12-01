@@ -244,6 +244,10 @@ export class ChannelDelivery {
         where received_at<=clock_timestamp()-interval '24 hours' and payload<>''`.execute(
         tx,
       );
+      await sql`update km.channel_inbox set sender_digest=null,provider_occurred_at=null
+        where provider_occurred_at<=clock_timestamp()-interval '24 hours'`.execute(
+        tx,
+      );
       await sql`delete from km.channel_confirmations where expires_at<=clock_timestamp()`.execute(
         tx,
       );

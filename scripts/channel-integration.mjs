@@ -578,6 +578,14 @@ try {
   assert.equal(await meta.delivery.processNext(tenant), true);
   assert.equal(await meta.delivery.sendNext(tenant), true);
   assert.equal(requests.length, 1);
+  await meta.delivery.sweep(tenant);
+  const expiredWindow = await scoped((tx) =>
+    sql`select provider_occurred_at,sender_digest from km.channel_inbox
+      where provider_event_id='wamid.old'`.execute(tx),
+  );
+  assert.deepEqual(expiredWindow.rows, [
+    { provider_occurred_at: null, sender_digest: null },
+  ]);
   oauthExpired = true;
   await sendHook({ messages: [message("wamid.expired-token", "Olá")] });
   assert.equal(await meta.delivery.processNext(tenant), true);

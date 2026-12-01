@@ -598,3 +598,5 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - Egress: Compose mantém a rede interna. Um relay Unix opcional (`scripts/whatsapp-relay.mjs`) restringe transporte às origens Meta. A homologação usa um diretório protegido, `KM_WHATSAPP_RELAY_DIR` e `KM_WHATSAPP_RELAY_SOCKET=/km-meta/meta.sock`, sem NAT ou proxy aberto.
 
 - Feedback: comandos de canal `/util` e `/nao-util` atualizam o último turno C4 privado do vínculo autenticado, reutilizando a persistência e o aviso do chat web.
+
+- Retenção: o C6 remove metadados da janela de contato expirados mesmo sem novas mensagens, mantendo apenas o identificador necessário à deduplicação.
