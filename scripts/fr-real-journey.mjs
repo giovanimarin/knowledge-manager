@@ -201,6 +201,9 @@ if (phase === "--after-restart") {
   );
   const saved = await call("GET", "/conversations/" + conversation);
   assert.equal(saved.turns.find((item) => item.id === branch)?.parentId, turn);
+  await call("PATCH", "/conversations/" + conversation, {
+    classification: "internal",
+  });
   const job = await call(
     "POST",
     "/conversations/" + conversation + "/exports",
