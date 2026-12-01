@@ -120,10 +120,15 @@ export function OnboardingResources({ request }: { request: Request }) {
       </form>
       <form
         onSubmit={(event) =>
-          void submit(event, "/provider-profiles", "Perfil salvo em rascunho.", {
-            provider: "ollama",
-            scope: "tenant",
-          })
+          void submit(
+            event,
+            "/provider-profiles",
+            "Perfil salvo em rascunho.",
+            {
+              provider: "ollama",
+              scope: "tenant",
+            },
+          )
         }
       >
         <h4>Modelo local de IA</h4>
