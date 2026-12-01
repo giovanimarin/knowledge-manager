@@ -131,6 +131,47 @@ if (phase === "--after-restart") {
   await call("GET", "/turns/" + turn + "/events", undefined, {
     token: adminB, status: 404, stream: true,
   });
-  update({ usage: answer.usage, conversation, turn, citation, tenantIsolation: true });
+  const branch = (await call("POST", "/conversations/" + conversation + "/turns", {
+    branchFrom: turn, scope: space.id, mode: "hybrid", message: question,
+  }, { key: randomUUID(), status: 202 })).turnId;
+  assert.match(
+    await call("GET", "/turns/" + branch + "/events", undefined, {
+      stream: true, timeout: 25000,
+    }),
+    /"type":"completed"/,
+  );
+  const saved = await call("GET", "/conversations/" + conversation);
+  assert.equal(saved.turns.find((item) => item.id === branch)?.parentId, turn);
+  const job = await call("POST", "/conversations/" + conversation + "/exports", {
+    format: "markdown",
+  }, { status: 202 });
+  let exported;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    exported = await call("GET", "/conversation-exports/" + job.jobId);
+    if (exported.state === "ready") break;
+    assert.notEqual(exported.state, "error");
+    await setTimeout(250);
+  }
+  assert.equal(exported?.state, "ready");
+  assert.match(Buffer.from(exported.data, "base64").toString(), /advisory lock/);
+  const attachmentConversation = (await call("POST", "/conversations", {})).id;
+  const readme = readFileSync("README.md");
+  const attachment = await call("POST", "/conversations/" + attachmentConversation + "/attachments", {
+    filename: "README.md", contentType: "text/markdown", data: readme.toString("base64"),
+  });
+  assert.ok(attachment.id);
+  const attached = (await call("POST", "/conversations/" + attachmentConversation + "/turns", {
+    attachmentIds: [attachment.id], scope: space.id, mode: "hybrid", message: question,
+  }, { key: randomUUID(), status: 202 })).turnId;
+  assert.match(
+    await call("GET", "/turns/" + attached + "/events", undefined, {
+      stream: true, timeout: 25000,
+    }),
+    /"type":"completed"/,
+  );
+  update({
+    usage: answer.usage, conversation, turn, citation, tenantIsolation: true,
+    branch, markdownExport: true, attachmentInTurn: true,
+  });
   console.log("FR-01C: inferência local, fonte publicada, citação e SSE comprovados");
 }

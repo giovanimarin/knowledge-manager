@@ -235,6 +235,8 @@ compose up -d --wait --no-build api worker web
 make smoke
 echo "Readiness e fila recuperadas com perda sintética de Redis"
 if [[ "${KM_FR_REAL_MODEL:-0}" == 1 ]]; then
+  compose restart api worker web
+  compose up -d --wait --no-build api worker web
   node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json" --after-restart
 fi
 
