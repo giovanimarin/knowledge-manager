@@ -168,6 +168,18 @@ test("U5 starts a chat on mobile and reopens the persisted turn", async ({
 test("FR-01A creates a space, edits a page and finds it after reload", async ({
   page,
 }) => {
+  const denied = await login(page);
+  await denied.wiki.getByText("Criar espaço", { exact: true }).first().click();
+  await denied.wiki.getByLabel("Nome do espaço").fill("Espaço sem concessão");
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/v1/wiki/spaces") &&
+      response.request().method() === "POST",
+  );
+  await denied.wiki
+    .getByRole("button", { name: "Criar espaço", exact: true })
+    .click();
+  expect((await rejected).status()).toBe(404);
   const { wiki } = await login(page, true);
   const title = "Espaço consolidação FR";
   await wiki.getByText("Criar espaço", { exact: true }).first().click();
@@ -179,7 +191,7 @@ test("FR-01A creates a space, edits a page and finds it after reload", async ({
   );
   await wiki.getByRole("button", { name: "Criar espaço", exact: true }).click();
   expect((await creation).ok()).toBe(true);
-  await page.reload();
+  await login(page, true);
   await expect(wiki.getByRole("option", { name: title })).toBeAttached();
   await wiki.getByLabel("Espaço", { exact: true }).selectOption({ label: title });
   await wiki.getByText("Criar documento", { exact: true }).first().click();
@@ -189,7 +201,9 @@ test("FR-01A creates a space, edits a page and finds it after reload", async ({
   const article = wiki.getByRole("article");
   await expect(article).toContainText("Documento FR inicial");
   await article.getByText("Editar documento", { exact: true }).click();
-  await article.getByLabel("Título", { exact: true }).fill("Documento FR revisto");
+  await article
+    .getByLabel("Título", { exact: true })
+    .fill("Documento FR revisto");
   await article.getByRole("button", { name: "Salvar documento" }).click();
   await expect(article).toContainText("Documento FR revisto");
   await wiki.getByLabel("Buscar documentos").fill("Documento FR revisto");

@@ -703,3 +703,31 @@ O C4 remoto usa `KM_TRIAL_MODEL_MICROCENTS_PER_UNIT` como tarifa comercial expl�
 ### Decisão de prioridade — software funcional antes do produto comercial (2026-12-01)
 
 Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PKG-13, PKG-13S, PKG-14, PKG-15 e PKG-11S em stand-by, sem cancelamento ou redução do escopo V1. Preservar código e histórico. Priorizar candidato funcional integrado em branch própria a partir do head existente, sem merge dos PRs sem autorização: PKG-UX N2 com identidade visual aprovada e interface definitiva das capacidades centrais, W01–W03 e jornada ponta a ponta de identidade, Wiki, colaboração, fontes, RAG, chat, SSO, WhatsApp e Teams. Preservar administração necessária ao uso. Instalação local reproduzível, regressões essenciais e validação manual; credenciais externas e gates reais continuam explícitos, sem ativação indevida. Não declarar homologação ou prontidão produtiva sem evidências. Após aceite do candidato funcional pelo proprietário, retomar a camada comercial e operacional. Economia de tokens permanece obrigatória.
+
+## FR-01 — Candidato funcional
+
+| Etapa | Escopo |
+| --- | --- |
+| FR-01A | Consolidar o produto existente, instalação e W01–W03. |
+| FR-01B | Aplicar a interface definitiva do PKG-UX N2. |
+| FR-01C | Validar as jornadas ponta a ponta. |
+| FR-01D | Entregar um candidato funcional instalável. |
+
+### FR-01A
+
+- W01: o perfil administrativo original governa identidade, enquanto a criação de espaço requer concessão de conteúdo. O bootstrap local aceita `--workspace` para atribuir os papéis existentes explicitamente. Em empresas existentes, a administração pode fazer a mesma concessão. A regressão no navegador cobre 404 sem acesso, sucesso e persistência após novo carregamento.
+- W02: regressão de criação, edição e pesquisa pela Wiki. Revisão, publicação imutável e indexação são exercitadas pelo smoke existente de editor e ingestão.
+- W03: o smoke C4/C5 verifica recuperação, citações autorizadas e revogação no chat persistido. A prova de geração do smoke é uma fixture isolada. O modelo real precisa de evidência separada.
+- Instalação e integração: `make setup`, bootstrap documentado e smoke do Foundation. Os ensaios descartáveis cobrem C1, Wiki, colaboração, fontes, RAG, chat, OIDC/SAML e adaptadores WhatsApp/Teams. Credenciais reais e gates externos ficam para homologação.
+
+### Inventário de telas para FR-01B
+
+| Área | Funcionalidades disponíveis |
+| --- | --- |
+| Acesso e onboarding | Login local, MFA, recuperação, convites, SSO, seleção de empresa, demonstração e guia inicial. |
+| Wiki e colaboração | Espaços, busca, documentos, editor colaborativo, versões, revisão/publicação, anexos, comentários, importação/exportação e lixeira. |
+| Conhecimento e chat | Fontes e conexões, perfis e avaliação, chat, citações, histórico, ramificação e exportação. |
+| Canais | Instalação, validação, ativação condicionada, notificações e preferências. |
+| Administração | Colaboradores, grupos, papéis, credenciais de serviço, SSO, branding, auditoria e console de plataforma. |
+
+Homologação externa, segurança em ambiente real e prontidão produtiva continuam pendentes. PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem em stand-by.
