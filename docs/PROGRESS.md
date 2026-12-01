@@ -779,6 +779,8 @@ Atualização com backup verificado, proteção da chave de identidade, pausa da
 
 | Implementação | Automação essencial | Homologação funcional | Segurança real | Prontidão produtiva |
 | --- | --- | --- | --- | --- |
-| Atualização, diagnóstico e runbook disponíveis | Foundation e regressão FR-01D em execução | Resultado do upgrade e do restore pendente da execução | G4 permanece pendente | Uso local condicionado à validação do upgrade. Restauração suspende empresas e revoga sessões até reconciliação autorizada. |
+| Atualização, diagnóstico e runbook disponíveis | Regressão FR-01D aprovada; Foundation acompanhado por SHA | Instalação prévia, upgrade e recuperação isolada comprovados | G4 permanece pendente | Atualização local verificada. Restauração suspende empresas e revoga sessões até reconciliação autorizada. |
 
 Evidências por SHA no [PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33/checks) e no [workflow de atualização e restauração](https://github.com/giovanimarin/knowledge-manager/actions/workflows/fr-local-delivery.yaml). Os arquivos de ambiente do proprietário permanecem locais. O procedimento conserva Redis durante o upgrade; a restauração recompõe PostgreSQL e objetos.
+
+A [regressão FR-01D aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46759008709) migrou o checkout anterior `1261b08` (v40) para v43 no mesmo projeto Compose. Conferiu chave divergente recusada, arquivo de ambiente e três volumes preservados, login com MFA, Wiki, bytes do anexo e conversa. A recuperação em outro projeto conferiu os registros de identidade, páginas, anexos, conversas e a revogação das sessões.
