@@ -574,3 +574,9 @@ Alterações de janela reaplicam dia, horário e fuso a avisos futuros ainda nã
 | Prontidão produtiva | Pendente de aceite. As instalações externas seguem desabilitadas. |
 
 PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.
+
+## PKG-10 — WhatsApp Cloud API
+
+Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md). Sequência: configuração oficial e validação de conta/número → desafio e webhook autenticado → identidade e mensagens C6 → envio e estados → mídia e recuperação. Testes com conta Meta, consentimento, limites e G4 ficam em H4. A ativação externa permanece bloqueada até o gate aplicável.
+
+- Configuração: credencial por instalação inclui versão Graph, conta, número, token de acesso, segredo de aplicativo e token de verificação. Consulta oficial de associação só navega pela origem fixa. Regressão cobre paginação, conta divergente e ausência de redirecionamento.
