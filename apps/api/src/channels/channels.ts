@@ -83,6 +83,7 @@ export interface ChannelAdapter {
     immutableKey: string,
     media: ChannelMedia,
     signal: AbortSignal,
+    route?: ChannelRoute,
   ): Promise<Outcome>;
   // Adapters own provider deadlines and return uncertain if delivery may have
   // happened and the provider cannot deduplicate the immutable key.
@@ -157,6 +158,10 @@ export class Channels {
               return adapter.sendTemplate(credential, destination, key);
             }
           }
+          const route = record.provider === "teams"
+            ? await this.teamsRoute(tenant, installation, generation, destination)
+            : undefined;
+          if (record.provider === "teams" && !route) return "denied";
           if (media) {
             if (!adapter.sendMedia) return "denied";
             return adapter.sendMedia(
@@ -165,6 +170,7 @@ export class Channels {
               key,
               media,
               AbortSignal.timeout(10000),
+              route,
             );
           }
           if (group) {
@@ -177,10 +183,6 @@ export class Channels {
               AbortSignal.timeout(5000),
             );
           }
-          const route = record.provider === "teams"
-            ? await this.teamsRoute(tenant, installation, generation, destination)
-            : undefined;
-          if (record.provider === "teams" && !route) return "denied";
           return adapter.send(credential, destination, key, text, route);
         },
         async (tenant, installation, reference) => {

@@ -620,3 +620,5 @@ Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autentica�
 - Autenticação e vínculo: JWT oficial exige emissor, público, chave endossada para Teams, serviço, número de instalação e tenant Entra fixados; atividades pessoais normalizam texto, prova e remoção. Grupos sem prova integral do público são recusados.
 
 - Respostas e proatividade: o C6 carrega referência assinada e atual, o SDK monta a Activity, e o conector oficial envia com token da instalação. 429 é retry; timeout/5xx é incerto; credencial inválida suspende pelo C6. O relay Unix existente ganha modo Teams, preservando a rede interna.
+
+- Anexos hospedados no conector: referências são aceitas somente na origem verificada. Download usa token do bot e limite de bytes, seguido por scanner e tratamento do C4. Envio usa upload oficial e referência do arquivo sobre rota autorizada.
