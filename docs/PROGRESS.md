@@ -600,3 +600,15 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - Feedback: comandos de canal `/util` e `/nao-util` atualizam o último turno C4 privado do vínculo autenticado, reutilizando a persistência e o aviso do chat web.
 
 - Retenção: o C6 remove metadados da janela de contato expirados mesmo sem novas mensagens, mantendo apenas o identificador necessário à deduplicação.
+
+### Fechamento do PKG-10
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **7/7 (100%)**. Configuração, webhook, vínculo, recebimento, conversação/envio, mídia e estados/recuperação integrados ao C4/C6. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `5e49a17c1b32a35e078e01670f02944c3fe84b7b`. Seis regressões Meta de contrato e [smoke PostgreSQL com transporte descartável](https://github.com/giovanimarin/knowledge-manager/actions/runs/46558477651/job/142339492222). |
+| Homologação funcional | Pendente com conta, número e credenciais Meta reais em H4. |
+| Segurança real | G4 pendente, inclusive egress, assinatura, revogação e confirmação oficial de recibos. |
+| Prontidão produtiva | Aguardando aceite. Listas de ativação e templates vazias por padrão. |
+
+PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não iniciado.
