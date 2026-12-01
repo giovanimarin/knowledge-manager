@@ -676,3 +676,5 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |
 
 Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, exportação de trial e proteção do crédito, demais flags operacionais, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
+
+- Retomada do U1: o guia cadastra fontes em espaços autorizados, cria perfis Ollama em rascunho e cadastra instalações WhatsApp/Teams desativadas pelos serviços existentes. Validação e ativação permanecem nas operações próprias de cada integração.

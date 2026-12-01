@@ -3,6 +3,7 @@ import {
   CompanyAdministration,
   PlatformAdministration,
 } from "./administration";
+import { OnboardingResources } from "./onboarding-resources";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
@@ -551,6 +552,10 @@ export function Identity() {
                       </button>
                     </li>
                   </ol>
+                  <OnboardingResources
+                    key={credentials.sessionId}
+                    request={adminRequest}
+                  />
                 </details>
               )}
               {workspace === "company" ? (
