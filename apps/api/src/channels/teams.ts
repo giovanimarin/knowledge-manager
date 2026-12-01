@@ -346,7 +346,7 @@ export class Teams implements ChannelAdapter {
             Authorization: "Bearer " + token,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(activity),
+          body: activity.toJsonString(),
         },
       );
       if (response.status === 401) return "credential_rejected" as const;

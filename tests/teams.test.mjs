@@ -105,6 +105,7 @@ test("Teams Connector identifies accepted replies and never retries ambiguous su
     assert.equal(options.redirect, "error");
     const payload = JSON.parse(options.body);
     assert.equal(payload.text, "Resposta");
+    assert.equal(payload.channelId, "msteams");
     assert.equal(payload.replyToId, "activity-1");
     ids.push(payload.conversation.id);
     if (fail) throw new Error("connection dropped");
@@ -121,4 +122,33 @@ test("Teams Connector identifies accepted replies and never retries ambiguous su
   fail = true;
   assert.equal(await adapter.send(configured, "29:sender", randomUUID(), "Resposta", route), "uncertain");
   assert.deepEqual(ids, ["a:personal", "a:personal"]);
+});
+
+test("Teams file download keeps Connector tokens off the configured SharePoint origin", async () => {
+  const host = "example-my.sharepoint.com";
+  const withFiles = JSON.stringify({ ...JSON.parse(configured), filesHost: host });
+  const url = "https://" + host + "/personal/user/_layouts/15/download.aspx?token=discard";
+  const adapter = new Teams(async (destination, options) => {
+    assert.equal(String(destination), url);
+    assert.equal(options.headers, undefined);
+    assert.equal(options.redirect, "error");
+    return new Response(Buffer.from("document"), {
+      headers: { "Content-Type": "application/pdf" },
+    });
+  });
+  const result = await adapter.fetchAttachment(
+    withFiles,
+    "file:pdf:" + url,
+    AbortSignal.timeout(1000),
+  );
+  assert.equal(result.contentType, "application/pdf");
+  assert.equal(result.bytes.toString(), "document");
+  await assert.rejects(
+    adapter.fetchAttachment(
+      withFiles,
+      "file:pdf:https://other.sharepoint.com/_layouts/15/download.aspx",
+      AbortSignal.timeout(1000),
+    ),
+    { status: 403 },
+  );
 });
