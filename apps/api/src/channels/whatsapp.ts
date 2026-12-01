@@ -327,6 +327,10 @@ function normalizedMessage(message: Record<string, unknown>): ChannelEvent | nul
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
     if (proof)
       return { ...common, type: "link", text: proof[1]!, attachmentRefs: [] };
+    if (text === "/util" || text === "/nao-util") {
+      const feedback = text === "/util" ? "helpful" : "unhelpful";
+      return { ...common, type: "action", text: "feedback:" + feedback, attachmentRefs: [] };
+    }
     const type = /^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text)
       ? "action"
       : "message";

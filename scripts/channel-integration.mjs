@@ -541,6 +541,13 @@ try {
       where id=${outbound.biz_opaque_callback_data}`.execute(tx),
   );
   assert.deepEqual(state.rows, [{ provider_status: "read" }]);
+  await sendHook({ messages: [message("wamid.feedback", "/util")] });
+  assert.equal(await meta.delivery.processNext(tenant), true);
+  const feedback = await scoped((tx) =>
+    sql`select feedback from km.conversation_turns where channel_link_id=${link}
+      and origin='whatsapp' order by created_at desc limit 1`.execute(tx),
+  );
+  assert.deepEqual(feedback.rows, [{ feedback: "helpful" }]);
   await scoped((tx) =>
     sql`update km.channel_inbox set provider_occurred_at=now()-interval '25 hours'
       where installation_id=${installation} and provider_occurred_at is not null`.execute(tx),

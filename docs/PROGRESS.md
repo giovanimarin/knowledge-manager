@@ -596,3 +596,5 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - Recuperação: rejeição explícita de credencial (HTTP 401 ou código Meta 190) suspende a instalação, avança a geração, revoga vínculos e gera aviso administrativo sem expor a credencial. Resultado de envio incerto mantém a conciliação segura C6.
 
 - Egress: Compose mantém a rede interna. Um relay Unix opcional (`scripts/whatsapp-relay.mjs`) restringe transporte às origens Meta. A homologação usa um diretório protegido, `KM_WHATSAPP_RELAY_DIR` e `KM_WHATSAPP_RELAY_SOCKET=/km-meta/meta.sock`, sem NAT ou proxy aberto.
+
+- Feedback: comandos de canal `/util` e `/nao-util` atualizam o último turno C4 privado do vínculo autenticado, reutilizando a persistência e o aviso do chat web.
