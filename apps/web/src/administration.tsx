@@ -109,7 +109,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
         },
       );
       const link = new URL("/", location.origin);
-      link.hash = new URLSearchParams({ convite: result.proof }).toString();
+      link.hash = new URLSearchParams({ convite: result.proof, termos: "v1" }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
     } catch {

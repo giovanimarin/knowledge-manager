@@ -98,6 +98,8 @@ export function Identity() {
     () => new URLSearchParams(location.hash.slice(1)).get("convite") ?? "",
   );
 
+  const [provisionTerms] = useState(() => new URLSearchParams(location.hash.slice(1)).get("termos") === "v1");
+
   async function run(operation: () => Promise<void>) {
     setBusy(true);
     setMessage("");
@@ -555,6 +557,12 @@ export function Identity() {
                 autoComplete="new-password"
               />
             </label>
+            {provisionTerms && invitation && (
+              <label>
+                <input type="checkbox" name="termsRevision" value="v1" required />
+                Confirmo os termos de uso da empresa, versão 1.
+              </label>
+            )}
             <button disabled={busy}>Aceitar convite</button>
           </form>
         </details>

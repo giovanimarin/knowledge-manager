@@ -51,11 +51,12 @@ try {
     endpoint(auth, "POST", "/v1/trials", { ...draft, name: "changed" }),
     { status: 409 },
   );
-  const accepted = await new Management(sessions).accept({
-    proof: provisioned.proof,
-    password: "disposable-password-" + randomUUID(),
-  });
+  const manager = new Management(sessions);
+  const invitation = { proof: provisioned.proof, password: "disposable-password-" + randomUUID() };
+  await assert.rejects(manager.accept(invitation));
+  const accepted = await manager.accept({ termsRevision: "v1", ...invitation });
   const tenant = provisioned.tenant;
+  await assert.rejects(endpoint(auth, "PATCH", "/v1/platform/tenants/" + tenant + "/quotas", { memberLimit: 11, storageBytes: 1073741824 }), { status: 409 });
   await db.inTenant(tenant, async (tx) => {
     const { rows } = await sql`select member_limit,storage_bytes,credit_cents,
       expires_at>now()+interval '13 days' valid from km.tenant_entitlements`.execute(tx);
