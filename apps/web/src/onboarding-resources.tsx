@@ -52,9 +52,8 @@ export function OnboardingResources({ request }: { request: Request }) {
     } catch {
       setError("Não foi possível salvar. Confira os dados e suas permissões.");
     } finally {
-      if (form.elements.namedItem("credential") instanceof HTMLInputElement) {
-        (form.elements.namedItem("credential") as HTMLInputElement).value = "";
-      }
+      const credential = form.elements.namedItem("credential");
+      if (credential instanceof HTMLInputElement) credential.value = "";
       setBusy(false);
     }
   }
@@ -117,7 +116,7 @@ export function OnboardingResources({ request }: { request: Request }) {
           <input name="name" maxLength={160} required />
         </label>
         <label>
-          Credencial da instalação
+          Credencial da instalação em JSON
           <input
             type="password"
             name="credential"

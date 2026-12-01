@@ -193,6 +193,40 @@ try {
   assert.deepEqual(await endpoint(auth, "GET", "/v1/organization/features"), {
     onboardingGuide: true,
   });
+  const post = (path, authorization, body) =>
+    fetch("http://127.0.0.1:3000/v1" + path, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const space = await post("/spaces", auth, { title: "Onboarding C7" });
+  assert.ok(space.ok, "create onboarding space: " + space.status);
+  const { id: spaceId } = await space.json();
+  const source = { spaceId, title: "Onboarding source" };
+  assert.ok(!(await post("/ingestion/sources", foreignAuth, source)).ok);
+  assert.ok((await post("/ingestion/sources", auth, source)).ok);
+  const profile = await post("/provider-profiles", auth, {
+    provider: "ollama",
+    scope: "tenant",
+    model: "onboarding-fixture",
+  });
+  assert.ok(profile.ok, "create local profile: " + profile.status);
+  const channel = {
+    provider: "whatsapp",
+    name: "Onboarding channel",
+    credential: JSON.stringify({
+      apiVersion: "v23.0",
+      accountId: "123456789",
+      phoneId: "987654321",
+      accessToken: "fixture-access",
+      appSecret: "fixture-app",
+      verifyToken: "disposable-fixture-verify-token",
+    }),
+  };
+  assert.equal((await post("/installations", weak, channel)).status, 403);
+  const installed = await post("/installations", auth, channel);
+  assert.ok(installed.ok, "create disabled installation: " + installed.status);
+  assert.equal((await installed.json()).active, false);
   const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
   assert.equal(example.status, 200);
   const data = await example.json();
