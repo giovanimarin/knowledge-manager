@@ -19,6 +19,8 @@
 }
 
 .km-sidebar {
+  position: sticky;
+  top: 1rem;
   display: grid;
   gap: 0.25rem;
   padding: 0.5rem;
@@ -49,6 +51,7 @@
   }
 
   .km-sidebar {
+    position: static;
     display: flex;
     flex-wrap: wrap;
   }

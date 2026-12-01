@@ -230,3 +230,46 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
     wiki.getByRole("button", { name: "Documento FR revisto", exact: true }),
   ).toBeVisible();
 });
+
+test("FR-01B keeps the workspace usable in both themes and viewports", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const { wiki } = await login(page);
+  const theme = page.getByLabel("Tema", { exact: true });
+  const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
+  await theme.selectOption("dark");
+  await login(page);
+  await expect(theme).toHaveValue("dark");
+  await page.locator("body").press("Alt+Shift+2");
+  await expect(chat).toBeVisible();
+  await chat.getByRole("button", { name: "Nova conversa" }).click();
+  await expect(chat.getByLabel("Mensagem")).toBeVisible();
+
+  for (const [size, width, height] of [
+    ["desktop", 1440, 1000],
+    ["mobile", 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const appearance of ["light", "dark"] as const) {
+      await theme.selectOption(appearance);
+      await expect(page.locator("html")).toHaveAttribute("data-km-theme", appearance);
+      await page.getByRole("button", { name: "Wiki", exact: true }).click();
+      await expect(wiki.getByRole("complementary", { name: "Espaços e documentos" })).toBeVisible();
+      await page.screenshot({
+        path: "artifacts/fr-01b/wiki-" + size + "-" + appearance + ".png",
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Chat web", exact: true }).click();
+      await expect(chat.getByRole("complementary", { name: "Histórico de conversas" })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth + 1,
+      );
+      expect(overflow).toBe(false);
+      await page.screenshot({
+        path: "artifacts/fr-01b/chat-" + size + "-" + appearance + ".png",
+        fullPage: true,
+      });
+    }
+  }
+});
