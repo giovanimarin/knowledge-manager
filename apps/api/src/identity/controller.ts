@@ -1,3 +1,4 @@
+import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
 import { WhatsApp } from "../channels/whatsapp.js";
@@ -225,6 +226,13 @@ export class IdentityController {
         : {};
     const address = req.socket.remoteAddress ?? "unknown";
     const auth = req.headers.authorization;
+    if (
+      pathname.startsWith("/v1/platform/") ||
+      pathname === "/v1/organization/branding"
+    )
+      return control(this.sessions, auth, req.method ?? "", pathname, body,
+        new URL(req.url ?? "/", "http://localhost").searchParams);
+
     const publicProof = {
       "POST /v1/sessions/refresh": ["r", body.refreshToken],
       "POST /v1/mfa/challenge": ["m", body.challenge],

@@ -644,3 +644,9 @@ SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre
 ### Decisão de prioridade — 2026-12-01
 
 Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, preservando seu escopo V1 e gates. Próximo pacote: PKG-12, sobre feat/pkg-11. PKG-11S permanece no backlog de implementação, a retomar antes do fechamento integral V1; não contabilizar como concluído. Preservar dependências normativas de PKG-14/15.
+
+## PKG-12 — Administração e onboarding
+
+Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa operações da plataforma e autorização da empresa. PKG-12B mantém o escopo financeiro completo.
+
+- Console global iniciado com diretório operacional, MFA step-up e allowlist `KM_PLATFORM_OPERATORS` no formato `tenant/member`. Suspensão revoga sessões e vínculos. Branding tem persistência isolada por empresa.
