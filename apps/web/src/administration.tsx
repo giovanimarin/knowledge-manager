@@ -37,6 +37,7 @@ const failure =
 
 export function PlatformAdministration({ request }: { request: Request }) {
   const [page, setPage] = useState<Company[]>([]);
+  const [platformEvents, setPlatformEvents] = useState<Event[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -159,6 +160,23 @@ export function PlatformAdministration({ request }: { request: Request }) {
   return (
     <section aria-label="Console da plataforma">
       <h2>Plataforma</h2>
+      <button
+        type="button"
+        onClick={() => {
+          void request<Event[]>("/platform/audit")
+            .then(setPlatformEvents)
+            .catch(() => setError(failure));
+        }}
+      >
+        Consultar auditoria das minhas operações
+      </button>
+      <ul>
+        {platformEvents.map((event) => (
+          <li key={event.id}>
+            {event.occurred_at} · {event.action}
+          </li>
+        ))}
+      </ul>
       <form onSubmit={(event) => void provision(event)}>
         <fieldset disabled={busy}>
           <legend>Provisionar empresa</legend>

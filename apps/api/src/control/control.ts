@@ -87,6 +87,15 @@ export function control(
           plan,
         };
       }
+      if (path === "/v1/platform/audit" && method === "GET") {
+        const { rows } =
+          await sql`select id,action,outcome,resource_id,occurred_at
+            from km.identity_audit where tenant_id=${tenant} and actor_id=${member.id}
+            and action like 'platform.%' order by occurred_at desc,id limit 100`.execute(
+            tx,
+          );
+        return rows;
+      }
       if (path === "/v1/platform/tenants" && method === "GET") {
         const cursor = query.get("after");
         const { rows } = await sql<{

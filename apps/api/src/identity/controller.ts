@@ -657,6 +657,7 @@ export class IdentityController {
           return (
             await sql`select id,actor_id,action,outcome,resource_id,correlation_id,occurred_at
             from km.identity_audit where tenant_id=${tenant} and (${all} or actor_id=${m.id})
+            and (action not like 'platform.%' or resource_id=tenant_id)
             order by occurred_at desc,id limit 100`.execute(tx)
           ).rows;
         }
