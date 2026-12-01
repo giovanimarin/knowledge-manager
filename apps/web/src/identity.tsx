@@ -1,3 +1,4 @@
+import { WorkspaceNavigation, type Workspace } from "./workspace-navigation";
 import { Demo } from "./demo";
 import {
   CompanyAdministration,
@@ -55,9 +56,7 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<
-    "wiki" | "chat" | "notifications" | "company"
-  >(() => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"));
+  const [workspace, setWorkspace] = useState<Workspace>(() => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"));
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
@@ -297,6 +296,7 @@ export function Identity() {
       )}
       {profile && credentials && (
         <>
+          <div hidden={!onboarding && workspace !== "account"}>
           <p>
             {profile.name} · {profile.email}
           </p>
@@ -374,24 +374,6 @@ export function Identity() {
             </details>
           )}
           {(!profile.mfaRequired || profile.mfaEnrolled) && (
-            <>
-              <button
-                onClick={() => setShowSso(!showSso)}
-                aria-expanded={showSso}
-              >
-                Gerenciar SSO
-              </button>
-              {showSso && (
-                <SsoSettings
-                  tenant={profile.tenant}
-                  token={credentials.accessToken}
-                  member={profile.id}
-                  admin={profile.ssoAdmin}
-                />
-              )}
-            </>
-          )}
-          {(!profile.mfaRequired || profile.mfaEnrolled) && (
             <button
               disabled={busy}
               onClick={() =>
@@ -453,6 +435,8 @@ export function Identity() {
                 );
                 setCredentials(undefined);
                 setProfile(undefined);
+                setWorkspace("wiki");
+                setShowSso(false);
                 setUri(undefined);
                 setCodes([]);
                 setSessions([]);
@@ -500,66 +484,51 @@ export function Identity() {
               >
                 Copiar link da organização
               </button>
-              <nav aria-label="Área de trabalho" className="chat-actions">
-                <button
-                  aria-pressed={workspace === "wiki"}
-                  onClick={() => setWorkspace("wiki")}
-                >
-                  Wiki
-                </button>
-                <button
-                  aria-pressed={workspace === "chat"}
-                  onClick={() => setWorkspace("chat")}
-                >
-                  Chat web
-                </button>
-                <button
-                  aria-pressed={workspace === "notifications"}
-                  onClick={() => setWorkspace("notifications")}
-                >
-                  Notificações
-                </button>
-                {profile.ssoAdmin && (
-                  <button
-                    aria-pressed={workspace === "company"}
-                    onClick={() => setWorkspace("company")}
-                  >
-                    Administração
-                  </button>
-                )}
-              </nav>
-              {profile.ssoAdmin && guideSession === credentials.sessionId && (
-                <details>
-                  <summary>Primeiros passos da empresa</summary>
-                  <ol>
-                    <li>
-                      <button onClick={() => setWorkspace("company")}>
-                        Convidar colaboradores e revisar permissões
-                      </button>
-                    </li>
-                    <li>
-                      <button onClick={() => setShowSso(true)}>
-                        Configurar o provedor de identidade
-                      </button>
-                    </li>
-                    <li>
-                      <button onClick={() => setWorkspace("wiki")}>
-                        Criar um espaço de conhecimento
-                      </button>
-                    </li>
-                    <li>
-                      <button onClick={() => setWorkspace("chat")}>
-                        Fazer a primeira consulta
-                      </button>
-                    </li>
-                  </ol>
-                  <OnboardingResources
-                    key={credentials.sessionId}
-                    request={adminRequest}
-                  />
-                </details>
-              )}
-              {workspace === "company" ? (
+            </>
+          )}
+          </div>
+          {!onboarding && workspace === "knowledge" && profile.ssoAdmin && (
+            <section aria-label="Conhecimento">
+              <h2>Conhecimento</h2>
+              <OnboardingResources
+                key={credentials.sessionId}
+                request={adminRequest}
+              />
+            </section>
+          )}
+          {!onboarding && workspace === "wiki" &&
+            profile.ssoAdmin && guideSession === credentials.sessionId && (
+              <details>
+                <summary>Primeiros passos da empresa</summary>
+                <ol>
+                  <li>
+                    <button onClick={() => setWorkspace("company")}>
+                      Convidar colaboradores e revisar permissões
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => {
+                      setWorkspace("account");
+                      setShowSso(true);
+                    }}>
+                      Configurar o provedor de identidade
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => setWorkspace("knowledge")}>
+                      Configurar fontes, modelos e canais
+                    </button>
+                  </li>
+                  <li>
+                    <button onClick={() => setWorkspace("chat")}>
+                      Fazer a primeira consulta
+                    </button>
+                  </li>
+                </ol>
+              </details>
+            )}
+          {!onboarding && workspace !== "account" && workspace !== "knowledge" && (
+            workspace === "company" && profile.ssoAdmin ? (
                 <CompanyAdministration
                   request={adminRequest}
                   key={credentials.sessionId}
@@ -582,8 +551,7 @@ export function Identity() {
                   key={credentials.sessionId}
                   token={credentials.accessToken}
                 />
-              )}
-            </>
+              )
           )}
         </>
       )}
@@ -670,7 +638,18 @@ export function Identity() {
           </span>
         )}
       </header>
-      {content}
+      {!onboarding && profile ? (
+        <div className="km-shell">
+          <WorkspaceNavigation
+            current={workspace}
+            onChange={setWorkspace}
+            admin={profile.ssoAdmin}
+          />
+          {content}
+        </div>
+      ) : (
+        content
+      )}
       {!credentials && !challenge && (
         <>
           <PublicTrial request={call} onConfirmed={setOrganization} />
