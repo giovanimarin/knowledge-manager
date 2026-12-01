@@ -14,6 +14,6 @@ jobs:
         with:
           node-version: "24.22.3"
       - run: |
-          export KM_BUILD_CA="$RUNNER_TEMP/km-build-ca.pem"
+          export KM_BUILD_CA="$PWD/.km-build-ca.pem"
           cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
           bash scripts/control-smoke.sh
