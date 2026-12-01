@@ -1,10 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
-import { localMember, requireEnrollment, requirePermission } from "../identity/policy.js";
-import { IdentityError, digest, email, id, seal, string, token, unseal } from "../identity/security.js";
+import {
+  localMember,
+  requireEnrollment,
+  requirePermission,
+} from "../identity/policy.js";
+import {
+  IdentityError,
+  digest,
+  email,
+  id,
+  seal,
+  string,
+  token,
+  unseal,
+} from "../identity/security.js";
 import { audit, type Sessions } from "../identity/sessions.js";
 
-export function platformOperator(policy: string, tenant: string, member: string) {
+export function platformOperator(
+  policy: string,
+  tenant: string,
+  member: string,
+) {
   return policy.split(/\s*,\s*/).includes(tenant + "/" + member);
 }
 
@@ -24,10 +41,19 @@ export function control(
       path === "/v1/trials" ||
       path === "/v1/tenant-provisioning"
     ) {
-      if (!member.stepped_up || !platformOperator(
-        process.env.KM_PLATFORM_OPERATORS ?? "", tenant, member.id,
-      )) throw new IdentityError(403);
-      if (method === "POST" && (path === "/v1/trials" || path === "/v1/tenant-provisioning")) {
+      if (
+        !member.stepped_up ||
+        !platformOperator(
+          process.env.KM_PLATFORM_OPERATORS ?? "",
+          tenant,
+          member.id,
+        )
+      )
+        throw new IdentityError(403);
+      if (
+        method === "POST" &&
+        (path === "/v1/trials" || path === "/v1/tenant-provisioning")
+      ) {
         const request = id(body.requestId);
         const name = string(body.name, 160);
         const address = email(body.email);
@@ -39,50 +65,101 @@ export function control(
         const invitation = token(organization, "i");
         const purpose = "control-provision:" + principal + ":" + request;
         const encrypted = await seal(invitation, purpose);
-        const { rows } = await sql<{ result: { tenant: string; invitation: string } | null }>`select km.control_provision(
-          ${principal},${request}::uuid,${digest(JSON.stringify([name,address,owner,plan,"v1"]))},
+        const { rows } = await sql<{
+          result: { tenant: string; invitation: string } | null;
+        }>`select km.control_provision(
+          ${principal},${request}::uuid,${digest(JSON.stringify([name, address, owner, plan, "v1"]))},
           ${organization}::uuid,${name},${address},${owner},${plan},'v1',
           ${digest(invitation)},${encrypted}) result`.execute(tx);
         const result = rows[0]?.result;
         if (!result) throw new IdentityError(409);
-        await audit(tx, tenant, member.id, "platform.tenant.provision", "success", result.tenant);
-        return { tenant: result.tenant, proof: await unseal(result.invitation, purpose), plan };
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.provision",
+          "success",
+          result.tenant,
+        );
+        return {
+          tenant: result.tenant,
+          proof: await unseal(result.invitation, purpose),
+          plan,
+        };
       }
       if (path === "/v1/platform/tenants" && method === "GET") {
         const cursor = query.get("after");
-        const { rows } = await sql<{ tenant_id: string }>`select * from km.control_tenants(${cursor ? id(cursor) : null}::uuid)`.execute(tx);
+        const { rows } = await sql<{
+          tenant_id: string;
+        }>`select * from km.control_tenants(${cursor ? id(cursor) : null}::uuid)`.execute(
+          tx,
+        );
         await audit(tx, tenant, member.id, "platform.tenants.read");
-        return { tenants: rows.slice(0, 50), next: rows.length > 50 ? rows[49]?.tenant_id : null };
+        return {
+          tenants: rows.slice(0, 50),
+          next: rows.length > 50 ? rows[49]?.tenant_id : null,
+        };
       }
       const quota = /^\/v1\/platform\/tenants\/([^/]+)\/quotas$/.exec(path);
       if (method === "PATCH" && quota) {
         const target = id(quota[1]);
         const { memberLimit, storageBytes } = body;
-        if (typeof memberLimit !== "number" || !Number.isInteger(memberLimit) ||
-          memberLimit < 1 || memberLimit > 10000 || typeof storageBytes !== "number" ||
-          !Number.isSafeInteger(storageBytes) || storageBytes < 1048576 ||
-          storageBytes > 107374182400) throw new IdentityError(400);
-        const { rows } = await sql<{ changed: boolean }>`select km.control_quota(
+        if (
+          typeof memberLimit !== "number" ||
+          !Number.isInteger(memberLimit) ||
+          memberLimit < 1 ||
+          memberLimit > 10000 ||
+          typeof storageBytes !== "number" ||
+          !Number.isSafeInteger(storageBytes) ||
+          storageBytes < 1048576 ||
+          storageBytes > 107374182400
+        )
+          throw new IdentityError(400);
+        const { rows } = await sql<{
+          changed: boolean;
+        }>`select km.control_quota(
           ${target}::uuid,${memberLimit}::integer,${storageBytes}::bigint
         ) changed`.execute(tx);
         if (!rows[0]?.changed) throw new IdentityError(409);
-        await audit(tx, tenant, member.id, "platform.tenant.quotas", "success", target);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.quotas",
+          "success",
+          target,
+        );
         return { memberLimit, storageBytes };
       }
-      const lifecycle = /^\/v1\/platform\/tenants\/([^/]+)\/lifecycle$/.exec(path);
+      const lifecycle = /^\/v1\/platform\/tenants\/([^/]+)\/lifecycle$/.exec(
+        path,
+      );
       if (method === "PATCH" && lifecycle) {
         const target = id(lifecycle[1]);
         if (target === tenant) throw new IdentityError(409);
-        if (body.state !== "active" && body.state !== "suspended") throw new IdentityError(400);
-        const { rows } = await sql<{ changed: boolean }>`select km.control_lifecycle(
-          ${target}::uuid,${body.state},${member.id}::uuid) changed`.execute(tx);
+        if (body.state !== "active" && body.state !== "suspended")
+          throw new IdentityError(400);
+        const { rows } = await sql<{
+          changed: boolean;
+        }>`select km.control_lifecycle(
+          ${target}::uuid,${body.state},${member.id}::uuid) changed`.execute(
+          tx,
+        );
         if (!rows[0]?.changed) throw new IdentityError(409);
-        await audit(tx, tenant, member.id, "platform.tenant." + body.state, "success", target);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant." + body.state,
+          "success",
+          target,
+        );
         return { state: body.state };
       }
     }
     if (path === "/v1/organization/entitlements" && method === "GET") {
-      const { rows } = await sql`select plan,expires_at,member_limit,storage_bytes,credit_cents
+      const { rows } =
+        await sql`select plan,expires_at,member_limit,storage_bytes,credit_cents
         from km.tenant_entitlements where tenant_id=${tenant}`.execute(tx);
       return rows[0] ?? null;
     }
@@ -95,14 +172,27 @@ export function control(
         ).rows[0];
       }
       if (method === "PATCH") {
-        await requirePermission(tx, tenant, actor, "identity.policy.manage", true);
+        await requirePermission(
+          tx,
+          tenant,
+          actor,
+          "identity.policy.manage",
+          true,
+        );
         const label = string(body.label, 80);
         const accent = string(body.accent, 7);
         if (!/^#[a-f0-9]{6}$/i.test(accent)) throw new IdentityError(400);
         await sql`insert into km.organization_branding(tenant_id,label,accent)
           values(${tenant},${label},${accent}) on conflict(tenant_id) do update
           set label=excluded.label,accent=excluded.accent`.execute(tx);
-        await audit(tx, tenant, member.id, "organization.branding.change", "success", tenant);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "organization.branding.change",
+          "success",
+          tenant,
+        );
         return { label, accent };
       }
     }

@@ -1357,11 +1357,18 @@ export class Wiki {
         from km.wiki_attachments`.execute(this.tx)
       ).rows[0]!.total;
       const entitlement = (
-        await sql<{ storage_bytes: string; expired: boolean }>`select storage_bytes,
+        await sql<{
+          storage_bytes: string;
+          expired: boolean;
+        }>`select storage_bytes,
           coalesce(expires_at<=clock_timestamp(),false) expired from km.tenant_entitlements
           where tenant_id=${this.tenant}`.execute(this.tx)
       ).rows[0];
-      if (entitlement?.expired || Number(loaded) + bytes.length > Number(entitlement?.storage_bytes ?? 50 * 1024 * 1024))
+      if (
+        entitlement?.expired ||
+        Number(loaded) + bytes.length >
+          Number(entitlement?.storage_bytes ?? 50 * 1024 * 1024)
+      )
         throw new IdentityError(429);
       const upload = randomUUID();
       await putObject(this.tenant, upload, bytes);

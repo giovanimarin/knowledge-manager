@@ -172,10 +172,13 @@ export class IdentityController {
           ? error.code
           : undefined;
       const quota =
-        typeof error === "object" && error !== null && "constraint" in error &&
+        typeof error === "object" &&
+        error !== null &&
+        "constraint" in error &&
         error.constraint === "control_member_limit";
-      const status =
-        quota ? 429 : error instanceof IdentityError
+      const status = quota
+        ? 429
+        : error instanceof IdentityError
           ? error.status
           : code === "23505" || code === "40P01"
             ? 409
@@ -239,8 +242,14 @@ export class IdentityController {
       pathname === "/v1/trials" ||
       pathname === "/v1/tenant-provisioning"
     )
-      return control(this.sessions, auth, req.method ?? "", pathname, body,
-        new URL(req.url ?? "/", "http://localhost").searchParams);
+      return control(
+        this.sessions,
+        auth,
+        req.method ?? "",
+        pathname,
+        body,
+        new URL(req.url ?? "/", "http://localhost").searchParams,
+      );
 
     const publicProof = {
       "POST /v1/sessions/refresh": ["r", body.refreshToken],

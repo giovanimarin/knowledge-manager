@@ -97,7 +97,12 @@ export class Management {
     return this.sessions.dependencies.inTenant(t.tenant, async (tx) => {
       const proof = (
         await sql<{
-          payload: { email: string; name: string; guestUntil: string | null; provisionAdmin?: boolean };
+          payload: {
+            email: string;
+            name: string;
+            guestUntil: string | null;
+            provisionAdmin?: boolean;
+          };
         }>`
         delete from km.proofs where tenant_id=${t.tenant}
         and digest=${t.digest} and kind='invite' and expires_at>now()
@@ -105,7 +110,8 @@ export class Management {
         returning payload`.execute(tx)
       ).rows[0];
       if (!proof) throw new IdentityError(401);
-      if (proof.payload.provisionAdmin && data.termsRevision !== "v1") throw new IdentityError(400);
+      if (proof.payload.provisionAdmin && data.termsRevision !== "v1")
+        throw new IdentityError(400);
       const memberId = randomUUID();
       const { email, name, guestUntil } = proof.payload;
       const inserted =
@@ -114,7 +120,8 @@ export class Management {
         on conflict (tenant_id,email) do nothing returning id`.execute(tx);
       if (inserted.rows.length === 0) throw new IdentityError(409);
       await audit(tx, t.tenant, memberId, "identity.invitation-accepted");
-      if (proof.payload.provisionAdmin) await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
+      if (proof.payload.provisionAdmin)
+        await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
       return { id: memberId };
     });
   }

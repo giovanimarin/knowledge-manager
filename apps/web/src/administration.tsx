@@ -5,7 +5,12 @@ type Request = <T>(
   method?: string,
   body?: Record<string, unknown>,
 ) => Promise<T>;
-type Company = { tenant_id: string; name: string; state: string; member_count: string };
+type Company = {
+  tenant_id: string;
+  name: string;
+  state: string;
+  member_count: string;
+};
 type Member = { id: string; name: string; email: string; state: string };
 type Role = { id: string; name: string };
 type Entitlements = {
@@ -16,8 +21,14 @@ type Entitlements = {
   credit_cents: number;
 };
 type Branding = { label: string; accent: string };
-type Event = { id: string; action: string; outcome: string; occurred_at: string };
-const failure = "A operação foi recusada. Confirme suas permissões e a autenticação reforçada.";
+type Event = {
+  id: string;
+  action: string;
+  outcome: string;
+  occurred_at: string;
+};
+const failure =
+  "A operação foi recusada. Confirme suas permissões e a autenticação reforçada.";
 
 export function PlatformAdministration({ request }: { request: Request }) {
   const [page, setPage] = useState<Company[]>([]);
@@ -28,15 +39,21 @@ export function PlatformAdministration({ request }: { request: Request }) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let current = true;
-    void request<{ tenants: Company[]; next: string | null }>("/platform/tenants").then(
+    void request<{ tenants: Company[]; next: string | null }>(
+      "/platform/tenants",
+    ).then(
       (result) => {
         if (!current) return;
         setPage(result.tenants);
         setNext(result.next);
       },
-      () => { if (current) setError(failure); },
+      () => {
+        if (current) setError(failure);
+      },
     );
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [request]);
 
   async function more() {
@@ -63,8 +80,16 @@ export function PlatformAdministration({ request }: { request: Request }) {
     setBusy(true);
     setError("");
     try {
-      await request("/platform/tenants/" + company.tenant_id + "/lifecycle", "PATCH", { state });
-      setPage((rows) => rows.map((row) => row.tenant_id === company.tenant_id ? { ...row, state } : row));
+      await request(
+        "/platform/tenants/" + company.tenant_id + "/lifecycle",
+        "PATCH",
+        { state },
+      );
+      setPage((rows) =>
+        rows.map((row) =>
+          row.tenant_id === company.tenant_id ? { ...row, state } : row,
+        ),
+      );
     } catch {
       setError(failure);
     } finally {
@@ -78,10 +103,14 @@ export function PlatformAdministration({ request }: { request: Request }) {
     setBusy(true);
     setError("");
     try {
-      await request("/platform/tenants/" + company.tenant_id + "/quotas", "PATCH", {
-        memberLimit: Number(fields.get("members")),
-        storageBytes: Number(fields.get("storage")) * 1048576,
-      });
+      await request(
+        "/platform/tenants/" + company.tenant_id + "/quotas",
+        "PATCH",
+        {
+          memberLimit: Number(fields.get("members")),
+          storageBytes: Number(fields.get("storage")) * 1048576,
+        },
+      );
       setError("Limites salvos.");
     } catch {
       setError(failure);
@@ -109,7 +138,10 @@ export function PlatformAdministration({ request }: { request: Request }) {
         },
       );
       const link = new URL("/", location.origin);
-      link.hash = new URLSearchParams({ convite: result.proof, termos: "v1" }).toString();
+      link.hash = new URLSearchParams({
+        convite: result.proof,
+        termos: "v1",
+      }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
     } catch {
@@ -125,18 +157,35 @@ export function PlatformAdministration({ request }: { request: Request }) {
       <form onSubmit={(event) => void provision(event)}>
         <fieldset disabled={busy}>
           <legend>Provisionar empresa</legend>
-          <label>Empresa <input name="company" required maxLength={160} /></label>
-          <label>Responsável <input name="owner" required maxLength={160} /></label>
-          <label>E-mail de convite <input type="email" name="email" required /></label>
-          <label>Plano <select name="plan">
-            <option value="trial">Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20</option>
-            <option value="standard">Padrão</option>
-          </select></label>
-          <label><input type="checkbox" required /> Registrar termos versão v1</label>
+          <label>
+            Empresa <input name="company" required maxLength={160} />
+          </label>
+          <label>
+            Responsável <input name="owner" required maxLength={160} />
+          </label>
+          <label>
+            E-mail de convite <input type="email" name="email" required />
+          </label>
+          <label>
+            Plano{" "}
+            <select name="plan">
+              <option value="trial">
+                Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
+              </option>
+              <option value="standard">Padrão</option>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" required /> Registrar termos versão v1
+          </label>
           <button>Provisionar e gerar convite</button>
         </fieldset>
       </form>
-      {invitation && <label>Link de onboarding <input readOnly value={invitation} /></label>}
+      {invitation && (
+        <label>
+          Link de onboarding <input readOnly value={invitation} />
+        </label>
+      )}
       {error && <p role="alert">{error}</p>}
       <ul>
         {page.map((company) => (
@@ -146,8 +195,26 @@ export function PlatformAdministration({ request }: { request: Request }) {
               <details>
                 <summary>Limites da empresa</summary>
                 <form onSubmit={(event) => void quotas(event, company)}>
-                  <label>Colaboradores <input name="members" type="number" min={1} max={10000} required /></label>
-                  <label>Armazenamento em MiB <input name="storage" type="number" min={1} max={102400} required /></label>
+                  <label>
+                    Colaboradores{" "}
+                    <input
+                      name="members"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Armazenamento em MiB{" "}
+                    <input
+                      name="storage"
+                      type="number"
+                      min={1}
+                      max={102400}
+                      required
+                    />
+                  </label>
                   <button disabled={busy}>Aplicar limites</button>
                 </form>
               </details>
@@ -160,12 +227,22 @@ export function PlatformAdministration({ request }: { request: Request }) {
           </li>
         ))}
       </ul>
-      {next && <button disabled={busy} onClick={() => void more()}>Ver mais empresas</button>}
+      {next && (
+        <button disabled={busy} onClick={() => void more()}>
+          Ver mais empresas
+        </button>
+      )}
     </section>
   );
 }
 
-export function CompanyAdministration({ request, onBranding }: { request: Request; onBranding: (branding: Branding) => void }) {
+export function CompanyAdministration({
+  request,
+  onBranding,
+}: {
+  request: Request;
+  onBranding: (branding: Branding) => void;
+}) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
@@ -191,9 +268,13 @@ export function CompanyAdministration({ request, onBranding }: { request: Reques
         setBrand(appearance);
         setEntitlements(limits);
       },
-      () => { if (current) setError(failure); },
+      () => {
+        if (current) setError(failure);
+      },
     );
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [request]);
 
   async function act(action: () => Promise<void>) {
@@ -210,7 +291,10 @@ export function CompanyAdministration({ request, onBranding }: { request: Reques
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>, action: (fields: FormData) => Promise<void>) {
+  function submit(
+    event: FormEvent<HTMLFormElement>,
+    action: (fields: FormData) => Promise<void>,
+  ) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     void act(() => action(fields));
@@ -225,13 +309,31 @@ export function CompanyAdministration({ request, onBranding }: { request: Reques
         <section aria-label="Plano e limites">
           <h3>Plano e limites</h3>
           <dl>
-            <dt>Plano</dt><dd>{entitlements.plan}</dd>
-            <dt>Colaboradores</dt><dd>{entitlements.member_limit}</dd>
-            <dt>Armazenamento</dt><dd>{Number(entitlements.storage_bytes).toLocaleString("pt-BR")} bytes</dd>
-            <dt>Crédito inicial</dt><dd>{(entitlements.credit_cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</dd>
-            {entitlements.expires_at && <>
-              <dt>Validade</dt><dd>{new Date(entitlements.expires_at).toLocaleDateString("pt-BR")}</dd>
-            </>}
+            <dt>Plano</dt>
+            <dd>{entitlements.plan}</dd>
+            <dt>Colaboradores</dt>
+            <dd>{entitlements.member_limit}</dd>
+            <dt>Armazenamento</dt>
+            <dd>
+              {Number(entitlements.storage_bytes).toLocaleString("pt-BR")} bytes
+            </dd>
+            <dt>Crédito inicial</dt>
+            <dd>
+              {(entitlements.credit_cents / 100).toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL",
+              })}
+            </dd>
+            {entitlements.expires_at && (
+              <>
+                <dt>Validade</dt>
+                <dd>
+                  {new Date(entitlements.expires_at).toLocaleDateString(
+                    "pt-BR",
+                  )}
+                </dd>
+              </>
+            )}
           </dl>
         </section>
       )}
@@ -241,74 +343,160 @@ export function CompanyAdministration({ request, onBranding }: { request: Reques
           <li key={member.id}>
             {member.name} · {member.email} · {member.state}{" "}
             {member.state !== "closed" && (
-              <button type="button" disabled={busy} onClick={() => {
-                const state = member.state === "active" ? "suspended" : "active";
-                if (!window.confirm("Alterar acesso de " + member.name + "?")) return;
-                void act(async () => {
-                  await request("/members/" + member.id, "PATCH", { state });
-                  setMembers(await request<Member[]>("/members"));
-                });
-              }}>{member.state === "active" ? "Suspender" : "Reativar"}</button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const state =
+                    member.state === "active" ? "suspended" : "active";
+                  if (!window.confirm("Alterar acesso de " + member.name + "?"))
+                    return;
+                  void act(async () => {
+                    await request("/members/" + member.id, "PATCH", { state });
+                    setMembers(await request<Member[]>("/members"));
+                  });
+                }}
+              >
+                {member.state === "active" ? "Suspender" : "Reativar"}
+              </button>
             )}
           </li>
         ))}
       </ul>
-      <form onSubmit={(event) => submit(event, async (data) => {
-        setProof("");
-        const result = await request<{ proof: string }>("/members", "POST", {
-          name: data.get("name"),
-          email: data.get("email"),
-        });
-        setProof(result.proof);
-      })}>
-        <label>Nome <input name="name" required maxLength={160} /></label>
-        <label>E-mail <input name="email" required type="email" /></label>
+      <form
+        onSubmit={(event) =>
+          submit(event, async (data) => {
+            setProof("");
+            const result = await request<{ proof: string }>(
+              "/members",
+              "POST",
+              {
+                name: data.get("name"),
+                email: data.get("email"),
+              },
+            );
+            setProof(result.proof);
+          })
+        }
+      >
+        <label>
+          Nome <input name="name" required maxLength={160} />
+        </label>
+        <label>
+          E-mail <input name="email" required type="email" />
+        </label>
         <button disabled={busy}>Gerar convite</button>
       </form>
-      {proof && <label>Código de convite, válido por 24 horas <input readOnly value={proof} /></label>}
+      {proof && (
+        <label>
+          Código de convite, válido por 24 horas{" "}
+          <input readOnly value={proof} />
+        </label>
+      )}
       <h3>Permissões</h3>
-      <form onSubmit={(event) => submit(event, async (data) => {
-        await request("/grants", "POST", {
-          memberId: data.get("member"),
-          roleId: data.get("role"),
-          effect: data.get("effect"),
-        });
-      })}>
-        <label>Colaborador <select name="member" required>
-          <option value="">Selecione</option>
-          {members.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-        </select></label>
-        <label>Papel <select name="role" required>
-          <option value="">Selecione</option>
-          {roles.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-        </select></label>
-        <label>Efeito <select name="effect"><option value="allow">Permitir</option><option value="deny">Negar</option></select></label>
+      <form
+        onSubmit={(event) =>
+          submit(event, async (data) => {
+            await request("/grants", "POST", {
+              memberId: data.get("member"),
+              roleId: data.get("role"),
+              effect: data.get("effect"),
+            });
+          })
+        }
+      >
+        <label>
+          Colaborador{" "}
+          <select name="member" required>
+            <option value="">Selecione</option>
+            {members.map((item) => (
+              <option value={item.id} key={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Papel{" "}
+          <select name="role" required>
+            <option value="">Selecione</option>
+            {roles.map((item) => (
+              <option value={item.id} key={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Efeito{" "}
+          <select name="effect">
+            <option value="allow">Permitir</option>
+            <option value="deny">Negar</option>
+          </select>
+        </label>
         <button disabled={busy}>Salvar permissão</button>
       </form>
       <h3>Identidade visual</h3>
       {brand && (
-        <form onSubmit={(event) => submit(event, async (data) => {
-          const result = await request<Branding>("/organization/branding", "PATCH", {
-            label: data.get("label"),
-            accent: data.get("accent"),
-          });
-          setBrand(result);
-          onBranding(result);
-        })}>
-          <label>Nome exibido <input name="label" defaultValue={brand.label} required maxLength={80} /></label>
-          <label>Cor <input type="color" name="accent" defaultValue={brand.accent} /></label>
-          <p style={{ borderInlineStart: "4px solid " + brand.accent }}>{brand.label}</p>
+        <form
+          onSubmit={(event) =>
+            submit(event, async (data) => {
+              const result = await request<Branding>(
+                "/organization/branding",
+                "PATCH",
+                {
+                  label: data.get("label"),
+                  accent: data.get("accent"),
+                },
+              );
+              setBrand(result);
+              onBranding(result);
+            })
+          }
+        >
+          <label>
+            Nome exibido{" "}
+            <input
+              name="label"
+              defaultValue={brand.label}
+              required
+              maxLength={80}
+            />
+          </label>
+          <label>
+            Cor <input type="color" name="accent" defaultValue={brand.accent} />
+          </label>
+          <p style={{ borderInlineStart: "4px solid " + brand.accent }}>
+            {brand.label}
+          </p>
           <button disabled={busy}>Salvar identidade visual</button>
         </form>
       )}
       <h3>Auditoria</h3>
-      <button type="button" disabled={busy} onClick={() => void act(async () => {
-        setEvents(await request<Event[]>("/audit-events"));
-      })}>Consultar eventos</button>
-      <ul>{events.map((event) => <li key={event.id}>
-        <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleString("pt-BR")}</time>
-        {" · "}{event.action}{" · "}{event.outcome}
-      </li>)}</ul>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void act(async () => {
+            setEvents(await request<Event[]>("/audit-events"));
+          })
+        }
+      >
+        Consultar eventos
+      </button>
+      <ul>
+        {events.map((event) => (
+          <li key={event.id}>
+            <time dateTime={event.occurred_at}>
+              {new Date(event.occurred_at).toLocaleString("pt-BR")}
+            </time>
+            {" · "}
+            {event.action}
+            {" · "}
+            {event.outcome}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

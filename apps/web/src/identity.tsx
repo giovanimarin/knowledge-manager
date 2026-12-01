@@ -1,5 +1,8 @@
 import { Demo } from "./demo";
-import { CompanyAdministration, PlatformAdministration } from "./administration";
+import {
+  CompanyAdministration,
+  PlatformAdministration,
+} from "./administration";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
@@ -50,9 +53,9 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<"wiki" | "chat" | "notifications" | "company">(
-    () => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"),
-  );
+  const [workspace, setWorkspace] = useState<
+    "wiki" | "chat" | "notifications" | "company"
+  >(() => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"));
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
@@ -85,15 +88,25 @@ export function Identity() {
       call<T>(path, method, data, notificationToken),
     [notificationToken],
   );
-  const [branding, setBranding] = useState<{ session: string; label: string; accent: string }>();
+  const [branding, setBranding] = useState<{
+    session: string;
+    label: string;
+    accent: string;
+  }>();
   const brandingSession = credentials?.sessionId;
   useEffect(() => {
     if (!brandingSession) return;
     let active = true;
-    void adminRequest<{ label: string; accent: string }>("/organization/branding").then((brand) => {
-      if (active) setBranding({ session: brandingSession, ...brand });
-    }).catch(() => {});
-    return () => { active = false; };
+    void adminRequest<{ label: string; accent: string }>(
+      "/organization/branding",
+    )
+      .then((brand) => {
+        if (active) setBranding({ session: brandingSession, ...brand });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [adminRequest, brandingSession]);
   const [profile, setProfile] = useState<Profile>();
   const onboarding = !profile || (profile.mfaRequired && !profile.mfaEnrolled);
@@ -108,7 +121,9 @@ export function Identity() {
     () => new URLSearchParams(location.hash.slice(1)).get("convite") ?? "",
   );
 
-  const [provisionTerms] = useState(() => new URLSearchParams(location.hash.slice(1)).get("termos") === "v1");
+  const [provisionTerms] = useState(
+    () => new URLSearchParams(location.hash.slice(1)).get("termos") === "v1",
+  );
 
   async function run(operation: () => Promise<void>) {
     setBusy(true);
@@ -505,7 +520,13 @@ export function Identity() {
                 )}
               </nav>
               {workspace === "company" ? (
-                <CompanyAdministration request={adminRequest} key={credentials.sessionId} onBranding={(brand) => setBranding({ session: credentials.sessionId, ...brand })} />
+                <CompanyAdministration
+                  request={adminRequest}
+                  key={credentials.sessionId}
+                  onBranding={(brand) =>
+                    setBranding({ session: credentials.sessionId, ...brand })
+                  }
+                />
               ) : workspace === "notifications" ? (
                 <Notifications
                   key={credentials.sessionId}
@@ -569,7 +590,12 @@ export function Identity() {
             </label>
             {provisionTerms && invitation && (
               <label>
-                <input type="checkbox" name="termsRevision" value="v1" required />
+                <input
+                  type="checkbox"
+                  name="termsRevision"
+                  value="v1"
+                  required
+                />
                 Confirmo os termos de uso da empresa, versão 1.
               </label>
             )}
@@ -583,7 +609,8 @@ export function Identity() {
   if (new URLSearchParams(location.search).has("demo")) return <Demo />;
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
-      {credentials && !onboarding &&
+      {credentials &&
+        !onboarding &&
         new URLSearchParams(location.search).has("plataforma") && (
           <PlatformAdministration
             request={adminRequest}
@@ -593,7 +620,14 @@ export function Identity() {
       <header className="km-header">
         <Brand />
         {!onboarding && branding && branding.session === brandingSession && (
-          <span style={{ borderInlineStart: "3px solid " + branding.accent, paddingInlineStart: "0.75rem" }}>{branding.label}</span>
+          <span
+            style={{
+              borderInlineStart: "3px solid " + branding.accent,
+              paddingInlineStart: "0.75rem",
+            }}
+          >
+            {branding.label}
+          </span>
         )}
       </header>
       {content}
