@@ -360,9 +360,12 @@ try {
     owner: "Public owner",
     email: "public@example.invalid",
   };
-  assert.deepEqual(await requestPublicTrial(sessions, applicant, "fixture", relay), {
-    accepted: true,
-  });
+  assert.deepEqual(
+    await requestPublicTrial(sessions, applicant, "fixture", relay),
+    {
+      accepted: true,
+    },
+  );
   await requestPublicTrial(sessions, applicant, "fixture", relay);
   assert.equal(mailed, 1);
   const publicPassword = "disposable-public-password";
@@ -372,7 +375,10 @@ try {
     termsRevision: "v1",
   };
   await assert.rejects(
-    confirmPublicTrial(sessions, manager, { ...publicInput, termsRevision: "" }),
+    confirmPublicTrial(sessions, manager, {
+      ...publicInput,
+      termsRevision: "",
+    }),
     { status: 400 },
   );
   const activated = await confirmPublicTrial(sessions, manager, publicInput);
@@ -389,10 +395,16 @@ try {
   delete process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT;
   await assert.rejects(budget(1, 1000), { status: 503 });
   process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT = "100000000";
-  const attempts = await Promise.allSettled([budget(15, 1000), budget(15, 1000)]);
+  const attempts = await Promise.allSettled([
+    budget(15, 1000),
+    budget(15, 1000),
+  ]);
   const spent = attempts.find((item) => item.status === "fulfilled");
   assert.ok(spent?.value);
-  assert.equal(attempts.filter(({ status }) => status === "fulfilled").length, 1);
+  assert.equal(
+    attempts.filter(({ status }) => status === "fulfilled").length,
+    1,
+  );
   await spent.value(5);
   assert.ok(await budget(15, 1000));
   await assert.rejects(budget(1, 1000), { status: 429 });

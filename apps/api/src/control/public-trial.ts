@@ -100,10 +100,11 @@ export async function confirmPublicTrial(
   const valid = await sessions.dependencies.inTenant(
     proof.tenant,
     async (tx) =>
-      (await sql`select tenant_id from km.public_trial_requests
+      (
+        await sql`select tenant_id from km.public_trial_requests
         where tenant_id=${proof.tenant} and proof_digest=${proof.digest}
-        and confirmed_at is null and expires_at>clock_timestamp()`.execute(tx))
-        .rows.length === 1,
+        and confirmed_at is null and expires_at>clock_timestamp()`.execute(tx)
+      ).rows.length === 1,
   );
   if (!valid) throw new IdentityError(401);
   const encoded = await hashPassword(checked);
@@ -120,11 +121,16 @@ export async function confirmPublicTrial(
       await unseal(request.draft, "public-trial:" + proof.tenant),
     ) as TrialDraft;
     const invitation = token(proof.tenant, "i");
+    const principal = "public-trial:" + request.recipient_digest;
+    const encryptedInvitation = await seal(
+      invitation,
+      "control-provision:" + principal + ":" + proof.tenant,
+    );
     const { rows: provisioned } = await sql<{ result: unknown }>`
-      select km.control_provision(${"public-trial:" + request.recipient_digest},
+      select km.control_provision(${principal},
         ${proof.tenant}::uuid,${proof.digest},${proof.tenant}::uuid,
         ${draft.company},${draft.recipient},${draft.owner},'trial','v1',
-        ${digest(invitation)},${request.draft}) result`.execute(tx);
+        ${digest(invitation)},${encryptedInvitation}) result`.execute(tx);
     if (!provisioned[0]?.result) throw new IdentityError(409);
     const owner = await management.acceptInTransaction(
       tx,

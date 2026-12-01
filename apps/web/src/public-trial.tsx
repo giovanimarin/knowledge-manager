@@ -13,8 +13,8 @@ export function PublicTrial({
   request: Request;
   onConfirmed: (tenant: string) => void;
 }) {
-  const [proof] = useState(
-    () => new URLSearchParams(location.hash.slice(1)).get("confirmarTrial"),
+  const [proof] = useState(() =>
+    new URLSearchParams(location.hash.slice(1)).get("confirmarTrial"),
   );
   const [enabled, setEnabled] = useState(false);
   const [done, setDone] = useState(false);
@@ -65,7 +65,9 @@ export function PublicTrial({
   if (!enabled && !proof) return null;
   return (
     <details open={proof ? true : undefined}>
-      <summary>{proof ? "Confirmar o trial" : "Experimentar por 14 dias"}</summary>
+      <summary>
+        {proof ? "Confirmar o trial" : "Experimentar por 14 dias"}
+      </summary>
       {done ? (
         <p role="status">
           {proof
@@ -98,7 +100,10 @@ export function PublicTrial({
             </>
           ) : (
             <>
-              <p>Até 10 colaboradores, 1 GB e R$ 20 de crédito inicial. Sem cartão.</p>
+              <p>
+                Até 10 colaboradores, 1 GB e R$ 20 de crédito inicial. Sem
+                cartão.
+              </p>
               <label>
                 Empresa <input name="company" maxLength={160} required />
               </label>

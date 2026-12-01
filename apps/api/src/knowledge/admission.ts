@@ -33,9 +33,13 @@ export function modelBudget(
           from km.memberships m where m.admin and m.state='active'`.execute(tx);
       }
       if (!result.rows.length) return { allowed: false };
-      await sql`select pg_advisory_xact_lock(71189039,hashtext(${tenant}))`.execute(tx);
+      await sql`select pg_advisory_xact_lock(71189039,hashtext(${tenant}))`.execute(
+        tx,
+      );
       const { rows } = await sql<{ plan: string }>`
-        select plan from km.tenant_entitlements where tenant_id=${tenant}`.execute(tx);
+        select plan from km.tenant_entitlements where tenant_id=${tenant}`.execute(
+        tx,
+      );
       if (rows[0]?.plan !== "trial") return { allowed: true };
       const configuredRate = process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT;
       if (!configuredRate || !/^[1-9][0-9]{0,8}$/.test(configuredRate))

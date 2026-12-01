@@ -778,7 +778,9 @@ export function CompanyAdministration({
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
-            const [subjectKind, subjectId] = String(data.get("subject")).split(":");
+            const [subjectKind, subjectId] = String(data.get("subject")).split(
+              ":",
+            );
             await request("/grants", "POST", {
               [subjectKind + "Id"]: subjectId,
               roleId: data.get("role"),
@@ -833,7 +835,9 @@ export function CompanyAdministration({
       </form>
       <ul aria-label="Concessões de papéis">
         {grants
-          .filter((grant) => grant.member_id || grant.group_id || grant.client_id)
+          .filter(
+            (grant) => grant.member_id || grant.group_id || grant.client_id,
+          )
           .map((grant) => (
             <li key={grant.id}>
               {members.find((member) => member.id === grant.member_id)?.name ??
