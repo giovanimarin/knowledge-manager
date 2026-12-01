@@ -8,6 +8,13 @@ type Request = <T>(
 type Company = { tenant_id: string; name: string; state: string; member_count: string };
 type Member = { id: string; name: string; email: string; state: string };
 type Role = { id: string; name: string };
+type Entitlements = {
+  plan: string;
+  expires_at: string | null;
+  member_limit: number;
+  storage_bytes: string;
+  credit_cents: number;
+};
 type Branding = { label: string; accent: string };
 type Event = { id: string; action: string; outcome: string; occurred_at: string };
 const failure = "A operação foi recusada. Confirme suas permissões e a autenticação reforçada.";
@@ -17,6 +24,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [invitation, setInvitation] = useState("");
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let current = true;
     void request<{ tenants: Company[]; next: string | null }>("/platform/tenants").then(
@@ -63,9 +72,53 @@ export function PlatformAdministration({ request }: { request: Request }) {
     }
   }
 
+  async function provision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    setInvitation("");
+    try {
+      const result = await request<{ proof: string }>(
+        fields.get("plan") === "trial" ? "/trials" : "/tenant-provisioning",
+        "POST",
+        {
+          requestId,
+          name: fields.get("company"),
+          email: fields.get("email"),
+          owner: fields.get("owner"),
+          termsRevision: "v1",
+        },
+      );
+      const link = new URL("/", location.origin);
+      link.hash = new URLSearchParams({ convite: result.proof }).toString();
+      setInvitation(link.href);
+      setRequestId(crypto.randomUUID());
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section aria-label="Console da plataforma">
       <h2>Plataforma</h2>
+      <form onSubmit={(event) => void provision(event)}>
+        <fieldset disabled={busy}>
+          <legend>Provisionar empresa</legend>
+          <label>Empresa <input name="company" required maxLength={160} /></label>
+          <label>Responsável <input name="owner" required maxLength={160} /></label>
+          <label>E-mail de convite <input type="email" name="email" required /></label>
+          <label>Plano <select name="plan">
+            <option value="trial">Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20</option>
+            <option value="standard">Padrão</option>
+          </select></label>
+          <label><input type="checkbox" required /> Registrar termos versão v1</label>
+          <button>Provisionar e gerar convite</button>
+        </fieldset>
+      </form>
+      {invitation && <label>Link de onboarding <input readOnly value={invitation} /></label>}
       {error && <p role="alert">{error}</p>}
       <ul>
         {page.map((company) => (
@@ -87,6 +140,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
 export function CompanyAdministration({ request }: { request: Request }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
   const [events, setEvents] = useState<Event[]>([]);
   const [proof, setProof] = useState("");
@@ -100,12 +154,14 @@ export function CompanyAdministration({ request }: { request: Request }) {
       request<Member[]>("/members"),
       request<Role[]>("/roles"),
       request<Branding>("/organization/branding"),
+      request<Entitlements | null>("/organization/entitlements"),
     ]).then(
-      ([people, permissions, appearance]) => {
+      ([people, permissions, appearance, limits]) => {
         if (!current) return;
         setMembers(people);
         setRoles(permissions);
         setBrand(appearance);
+        setEntitlements(limits);
       },
       () => { if (current) setError(failure); },
     );
@@ -137,10 +193,36 @@ export function CompanyAdministration({ request }: { request: Request }) {
       <h2>Administração da empresa</h2>
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
+      {entitlements && (
+        <section aria-label="Plano e limites">
+          <h3>Plano e limites</h3>
+          <dl>
+            <dt>Plano</dt><dd>{entitlements.plan}</dd>
+            <dt>Colaboradores</dt><dd>{entitlements.member_limit}</dd>
+            <dt>Armazenamento</dt><dd>{Number(entitlements.storage_bytes).toLocaleString("pt-BR")} bytes</dd>
+            <dt>Crédito inicial</dt><dd>{(entitlements.credit_cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</dd>
+            {entitlements.expires_at && <>
+              <dt>Validade</dt><dd>{new Date(entitlements.expires_at).toLocaleDateString("pt-BR")}</dd>
+            </>}
+          </dl>
+        </section>
+      )}
       <h3>Colaboradores</h3>
       <ul>
         {members.map((member) => (
-          <li key={member.id}>{member.name} · {member.email} · {member.state}</li>
+          <li key={member.id}>
+            {member.name} · {member.email} · {member.state}{" "}
+            {member.state !== "closed" && (
+              <button type="button" disabled={busy} onClick={() => {
+                const state = member.state === "active" ? "suspended" : "active";
+                if (!window.confirm("Alterar acesso de " + member.name + "?")) return;
+                void act(async () => {
+                  await request("/members/" + member.id, "PATCH", { state });
+                  setMembers(await request<Member[]>("/members"));
+                });
+              }}>{member.state === "active" ? "Suspender" : "Reativar"}</button>
+            )}
+          </li>
         ))}
       </ul>
       <form onSubmit={(event) => submit(event, async (data) => {
