@@ -25,3 +25,5 @@ O MVP é a primeira caminhada ponta a ponta. A validação manual e os ensaios G
 O PKG-UX deve concluir N2 antes da homologação V1. Em H1, incluir entrada local em instalação atualizada, convite, SSO, autenticação obrigatória e recuperação. Em H4, incluir a navegação e o design revisados em Wiki, editor, chat e administração, com temas claro/escuro, teclado e mobile.
 
 O N2 do PKG-UX inclui a correção e verificação da duplicidade do botão **Gerenciar SSO** reportada pelo proprietário após a validação manual do acesso.
+
+Para PKG-10 em H4, usar aplicativo Meta, WABA e número de teste autorizados, credenciais com permissões de mensageria e gerenciamento e callback HTTPS inscrito no campo `messages`. Validar Graph e download sob egress restrito, vínculo em dois tenants, templates aprovados com consentimento e autorização de custos quando aplicável, OGG/Opus com ffmpeg e modelo local, recuperação e revogação. Manter a ativação bloqueada até o aceite G4.

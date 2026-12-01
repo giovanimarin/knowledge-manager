@@ -267,6 +267,34 @@ export class Chat {
     );
   }
 
+  async channelFeedback(
+    store: EditorStore,
+    turn: string,
+    value: "helpful" | "unhelpful",
+    fresh: AuthCheck,
+  ) {
+    const record = await this.turn(store, turn);
+    if (record.state !== "completed" || !(await fresh())) return;
+    await this.feedback(store, record, value);
+  }
+
+  private async feedback(
+    store: EditorStore,
+    record: Turn,
+    value: "helpful" | "unhelpful",
+  ) {
+    await sql`update km.conversation_turns set feedback=${value} where id=${record.id}`.execute(
+      store.tx,
+    );
+    if (value === "unhelpful" && store.member)
+      await recordNotification(store.tx, store.tenant, store.member, {
+        key: "knowledge-gap:" + record.id,
+        category: "gap",
+        critical: false,
+        ...(record.payload.scope ? { resource: record.payload.scope } : {}),
+      });
+  }
+
   async dispatch(
     auth: unknown,
     method: string,
@@ -518,18 +546,7 @@ export class Chat {
         if (method === "POST" && action[2] === "feedback") {
           if (body.value !== "helpful" && body.value !== "unhelpful")
             throw new IdentityError(400);
-          await sql`update km.conversation_turns set feedback=${body.value} where id=${key}`.execute(
-            store.tx,
-          );
-          if (body.value === "unhelpful" && store.member)
-            await recordNotification(store.tx, store.tenant, store.member, {
-              key: "knowledge-gap:" + key,
-              category: "gap",
-              critical: false,
-              ...(record.payload.scope
-                ? { resource: record.payload.scope }
-                : {}),
-            });
+          await this.feedback(store, record, body.value);
           return { feedback: body.value };
         }
       }
@@ -1002,7 +1019,7 @@ export class Chat {
           : null;
     const image =
       allowImages && ["image/png", "image/jpeg", "image/webp"].includes(type);
-    const voice = allowImages && type === "audio/wav";
+    const voice = allowImages && ["audio/wav", "audio/ogg"].includes(type);
     if (
       (!format &&
         !image &&

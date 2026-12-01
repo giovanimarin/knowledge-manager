@@ -574,3 +574,41 @@ Alterações de janela reaplicam dia, horário e fuso a avisos futuros ainda nã
 | Prontidão produtiva | Pendente de aceite. As instalações externas seguem desabilitadas. |
 
 PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.
+
+## PKG-10 — WhatsApp Cloud API
+
+Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md). Sequência: configuração oficial e validação de conta/número → desafio e webhook autenticado → identidade e mensagens C6 → envio e estados → mídia e recuperação. Testes com conta Meta, consentimento, limites e G4 ficam em H4. A ativação externa permanece bloqueada até o gate aplicável.
+
+- Configuração: credencial por instalação inclui versão Graph, conta, número, token de acesso, segredo de aplicativo e token de verificação. Consulta oficial de associação só navega pela origem fixa. Regressão cobre paginação, conta divergente e ausência de redirecionamento.
+
+- Webhook e vínculo: desafio Meta, HMAC sobre bytes originais, associação conta/número e normalização de lotes, texto e prova `/vincular`, com ACK após commit do C6. Envio segue na próxima vertical.
+
+- Conversação: texto segue para a outbox C6 e é enviado pela Graph API oficial. Janela de atendimento de 24 horas usa o horário autenticado da Meta e a geração vigente. Timeout ou 5xx deixa resultado incerto. Nenhum template tarifável foi habilitado.
+
+- Mídia e estados: metadados vinculados ao número, download autenticado em origem restrita com tamanho e checksum, upload oficial e entrega pelo C6. Recibos Meta autenticados conciliam pela chave opaca e pelo destinatário; falha incerta não vira retry automático.
+
+- G4: a integração oficial é registrada. Ativação exige instalação explicitamente aprovada no deployment (`KM_WHATSAPP_G4_INSTALLATIONS`, em pares `tenant/installation`), MFA de step-up e revalidação Graph. A lista padrão vazia bloqueia tráfego externo no processo real.
+
+- Áudio: mídia OGG/Opus da Meta é validada e convertida localmente por ffmpeg antes da transcrição C4, com limites e duração medida. Os binários e modelos seguem separados no procedimento de homologação.
+
+- Fora da janela, somente avisos com opt-in atual do C6 podem usar um template Meta aprovado, com nome e idioma validados no teste oficial. A autorização de template por instalação (`KM_WHATSAPP_APPROVED_TEMPLATES`) é separada do G4 e vazia por padrão.
+
+- Recuperação: rejeição explícita de credencial (HTTP 401 ou código Meta 190) suspende a instalação, avança a geração, revoga vínculos e gera aviso administrativo sem expor a credencial. Resultado de envio incerto mantém a conciliação segura C6.
+
+- Egress: Compose mantém a rede interna. Um relay Unix opcional (`scripts/whatsapp-relay.mjs`) restringe transporte às origens Meta. A homologação usa um diretório protegido, `KM_WHATSAPP_RELAY_DIR` e `KM_WHATSAPP_RELAY_SOCKET=/km-meta/meta.sock`, sem NAT ou proxy aberto.
+
+- Feedback: comandos de canal `/util` e `/nao-util` atualizam o último turno C4 privado do vínculo autenticado, reutilizando a persistência e o aviso do chat web.
+
+- Retenção: o C6 remove metadados da janela de contato expirados mesmo sem novas mensagens, mantendo apenas o identificador necessário à deduplicação.
+
+### Fechamento do PKG-10
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **7/7 (100%)**. Configuração, webhook, vínculo, recebimento, conversação/envio, mídia e estados/recuperação integrados ao C4/C6. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `5e49a17c1b32a35e078e01670f02944c3fe84b7b`. Seis regressões Meta de contrato e [smoke PostgreSQL com transporte descartável](https://github.com/giovanimarin/knowledge-manager/actions/runs/46558477651/job/142339492222). |
+| Homologação funcional | Pendente com conta, número e credenciais Meta reais em H4. |
+| Segurança real | G4 pendente, inclusive egress, assinatura, revogação e confirmação oficial de recibos. |
+| Prontidão produtiva | Aguardando aceite. Listas de ativação e templates vazias por padrão. |
+
+PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não iniciado.

@@ -20,7 +20,10 @@ export type ChannelMedia = {
   contentType: string;
   bytes: Buffer;
 };
-export type Outcome = "sent" | "denied" | "retry" | "uncertain";
+export type Outcome =
+  "sent" | "denied" | "retry" | "uncertain" | "credential_rejected";
+
+export class ChannelCredentialRejected extends Error {}
 
 // Domain processing writes through the supplied transaction. External delivery
 // must reuse the delivery key across retries, including after a worker crashes.
@@ -50,6 +53,7 @@ export interface ChannelRuntime {
     text: string,
     group?: GroupAudience,
     media?: ChannelMedia,
+    notification?: boolean,
   ): Promise<Outcome>;
 }
 
@@ -57,6 +61,31 @@ const maxAttempts = 6;
 const delay = (attempts: number) => Math.min(300, 2 ** (attempts + 2));
 const encrypted = (tenant: string, installation: string) =>
   `channel-outbox:${tenant}:${installation}`;
+
+async function suspendCredential(
+  tx: TenantTransaction,
+  tenant: string,
+  installation: string,
+  generation: number,
+) {
+  const suspended = await sql`update km.channel_installations set active=false,
+    generation=generation+1 where id=${installation} and generation=${generation}
+    and active returning id`.execute(tx);
+  if (!suspended.rows.length) return;
+  await sql`update km.channel_links set revoked_at=clock_timestamp()
+    where installation_id=${installation} and revoked_at is null`.execute(tx);
+  await audit(
+    tx,
+    tenant,
+    null,
+    "channel.credential.rejected",
+    "success",
+    installation,
+  );
+  await sql`select km.record_channel_notice(m.tenant_id,m.id,
+    'channel-credential:'||${installation}||':'||${generation}::text,'security',true,null)
+    from km.memberships m where m.admin and m.state='active'`.execute(tx);
+}
 
 async function linked(
   tx: TenantTransaction,
@@ -87,7 +116,7 @@ export class ChannelDelivery {
     private readonly runtime: ChannelRuntime,
   ) {}
 
-  async queueNotification(tenant: string) {
+  async queueNotification(tenant: string, permitted?: readonly string[]) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (
         await sql<{
@@ -107,7 +136,8 @@ export class ChannelDelivery {
         join km.notification_preferences p using (tenant_id,member_id,category)
         join km.channel_links l on (l.tenant_id,l.id)=(t.tenant_id,t.link_id)
         join km.channel_installations i on (i.tenant_id,i.id)=(l.tenant_id,l.installation_id)
-        where not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
+        where (not ${permitted !== undefined} or i.id=any(${permitted ?? []}::uuid[]))
+          and not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
           and (n.critical or p.enabled) and l.member_id=n.member_id and l.revoked_at is null
           and l.expires_at>clock_timestamp() and l.provider_subject is not null and i.active
         order by n.critical desc,n.available_at,n.id limit 1 for update of n skip locked`.execute(
@@ -132,7 +162,7 @@ export class ChannelDelivery {
     });
   }
 
-  async processNext(tenant: string) {
+  async processNext(tenant: string, permitted?: readonly string[]) {
     return this.db.inTenant(id(tenant), async (tx) => {
       const row = (
         await sql<
@@ -140,6 +170,7 @@ export class ChannelDelivery {
         >`select installation_id,provider_event_id,attempts,generation,payload,
           received_at<=clock_timestamp()-interval '24 hours' expired
         from km.channel_inbox where state='pending' and due_at<=clock_timestamp()
+          and (not ${permitted !== undefined} or installation_id=any(${permitted ?? []}::uuid[]))
         order by due_at,installation_id,provider_event_id limit 1 for update skip locked`.execute(
           tx,
         )
@@ -179,9 +210,13 @@ export class ChannelDelivery {
           }
           state = "done";
         }
-      } catch {
+      } catch (error) {
         await sql`rollback to savepoint channel_process`.execute(tx);
-        state = row.attempts + 1 >= maxAttempts ? "dead" : "pending";
+        if (error instanceof ChannelCredentialRejected) {
+          await suspendCredential(tx, tenant, installation, row.generation);
+        } else {
+          state = row.attempts + 1 >= maxAttempts ? "dead" : "pending";
+        }
       }
       await sql`release savepoint channel_process`.execute(tx);
       await sql`update km.channel_inbox set state=${state},attempts=attempts+1,
@@ -209,6 +244,10 @@ export class ChannelDelivery {
         where received_at<=clock_timestamp()-interval '24 hours' and payload<>''`.execute(
         tx,
       );
+      await sql`update km.channel_inbox set sender_digest=null,provider_occurred_at=null
+        where provider_occurred_at<=clock_timestamp()-interval '24 hours'`.execute(
+        tx,
+      );
       await sql`delete from km.channel_confirmations where expires_at<=clock_timestamp()`.execute(
         tx,
       );
@@ -218,7 +257,7 @@ export class ChannelDelivery {
     });
   }
 
-  async sendNext(tenant: string) {
+  async sendNext(tenant: string, permitted?: readonly string[]) {
     const fence = randomUUID();
     const claimed = await this.db.inTenant(id(tenant), async (tx) => {
       await sql`with expired as (
@@ -240,6 +279,7 @@ export class ChannelDelivery {
         }>`
         select o.id,o.installation_id,o.generation from km.channel_outbox o
         where o.state='pending' and o.due_at<=clock_timestamp()
+          and (not ${permitted !== undefined} or o.installation_id=any(${permitted ?? []}::uuid[]))
           and not exists(select 1 from km.channel_outbox peer
             where peer.installation_id=o.installation_id and peer.state='sending')
         order by o.due_at,o.id limit 1 for update of o skip locked`.execute(tx)
@@ -345,6 +385,7 @@ export class ChannelDelivery {
               typeof text === "string" ? text : text.text,
               typeof text === "string" ? undefined : text.group,
               typeof text === "string" ? undefined : text.media,
+              reference.startsWith("km-notification:"),
             );
         }
       } catch {
@@ -352,6 +393,15 @@ export class ChannelDelivery {
         outcome = "uncertain";
       }
       await sql`release savepoint channel_send`.execute(tx);
+      if (outcome === "credential_rejected") {
+        await suspendCredential(
+          tx,
+          tenant,
+          row.installation_id,
+          row.generation,
+        );
+        outcome = "denied";
+      }
       const state =
         outcome === "retry"
           ? row.attempts + 1 >= maxAttempts

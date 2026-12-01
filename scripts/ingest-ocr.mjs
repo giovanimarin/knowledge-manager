@@ -77,11 +77,7 @@ const server = createServer(async (req, res) => {
           }
         : {
             ...(req.url === "/transcribe"
-              ? {
-                  text: await transcribe(bytes, signal),
-                  operation: "transcription",
-                  units: wavDuration(bytes),
-                }
+              ? await transcribeMedia(bytes, signal)
               : req.url === "/channel-image"
                 ? await imageExtraction(bytes, signal)
                 : { text: await recognize(bytes, signal) }),
@@ -275,6 +271,51 @@ function wavDuration(bytes) {
   if (!Number.isFinite(duration) || duration < 1 || duration > 120000)
     throw new Error("WAV duration exceeds limit");
   return duration;
+}
+
+async function transcribeMedia(bytes, signal) {
+  const wave =
+    bytes.toString("ascii", 0, 4) === "OggS"
+      ? await inScratch(async (folder) => {
+          const source = join(folder, "voice.ogg");
+          const output = join(folder, "voice.wav");
+          await writeFile(source, bytes, { mode: 0o600 });
+          await run(
+            "ffmpeg",
+            [
+              "-nostdin",
+              "-v",
+              "error",
+              "-protocol_whitelist",
+              "file",
+              "-f",
+              "ogg",
+              "-i",
+              source,
+              "-ac",
+              "1",
+              "-ar",
+              "16000",
+              "-c:a",
+              "pcm_s16le",
+              "-t",
+              "121",
+              output,
+            ],
+            null,
+            signal,
+            4000,
+            folder,
+          );
+          return readFile(output);
+        })
+      : bytes;
+  const units = wavDuration(wave);
+  return {
+    text: await transcribe(wave, signal),
+    operation: "transcription",
+    units,
+  };
 }
 
 async function transcribe(bytes, signal) {

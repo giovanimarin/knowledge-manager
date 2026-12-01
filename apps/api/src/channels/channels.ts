@@ -30,7 +30,11 @@ export type ChannelEvent = {
   attachmentRefs: string[];
   text: string;
   direct?: boolean;
-  receipt?: { deliveryId: string; status: "delivered" | "read" | "failed" };
+  occurredAt?: number;
+  receipt?: {
+    deliveryId: string;
+    status: "accepted" | "delivered" | "read" | "failed";
+  };
 };
 
 // Only registered server-side adapters may produce verified events.
@@ -39,7 +43,14 @@ export interface ChannelAdapter {
     raw: Buffer,
     headers: Readonly<Record<string, string>>,
     credential: string,
-  ): Promise<ChannelEvent>;
+  ): Promise<ChannelEvent | ChannelEvent[]>;
+  challenge?(query: URLSearchParams, credential: string): string;
+  validateCredential?(credential: string): void;
+  sendTemplate?(
+    credential: string,
+    destination: string,
+    immutableKey: string,
+  ): Promise<Outcome>;
   test(credential: string): Promise<void>;
   fetchAttachment?(
     credential: string,
@@ -87,6 +98,8 @@ export class Channels {
     private readonly adapters: Readonly<
       Partial<Record<Provider, ChannelAdapter>>
     > = {},
+    private readonly approvedWhatsApp?: ReadonlySet<string>,
+    private readonly approvedTemplates?: ReadonlySet<string>,
   ) {
     this.delivery = new ChannelDelivery(
       sessions.dependencies,
@@ -101,6 +114,7 @@ export class Channels {
           text,
           group,
           media,
+          notification,
         ) => {
           const record = await this.installation(tenant, installation);
           const adapter = record && this.adapters[record.provider];
@@ -110,6 +124,30 @@ export class Channels {
             record.credential,
             channelKey(tenant, installation),
           );
+          if (record.provider === "whatsapp") {
+            const open = await this.sessions.dependencies.inTenant(
+              tenant,
+              async (tx) =>
+                (
+                  await sql`select 1 from km.channel_inbox
+                    where installation_id=${installation} and generation=${generation}
+                      and sender_digest=${digest(tenant + ":" + installation + ":" + destination)}
+                      and provider_occurred_at>clock_timestamp()-interval '24 hours'
+                      and provider_occurred_at<=clock_timestamp() limit 1`.execute(
+                    tx,
+                  )
+                ).rows.length > 0,
+            );
+            if (!open) {
+              if (
+                !notification ||
+                !adapter.sendTemplate ||
+                !this.approvedTemplates?.has(tenant + "/" + installation)
+              )
+                return "denied";
+              return adapter.sendTemplate(credential, destination, key);
+            }
+          }
           if (media) {
             if (!adapter.sendMedia) return "denied";
             return adapter.sendMedia(
@@ -161,7 +199,8 @@ export class Channels {
   readonly delivery: ChannelDelivery;
 
   start() {
-    if (!Object.keys(this.adapters).length) return () => {};
+    if (!Object.keys(this.adapters).length || this.approvedWhatsApp?.size === 0)
+      return () => {};
     let stopped = false;
     let timer: NodeJS.Timeout | undefined;
     const drain = async () => {
@@ -173,11 +212,17 @@ export class Channels {
         );
         for (const { tenant_id } of tenants.rows) {
           if (stopped) break;
+          const permitted = this.approvedWhatsApp
+            ? [...this.approvedWhatsApp]
+                .filter((key) => key.startsWith(tenant_id + "/"))
+                .map((key) => id(key.slice(tenant_id.length + 1)))
+            : undefined;
+          if (permitted?.length === 0) continue;
           try {
             await this.delivery.sweep(tenant_id);
-            await this.delivery.processNext(tenant_id);
-            await this.delivery.queueNotification(tenant_id);
-            await this.delivery.sendNext(tenant_id);
+            await this.delivery.processNext(tenant_id, permitted);
+            await this.delivery.queueNotification(tenant_id, permitted);
+            await this.delivery.sendNext(tenant_id, permitted);
           } catch {
             console.warn(
               JSON.stringify({
@@ -202,7 +247,7 @@ export class Channels {
     };
   }
 
-  private installation(tenant: string, installation: string) {
+  private installation(tenant: string, installation: string, active = true) {
     return this.sessions.dependencies.inTenant(
       tenant,
       async (tx) =>
@@ -214,10 +259,28 @@ export class Channels {
           }>`
         select i.provider,i.generation,i.credential from km.channel_installations i
         join km.organizations o on o.tenant_id=i.tenant_id
-        where i.id=${installation} and i.active and o.state='active'`.execute(
+        where i.id=${installation} and (not ${active} or i.active) and o.state='active'
+          and (not ${active} or i.provider<>'whatsapp' or ${this.approvedWhatsApp === undefined || this.approvedWhatsApp.has(tenant + "/" + installation)})`.execute(
             tx,
           )
         ).rows[0],
+    );
+  }
+
+  async challenge(
+    tenant: string,
+    installation: string,
+    query: URLSearchParams,
+  ) {
+    tenant = id(tenant);
+    installation = id(installation);
+    const config = await this.installation(tenant, installation, false);
+    const adapter = config && this.adapters[config.provider];
+    if (!config || !adapter?.challenge) throw new IdentityError(404);
+    await this.sessions.limit(tenant, "channel-challenge:" + installation, 30);
+    return adapter.challenge(
+      query,
+      await unseal(config.credential, channelKey(tenant, installation)),
     );
   }
 
@@ -233,60 +296,73 @@ export class Channels {
     const config = await this.installation(tenant, installation);
     const adapter = config && this.adapters[config.provider];
     if (!config || !adapter) throw new IdentityError(404);
-    const event = await adapter.verify(
+    const verified = await adapter.verify(
       raw,
       headers,
       await unseal(config.credential, channelKey(tenant, installation)),
     );
     await this.sessions.limit(tenant, "channel:" + installation, 120);
-    string(event.providerEventId, 240);
-    if (event.providerEventId.startsWith("km-notification:"))
-      throw new IdentityError(400);
-    string(event.senderRef, 240);
-    string(event.threadId, 240);
+    const events = Array.isArray(verified) ? verified : [verified];
+    if (events.length > 100) throw new IdentityError(400);
+    for (const event of events) {
+      string(event.providerEventId, 240);
+      if (event.providerEventId.startsWith("km-notification:"))
+        throw new IdentityError(400);
+      string(event.senderRef, 240);
+      string(event.threadId, 240);
+    }
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
       const live =
         await sql`select i.id from km.channel_installations i join km.organizations o using (tenant_id)
         where i.id=${installation} and i.active and i.generation=${config.generation}
         and o.state='active' for share of i,o`.execute(tx);
       if (!live.rows.length) throw new IdentityError(403);
-      const saved =
-        await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state)
+      let inserted = false;
+      for (const event of events) {
+        const saved =
+          await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state,sender_digest,provider_occurred_at)
         values(${tenant},${installation},${event.providerEventId},${config.generation},
-        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"})
+        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"},
+        ${event.occurredAt === undefined ? null : digest(tenant + ":" + installation + ":" + event.senderRef)},
+        ${event.occurredAt === undefined ? null : new Date(event.occurredAt)})
         on conflict do nothing returning provider_event_id`.execute(tx);
-      if (saved.rows.length && event.type === "link")
-        await this.claim(tx, tenant, installation, event);
-      if (saved.rows.length && event.type === "receipt") {
-        const receipt = event.receipt;
-        if (
-          !receipt ||
-          !["delivered", "read", "failed"].includes(receipt.status)
-        )
-          throw new IdentityError(400);
-        const delivery = id(receipt.deliveryId);
-        if (receipt.status === "failed") {
-          // A failure receipt has no attempt identifier. It cannot prove that
-          // an uncertain delivery with this stable key is safe to resend.
-          await sql`update km.channel_outbox set provider_status='failed'
+        if (saved.rows.length) inserted = true;
+        if (saved.rows.length && event.type === "link")
+          await this.claim(tx, tenant, installation, event);
+        if (saved.rows.length && event.type === "receipt") {
+          const receipt = event.receipt;
+          if (
+            !receipt ||
+            !["accepted", "delivered", "read", "failed"].includes(
+              receipt.status,
+            )
+          )
+            throw new IdentityError(400);
+          const delivery = id(receipt.deliveryId);
+          if (receipt.status === "failed") {
+            // A failure receipt has no attempt identifier. It cannot prove that
+            // an uncertain delivery with this stable key is safe to resend.
+            await sql`update km.channel_outbox set provider_status='failed'
             where id=${delivery} and installation_id=${installation}
-              and generation=${config.generation} and state='sent'
+              and generation=${config.generation} and destination=${event.senderRef} and state='sent'
               and provider_status='accepted'`.execute(tx);
-        } else {
-          await sql`update km.channel_outbox set provider_status=${receipt.status},
+          } else {
+            await sql`update km.channel_outbox set provider_status=${receipt.status},
             state='sent',payload='',send_fence=null,send_until=null,
             finished_at=coalesce(finished_at,clock_timestamp())
             where id=${delivery} and installation_id=${installation}
-              and generation=${config.generation}
+              and generation=${config.generation} and destination=${event.senderRef}
               and (state in ('sent','uncertain','sending')
                 or (state in ('pending','dead') and attempts>0))
-              and (provider_status is null or provider_status in ('accepted','failed')
+              and (provider_status is null
+                or (provider_status in ('accepted','failed') and ${receipt.status}<>'accepted')
                 or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
-            tx,
-          );
+              tx,
+            );
+          }
         }
       }
-      return { accepted: true, duplicate: saved.rows.length === 0 };
+      return { accepted: true, duplicate: !inserted };
     });
   }
 
@@ -633,8 +709,10 @@ export class Channels {
           )
             throw new IdentityError(400);
           const installation = randomUUID();
+          const credential = string(body.credential, 8192);
+          this.adapters[provider]?.validateCredential?.(credential);
           const secret = await seal(
-            string(body.credential, 8192),
+            credential,
             channelKey(tenant, installation),
           );
           const days = body.linkDays ?? 30;
@@ -689,17 +767,27 @@ export class Channels {
         }
         if (test || !["PATCH", "DELETE"].includes(method))
           throw new IdentityError(404);
-        // Availability of a protocol adapter alone cannot enable external delivery.
-        if (body.active === true) throw new IdentityError(409);
-        if (body.active !== undefined && body.active !== false)
+        if (body.active !== undefined && typeof body.active !== "boolean")
           throw new IdentityError(400);
-        const credential =
-          body.credential === undefined
-            ? null
-            : await seal(
-                string(body.credential, 8192),
-                channelKey(tenant, installation),
-              );
+        const activate = method === "PATCH" && body.active === true;
+        if (
+          activate &&
+          (record.provider !== "whatsapp" ||
+            !this.approvedWhatsApp?.has(tenant + "/" + installation) ||
+            !adapter ||
+            body.credential !== undefined)
+        )
+          throw new IdentityError(409);
+        if (activate)
+          await adapter?.test(
+            await unseal(record.credential, channelKey(tenant, installation)),
+          );
+        const proposed =
+          body.credential === undefined ? null : string(body.credential, 8192);
+        if (proposed) adapter?.validateCredential?.(proposed);
+        const credential = proposed
+          ? await seal(proposed, channelKey(tenant, installation))
+          : null;
         const distribution = body.distribution;
         if (
           distribution !== undefined &&
@@ -714,7 +802,7 @@ export class Channels {
         await sql`update km.channel_installations set credential=coalesce(${credential},credential),
           name=coalesce(${name},name),
           distribution=coalesce(${distribution ?? null},distribution),
-          active=case when ${pause} then false else active end,
+          active=case when ${pause} then false when ${activate} then true else active end,
           generation=generation+case when ${pause} then 1 else 0 end
           where id=${installation}`.execute(tx);
         if (pause)

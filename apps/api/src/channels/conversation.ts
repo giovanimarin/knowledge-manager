@@ -212,6 +212,27 @@ export class ChannelConversations implements ChannelRuntime {
     );
     if (event.type === "action") {
       if (event.attachmentRefs.length) return null;
+      if (
+        event.text === "feedback:helpful" ||
+        event.text === "feedback:unhelpful"
+      ) {
+        const bound = (
+          await sql<{ id: string }>`select t.id from km.channel_threads b
+            join km.conversation_turns t on (t.tenant_id,t.conversation_id)=(b.tenant_id,b.conversation_id)
+            where b.installation_id=${installation} and b.link_id=${principal.link_id}
+              and b.thread_id=${event.threadId} and t.channel_link_id=${principal.link_id}
+              and t.origin=${member.provider} and t.state='completed'
+            order by t.created_at desc,t.id desc limit 1`.execute(tx)
+        ).rows[0];
+        if (bound && (await fresh()))
+          await this.chat.channelFeedback(
+            store,
+            bound.id,
+            event.text === "feedback:helpful" ? "helpful" : "unhelpful",
+            fresh,
+          );
+        return null;
+      }
       const contribution = /^contribute:([A-Za-z0-9_-]{43})$/.exec(
         event.text,
       )?.[1];
@@ -374,7 +395,10 @@ export class ChannelConversations implements ChannelRuntime {
         installation,
         string(ref, 240),
       );
-      if (bytes.length > (contentType === "audio/wav" ? 1048576 : 48000))
+      if (
+        bytes.length >
+        (["audio/wav", "audio/ogg"].includes(contentType) ? 1048576 : 48000)
+      )
         throw new IdentityError(400);
       if (!(await fresh())) return null;
       const attachment = await this.chat.attachChannelDocument(
