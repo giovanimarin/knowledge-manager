@@ -39,7 +39,9 @@ export interface ChannelAdapter {
     raw: Buffer,
     headers: Readonly<Record<string, string>>,
     credential: string,
-  ): Promise<ChannelEvent>;
+  ): Promise<ChannelEvent | ChannelEvent[]>;
+  challenge?(query: URLSearchParams, credential: string): string;
+  validateCredential?(credential: string): void;
   test(credential: string): Promise<void>;
   fetchAttachment?(
     credential: string,
@@ -202,7 +204,7 @@ export class Channels {
     };
   }
 
-  private installation(tenant: string, installation: string) {
+  private installation(tenant: string, installation: string, active = true) {
     return this.sessions.dependencies.inTenant(
       tenant,
       async (tx) =>
@@ -214,10 +216,23 @@ export class Channels {
           }>`
         select i.provider,i.generation,i.credential from km.channel_installations i
         join km.organizations o on o.tenant_id=i.tenant_id
-        where i.id=${installation} and i.active and o.state='active'`.execute(
+        where i.id=${installation} and (not ${active} or i.active) and o.state='active'`.execute(
             tx,
           )
         ).rows[0],
+    );
+  }
+
+  async challenge(tenant: string, installation: string, query: URLSearchParams) {
+    tenant = id(tenant);
+    installation = id(installation);
+    const config = await this.installation(tenant, installation, false);
+    const adapter = config && this.adapters[config.provider];
+    if (!config || !adapter?.challenge) throw new IdentityError(404);
+    await this.sessions.limit(tenant, "channel-challenge:" + installation, 30);
+    return adapter.challenge(
+      query,
+      await unseal(config.credential, channelKey(tenant, installation)),
     );
   }
 
@@ -233,28 +248,35 @@ export class Channels {
     const config = await this.installation(tenant, installation);
     const adapter = config && this.adapters[config.provider];
     if (!config || !adapter) throw new IdentityError(404);
-    const event = await adapter.verify(
+    const verified = await adapter.verify(
       raw,
       headers,
       await unseal(config.credential, channelKey(tenant, installation)),
     );
     await this.sessions.limit(tenant, "channel:" + installation, 120);
-    string(event.providerEventId, 240);
+    const events = Array.isArray(verified) ? verified : [verified];
+    if (events.length > 100) throw new IdentityError(400);
+    for (const event of events) {
+      string(event.providerEventId, 240);
     if (event.providerEventId.startsWith("km-notification:"))
       throw new IdentityError(400);
     string(event.senderRef, 240);
-    string(event.threadId, 240);
+      string(event.threadId, 240);
+    }
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
       const live =
         await sql`select i.id from km.channel_installations i join km.organizations o using (tenant_id)
         where i.id=${installation} and i.active and i.generation=${config.generation}
         and o.state='active' for share of i,o`.execute(tx);
       if (!live.rows.length) throw new IdentityError(403);
-      const saved =
-        await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state)
+      let inserted = false;
+      for (const event of events) {
+        const saved =
+          await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state)
         values(${tenant},${installation},${event.providerEventId},${config.generation},
         ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"})
         on conflict do nothing returning provider_event_id`.execute(tx);
+        if (saved.rows.length) inserted = true;
       if (saved.rows.length && event.type === "link")
         await this.claim(tx, tenant, installation, event);
       if (saved.rows.length && event.type === "receipt") {
@@ -286,7 +308,8 @@ export class Channels {
           );
         }
       }
-      return { accepted: true, duplicate: saved.rows.length === 0 };
+      }
+      return { accepted: true, duplicate: !inserted };
     });
   }
 
@@ -633,8 +656,10 @@ export class Channels {
           )
             throw new IdentityError(400);
           const installation = randomUUID();
+          const credential = string(body.credential, 8192);
+          this.adapters[provider]?.validateCredential?.(credential);
           const secret = await seal(
-            string(body.credential, 8192),
+            credential,
             channelKey(tenant, installation),
           );
           const days = body.linkDays ?? 30;
@@ -693,13 +718,12 @@ export class Channels {
         if (body.active === true) throw new IdentityError(409);
         if (body.active !== undefined && body.active !== false)
           throw new IdentityError(400);
-        const credential =
-          body.credential === undefined
-            ? null
-            : await seal(
-                string(body.credential, 8192),
-                channelKey(tenant, installation),
-              );
+        const proposed =
+          body.credential === undefined ? null : string(body.credential, 8192);
+        if (proposed) adapter?.validateCredential?.(proposed);
+        const credential = proposed
+          ? await seal(proposed, channelKey(tenant, installation))
+          : null;
         const distribution = body.distribution;
         if (
           distribution !== undefined &&

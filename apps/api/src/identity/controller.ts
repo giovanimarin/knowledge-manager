@@ -1,4 +1,5 @@
 import { Channels } from "../channels/channels.js";
+import { WhatsApp } from "../channels/whatsapp.js";
 import { Federation } from "../federation/federation.js";
 import { publicSso } from "../federation/http.js";
 import { Chat } from "../conversation/chat.js";
@@ -44,7 +45,7 @@ export class IdentityController {
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
-    this.channels = new Channels(sessions);
+    this.channels = new Channels(sessions, { whatsapp: new WhatsApp() });
     this.federation = new Federation(sessions);
   }
 
@@ -71,6 +72,19 @@ export class IdentityController {
       )
         return;
       const hook = /^\/v1\/channels\/hooks\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (req.method === "GET" && hook) {
+        const verification = await this.channels.challenge(
+          hook[1]!,
+          hook[2]!,
+          new URL(req.url ?? "/", "http://localhost").searchParams,
+        );
+        res.writeHead(200, {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(verification);
+        return;
+      }
       if (req.method === "POST" && hook) {
         if (!req.rawBody) throw new IdentityError(400);
         const headers: Record<string, string> = {};

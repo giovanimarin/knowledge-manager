@@ -580,3 +580,5 @@ PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.
 Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md). Sequência: configuração oficial e validação de conta/número → desafio e webhook autenticado → identidade e mensagens C6 → envio e estados → mídia e recuperação. Testes com conta Meta, consentimento, limites e G4 ficam em H4. A ativação externa permanece bloqueada até o gate aplicável.
 
 - Configuração: credencial por instalação inclui versão Graph, conta, número, token de acesso, segredo de aplicativo e token de verificação. Consulta oficial de associação só navega pela origem fixa. Regressão cobre paginação, conta divergente e ausência de redirecionamento.
+
+- Webhook e vínculo: desafio Meta, HMAC sobre bytes originais, associação conta/número e normalização de lotes, texto e prova `/vincular`, com ACK após commit do C6. Envio segue na próxima vertical.
