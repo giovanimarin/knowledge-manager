@@ -18,7 +18,7 @@ jobs:
       - run: |
           python - <<'PY'
           import pathlib, subprocess, difflib, json
-          for path in ["apps/web/src/onboarding-resources.tsx", "apps/web/src/identity.tsx", "scripts/control-integration.mjs"]:
+          for path in ["apps/web/src/onboarding-resources.tsx", "apps/web/src/identity.tsx", "scripts/control-integration.mjs", "apps/api/src/identity/management.ts"]:
               if not pathlib.Path(path).exists():
                   continue
               original=pathlib.Path(path).read_text().splitlines(keepends=True)
