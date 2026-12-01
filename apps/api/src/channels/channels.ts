@@ -31,7 +31,7 @@ export type ChannelEvent = {
   text: string;
   direct?: boolean;
   occurredAt?: number;
-  receipt?: { deliveryId: string; status: "delivered" | "read" | "failed" };
+  receipt?: { deliveryId: string; status: "accepted" | "delivered" | "read" | "failed" };
 };
 
 // Only registered server-side adapters may produce verified events.
@@ -302,7 +302,7 @@ export class Channels {
         const receipt = event.receipt;
         if (
           !receipt ||
-          !["delivered", "read", "failed"].includes(receipt.status)
+          !["accepted", "delivered", "read", "failed"].includes(receipt.status)
         )
           throw new IdentityError(400);
         const delivery = id(receipt.deliveryId);
@@ -321,7 +321,8 @@ export class Channels {
               and generation=${config.generation} and destination=${event.senderRef}
               and (state in ('sent','uncertain','sending')
                 or (state in ('pending','dead') and attempts>0))
-              and (provider_status is null or provider_status in ('accepted','failed')
+              and (provider_status is null
+                or (provider_status in ('accepted','failed') and ${receipt.status}<>'accepted')
                 or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
             tx,
           );

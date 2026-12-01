@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { uuid } from "@km/foundation";
 import { IdentityError, input, string } from "../identity/security.js";
 import type { ChannelAdapter, ChannelEvent } from "./channels.js";
 import type { ChannelMedia } from "./delivery.js";
@@ -88,9 +89,11 @@ export class WhatsApp implements ChannelAdapter {
   }
 
   send(value: string, destination: string, delivery: string, text: string) {
+    if (!text.trim() || text.length > 4096)
+      return Promise.resolve("denied" as const);
     return this.dispatch(value, destination, delivery, {
       type: "text",
-      text: { body: string(text, 4096), preview_url: false },
+      text: { body: text, preview_url: false },
     });
   }
 
@@ -298,10 +301,10 @@ function mediaExtension(contentType: string) {
 
 function normalizedReceipt(status: Record<string, unknown>): ChannelEvent | null {
   const key = status.biz_opaque_callback_data;
-  if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key)) return null;
+  if (typeof key !== "string" || !uuid.test(key)) return null;
   const destination = metaId(status.recipient_id);
-  const state = status.status;
-  if (state !== "delivered" && state !== "read" && state !== "failed")
+  const state = status.status === "sent" ? "accepted" : status.status;
+  if (state !== "accepted" && state !== "delivered" && state !== "read" && state !== "failed")
     return null;
   const providerId = string(status.id, 180);
   return {
