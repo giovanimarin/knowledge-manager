@@ -206,6 +206,8 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
     .fill("Documento FR revisto");
   await article.getByRole("button", { name: "Salvar documento" }).click();
   await expect(article).toContainText("Documento FR revisto");
+  await article.getByText("Abrir editor colaborativo", { exact: true }).click();
+  await article.getByRole("button", { name: "Conectar ao editor" }).click();
   await article
     .getByText("Versões, revisão e publicação", { exact: true })
     .click();
