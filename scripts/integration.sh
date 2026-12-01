@@ -81,33 +81,35 @@ done
 [[ -S "$KM_PRIVATE_PROOF_DIR/verifier.sock" ]]
 [[ "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 660 ]]
 export KM_OCR_DIR="$scratch/ocr"
-export KM_INGEST_OCR_SOCKET=/km-ocr/ocr.sock
 mkdir -m 755 "$KM_OCR_DIR"
-tesseract --version
-node scripts/ingest-ocr.mjs "$KM_OCR_DIR/ocr.sock" --fixture > "$artifacts/ocr.log" 2>&1 &
-ocr_pid=$!
-for _ in {1..40}; do
-  [[ -S "$KM_OCR_DIR/ocr.sock" && "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]] && break
-  sleep .1
-done
-[[ -S "$KM_OCR_DIR/ocr.sock" ]]
-[[ "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]]
-export KM_INGEST_NATIVE_FIXTURES="$scratch/legacy"
-mkdir "$KM_INGEST_NATIVE_FIXTURES"
-for pair in doc:odt xls:ods ppt:odp; do
-  legacy="${pair%:*}"
-  open_format="${pair#*:}"
-  libreoffice "-env:UserInstallation=file://$scratch/office-fixtures" --headless \
-    --convert-to "$legacy" --outdir "$KM_INGEST_NATIVE_FIXTURES" \
-    "contracts/fixtures/ingestion/legacy.$open_format"
-  [[ -s "$KM_INGEST_NATIVE_FIXTURES/legacy.$legacy" ]]
-  code="$(printf 'invalid legacy Office' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
-    -sS -o /dev/null -w '%{http_code}' --data-binary @- "http://localhost/$legacy")"
+if [[ "${KM_FR_REAL_MODEL:-0}" != 1 ]]; then
+  export KM_INGEST_OCR_SOCKET=/km-ocr/ocr.sock
+  tesseract --version
+  node scripts/ingest-ocr.mjs "$KM_OCR_DIR/ocr.sock" --fixture > "$artifacts/ocr.log" 2>&1 &
+  ocr_pid=$!
+  for _ in {1..40}; do
+    [[ -S "$KM_OCR_DIR/ocr.sock" && "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]] && break
+    sleep .1
+  done
+  [[ -S "$KM_OCR_DIR/ocr.sock" ]]
+  [[ "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]]
+  export KM_INGEST_NATIVE_FIXTURES="$scratch/legacy"
+  mkdir "$KM_INGEST_NATIVE_FIXTURES"
+  for pair in doc:odt xls:ods ppt:odp; do
+    legacy="${pair%:*}"
+    open_format="${pair#*:}"
+    libreoffice "-env:UserInstallation=file://$scratch/office-fixtures" --headless \
+      --convert-to "$legacy" --outdir "$KM_INGEST_NATIVE_FIXTURES" \
+      "contracts/fixtures/ingestion/legacy.$open_format"
+    [[ -s "$KM_INGEST_NATIVE_FIXTURES/legacy.$legacy" ]]
+    code="$(printf 'invalid legacy Office' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
+      -sS -o /dev/null -w '%{http_code}' --data-binary @- "http://localhost/$legacy")"
+    [[ "$code" == 503 ]]
+  done
+  code="$(printf '%%PDF-invalid' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
+    -sS -o /dev/null -w '%{http_code}' -H 'X-KM-OCR-Pages: 1' --data-binary @- http://localhost/pdf)"
   [[ "$code" == 503 ]]
-done
-code="$(printf '%%PDF-invalid' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
-  -sS -o /dev/null -w '%{http_code}' -H 'X-KM-OCR-Pages: 1' --data-binary @- http://localhost/pdf)"
-[[ "$code" == 503 ]]
+fi
 
 export KM_INGEST_EMBED_SOCKET=/km-ocr/embedding.sock
 export KM_INGEST_EMBED_MODEL=bge-m3

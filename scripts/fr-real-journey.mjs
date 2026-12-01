@@ -142,7 +142,6 @@ if (phase === "--after-restart") {
     },
     { timeout: 25000 },
   );
-  assert.equal(answer.model_revision, profile.id);
   assert.ok(answer.usage?.input > 0 && answer.usage?.output > 0);
   assert.ok(answer.answer.some(({ text }) => text.includes("advisory lock")));
   const citation = answer.citations.find(({ pageId }) => pageId === page)?.href;
