@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Dependencies, sql } from "./api/node_modules/@km/foundation/dist/index.js";
+import { control } from "./api/dist/control/control.js";
+import { Management } from "./api/dist/identity/management.js";
+import { digest, token } from "./api/dist/identity/security.js";
+import { Sessions } from "./api/dist/identity/sessions.js";
+
+assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
+const [, , organization, operator, foreign] = process.argv;
+const db = new Dependencies();
+const sessions = new Sessions(db);
+const endpoint = (auth, method, path, body = {}) =>
+  control(sessions, auth, method, path, body, new URLSearchParams());
+
+async function session(tenant, member, step = true) {
+  const access = token(tenant, "a");
+  await db.inTenant(tenant, (tx) =>
+    sql`insert into km.session_families
+      (tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at,step_until)
+      values(${tenant},${randomUUID()},${member},${digest(access)},${randomUUID()},
+        now()+interval '5 minutes',now()+interval '1 hour',
+        case when ${step} then now()+interval '5 minutes' end)`.execute(tx),
+  );
+  return "Bearer " + access;
+}
+
+try {
+  process.env.KM_PLATFORM_OPERATORS = organization + "/" + operator;
+  const auth = await session(organization, operator);
+  const weak = await session(organization, operator, false);
+  const foreignId = await db.inTenant(foreign, async (tx) => {
+    const { rows } = await sql`select id from km.memberships where admin limit 1`.execute(tx);
+    return rows[0].id;
+  });
+  const foreignAuth = await session(foreign, foreignId);
+  await assert.rejects(endpoint(foreignAuth, "GET", "/v1/platform/tenants"), { status: 403 });
+  await assert.rejects(endpoint(weak, "GET", "/v1/platform/tenants"), { status: 403 });
+  const directory = await endpoint(auth, "GET", "/v1/platform/tenants");
+  assert.ok(directory.tenants.some((company) => company.tenant_id === foreign));
+  const draft = {
+    requestId: randomUUID(),
+    name: "Control trial fixture",
+    owner: "Trial owner",
+    email: "owner@example.invalid",
+    termsRevision: "v1",
+  };
+  const provisioned = await endpoint(auth, "POST", "/v1/trials", draft);
+  assert.deepEqual(await endpoint(auth, "POST", "/v1/trials", draft), provisioned);
+  await assert.rejects(
+    endpoint(auth, "POST", "/v1/trials", { ...draft, name: "changed" }),
+    { status: 409 },
+  );
+  const accepted = await new Management(sessions).accept({
+    proof: provisioned.proof,
+    password: "disposable-password-" + randomUUID(),
+  });
+  const tenant = provisioned.tenant;
+  await db.inTenant(tenant, async (tx) => {
+    const { rows } = await sql`select member_limit,storage_bytes,credit_cents,
+      expires_at>now()+interval '13 days' valid from km.tenant_entitlements`.execute(tx);
+    assert.deepEqual(rows, [{
+      member_limit: 10, storage_bytes: "1073741824", credit_cents: 2000, valid: true,
+    }]);
+    const owner = await sql`select admin from km.memberships where id=${accepted.id}`.execute(tx);
+    assert.deepEqual(owner.rows, [{ admin: true }]);
+    await sql`insert into km.memberships(tenant_id,id,name,email,password_hash)
+      select ${tenant},gen_random_uuid(),'Fixture',n||'@example.invalid','fixture'
+      from generate_series(1,9) n`.execute(tx);
+  });
+  await assert.rejects(db.inTenant(tenant, (tx) =>
+    sql`insert into km.memberships(tenant_id,id,name,email,password_hash)
+      values(${tenant},${randomUUID()},'Excess','x@example.invalid','fixture')`.execute(tx),
+  ), { constraint: "control_member_limit" });
+  const branded = await endpoint(auth, "PATCH", "/v1/organization/branding", {
+    label: "Fixture branding",
+    accent: "#123456",
+  });
+  assert.equal(branded.label, "Fixture branding");
+  const anotherBrand = await endpoint(foreignAuth, "GET", "/v1/organization/branding");
+  assert.notEqual(anotherBrand.label, branded.label);
+  await endpoint(auth, "PATCH", "/v1/platform/tenants/" + tenant + "/lifecycle", {
+    state: "suspended",
+  });
+  const check = await endpoint(auth, "GET", "/v1/platform/tenants");
+  assert.equal(check.tenants.find((row) => row.tenant_id === tenant)?.state, "suspended");
+  const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
+  assert.equal(example.status, 200);
+  const data = await example.json();
+  assert.equal(data.uploadAllowed, false);
+  assert.deepEqual(data.entries.map(({ id }) => id), ["access"]);
+  console.log("PKG-12: C7, step-up, provisionamento, trial, quota, branding e demo aprovados");
+} finally {
+  await db.close();
+}

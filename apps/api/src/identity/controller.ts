@@ -171,8 +171,11 @@ export class IdentityController {
         typeof error === "object" && error !== null && "code" in error
           ? error.code
           : undefined;
+      const quota =
+        typeof error === "object" && error !== null && "constraint" in error &&
+        error.constraint === "control_member_limit";
       const status =
-        error instanceof IdentityError
+        quota ? 429 : error instanceof IdentityError
           ? error.status
           : code === "23505" || code === "40P01"
             ? 409
