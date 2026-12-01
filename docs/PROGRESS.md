@@ -647,6 +647,8 @@ Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, pres
 
 ## PKG-12 — Administração e onboarding
 
+A conversão de trial exige confirmação do operador e mantém a empresa, os colaboradores e as ACLs existentes. A ação é auditada.
+
 Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa operações da plataforma e autorização da empresa. PKG-12B mantém o escopo financeiro completo.
 
 - Console global iniciado com diretório operacional, MFA step-up e allowlist `KM_PLATFORM_OPERATORS` no formato `tenant/member`. Suspensão revoga sessões e vínculos. Branding tem persistência isolada por empresa.
@@ -673,4 +675,4 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |
 
-Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, ciclo completo do trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
+Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, exportação de trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.

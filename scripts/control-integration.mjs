@@ -162,6 +162,18 @@ try {
     check.tenants.find((row) => row.tenant_id === tenant)?.state,
     "suspended",
   );
+  const conversion = "/v1/platform/tenants/" + tenant + "/trial-conversion";
+  assert.deepEqual(await endpoint(auth, "POST", conversion), {
+    plan: "standard",
+  });
+  await db.inTenant(tenant, async (tx) => {
+    const { rows } =
+      await sql`select plan,expires_at from km.tenant_entitlements`.execute(tx);
+    assert.deepEqual(rows, [{ plan: "standard", expires_at: null }]);
+    const owners =
+      await sql`select id from km.memberships where admin`.execute(tx);
+    assert.ok(owners.rows.some(({ id }) => id === accepted.id));
+  });
   const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
   assert.equal(example.status, 200);
   const data = await example.json();

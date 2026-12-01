@@ -10,6 +10,7 @@ type Company = {
   name: string;
   state: string;
   member_count: string;
+  plan: string;
 };
 type Member = { id: string; name: string; email: string; state: string };
 type Role = { id: string; name: string };
@@ -79,6 +80,27 @@ export function PlatformAdministration({ request }: { request: Request }) {
       );
       setPage((rows) => [...rows, ...result.tenants]);
       setNext(result.next);
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function convertTrial(company: Company) {
+    if (!window.confirm("Converter o trial de " + company.name + "?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request(
+        "/platform/tenants/" + company.tenant_id + "/trial-conversion",
+        "POST",
+      );
+      setPage((rows) =>
+        rows.map((row) =>
+          row.tenant_id === company.tenant_id ? { ...row, plan: "standard" } : row,
+        ),
+      );
     } catch {
       setError(failure);
     } finally {
@@ -221,6 +243,11 @@ export function PlatformAdministration({ request }: { request: Request }) {
         {page.map((company) => (
           <li key={company.tenant_id}>
             {company.name} · {company.member_count} ativos · {company.state}{" "}
+            {company.plan === "trial" && company.state !== "closed" && (
+              <button disabled={busy} onClick={() => void convertTrial(company)}>
+                Converter trial
+              </button>
+            )}
             {company.state !== "closed" && (
               <details>
                 <summary>Limites da empresa</summary>

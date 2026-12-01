@@ -140,6 +140,24 @@ export function control(
         );
         return { memberLimit, storageBytes };
       }
+      const conversion =
+        /^\/v1\/platform\/tenants\/([^/]+)\/trial-conversion$/.exec(path);
+      if (method === "POST" && conversion) {
+        const target = id(conversion[1]);
+        const { rows } = await sql<{
+          changed: boolean;
+        }>`select km.control_convert_trial(${target}::uuid) changed`.execute(tx);
+        if (!rows[0]?.changed) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.trial-converted",
+          "success",
+          target,
+        );
+        return { plan: "standard" };
+      }
       const lifecycle = /^\/v1\/platform\/tenants\/([^/]+)\/lifecycle$/.exec(
         path,
       );
