@@ -34,7 +34,7 @@ const channels = new Channels(new Sessions(db), {
         return {
           filename: reference,
           contentType: "application/pdf",
-          bytes: await pdf("Documento descartável"),
+          bytes: Buffer.from((await pdf("Documento descartável")).bytes),
         };
       }
       assert.equal(reference, "document.txt");
