@@ -42,6 +42,12 @@ if (phase === "seed") {
   );
   assert.equal(bootstrap.status, 0, bootstrap.stderr);
   const { tenant, member } = JSON.parse(bootstrap.stdout);
+  const grant = spawnSync(
+    "bash",
+    ["scripts/local.sh", "workspace-grant", tenant, email],
+    { cwd: scratch + "/old", encoding: "utf8" },
+  );
+  assert.equal(grant.status, 0, grant.stderr);
   const { accessToken: enrollmentToken } = await login(tenant);
   const { uri } = await call("POST", "/mfa/enroll", {}, enrollmentToken);
   const { URI } = createRequire(

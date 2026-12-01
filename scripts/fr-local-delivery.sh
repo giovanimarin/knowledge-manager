@@ -34,7 +34,7 @@ bash scripts/wiki-clamd.sh start "$KM_SCAN_DIR"
 cp "$KM_BUILD_CA" "$scratch/old/.km-build-ca.pem"
 ( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make setup )
 if ! node scripts/fr-local-delivery.mjs seed "$scratch"; then
-  db -c "SELECT r.name, EXISTS(SELECT 1 FROM km.identity_grants g
+  db -c "SELECT r.name, r.actions, EXISTS(SELECT 1 FROM km.identity_grants g
     WHERE (g.tenant_id,g.role_id)=(r.tenant_id,r.id)) FROM km.identity_roles r ORDER BY r.name"
   exit 1
 fi
@@ -57,6 +57,12 @@ sha256sum --status -c "$scratch/env.sha"
 diff -u "$scratch/volume-names" <(compose config --volumes | sort)
 diff -u "$scratch/volumes" <(docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort)
 node scripts/fr-local-delivery.mjs verify "$scratch"
+printf '%s\n' "$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("base64url"))')" |
+  bash scripts/local.sh bootstrap "FR-01D Clean bootstrap" new@example.invalid "FR-01D" --workspace >/dev/null
+[[ "$(db -c "SELECT count(*) FROM km.identity_grants g JOIN km.identity_roles r
+  ON (g.tenant_id,g.role_id)=(r.tenant_id,r.id) JOIN km.memberships m
+  ON (g.tenant_id,g.member_id)=(m.tenant_id,m.id)
+  WHERE m.email='new@example.invalid' AND 'content.edit'=ANY(r.actions)")" == 1 ]]
 echo "Upgrade de $old: migrações $old_schema → $new_schema e três volumes preservados"
 
 snapshot() {
@@ -73,7 +79,7 @@ export COMPOSE_PROJECT_NAME="$source_project-restore"
 make restore DIR="$scratch/after"
 snapshot > "$scratch/actual"
 diff -u "$scratch/expected" "$scratch/actual"
-[[ "$(db -c "SELECT count(*) FROM km.organizations WHERE state='suspended'")" == 1 ]]
+[[ "$(db -c "SELECT count(*) FROM km.organizations WHERE state='suspended'")" == 2 ]]
 [[ "$(db -c "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
 make diagnose
 echo 'Restore: dados e objetos íntegros; sessões revogadas e empresa suspensa conforme a política de segurança'

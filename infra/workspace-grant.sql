@@ -3,7 +3,7 @@ WITH added AS (
   INSERT INTO km.identity_grants(tenant_id,id,role_id,member_id,effect)
   SELECT r.tenant_id,gen_random_uuid(),r.id,:'member','allow'
   FROM km.identity_roles r
-  WHERE r.tenant_id=:'organization'
+  WHERE :'grant_workspace'::boolean AND r.tenant_id=:'organization'
     AND r.name IN ('Editor','Administrador de espaço','Gestor de conhecimento')
     AND r.actions <@ ARRAY['content.read','content.comment','content.edit',
       'content.publish','content.acl.manage','knowledge.query','knowledge.govern']

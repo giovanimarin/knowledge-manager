@@ -153,8 +153,9 @@ diagnose() {
 
 bootstrap() {
   local name="${1:-}" email="${2:-}" display="${3:-}" plain encoded organization member
-  local deployment="${KM_DEPLOYMENT_MODE:-shared}" workspace="${4:-}"
+  local deployment="${KM_DEPLOYMENT_MODE:-shared}" workspace="${4:-}" grant_workspace=false
   [[ -z "$workspace" || "$workspace" == "--workspace" ]]
+  if [[ "$workspace" == --workspace ]]; then grant_workspace=true; fi
   [[ "$deployment" == shared || "$deployment" == dedicated ]]
   [[ -n "$name" && "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ && -n "$display" ]]
   if [[ -t 0 ]]; then
@@ -167,7 +168,7 @@ bootstrap() {
   unset plain
   organization="$(node -e 'console.log(require("node:crypto").randomUUID())')"
   member="$(node -e 'console.log(require("node:crypto").randomUUID())')"
-  db -q -v "organization=$organization" -v "member=$member" -v "name=$name" -v "email=$email" -v "display=$display" -v "encoded=$encoded" -v "deployment=$deployment" -v "workspace=$workspace" <<'SQL'
+  db -q -v "organization=$organization" -v "member=$member" -v "name=$name" -v "email=$email" -v "display=$display" -v "encoded=$encoded" -v "deployment=$deployment" -v "grant_workspace=$grant_workspace" <<'SQL'
 BEGIN;
 SELECT pg_advisory_xact_lock(71189002) AS acquired \gset
 INSERT INTO km.deployment_identity (singleton,mode) VALUES (true,:'deployment') ON CONFLICT DO NOTHING;
@@ -181,10 +182,7 @@ UPDATE km.deployment_identity SET dedicated_tenant=:'organization' WHERE mode='d
 INSERT INTO km.memberships (tenant_id,id,email,name,password_hash,admin)
 VALUES (:'organization',:'member',lower(:'email'),:'display',:'encoded',true);
 SELECT km.seed_identity_roles(:'organization'::uuid) AS seeded \gset
-SELECT :'workspace'='--workspace' AS with_workspace \gset
-\if :with_workspace
-  \ir /km-infra/workspace-grant.sql
-\endif
+\ir /km-infra/workspace-grant.sql
 INSERT INTO km.identity_audit (tenant_id,actor_id,action,resource_id,outcome)
 VALUES (:'organization',:'member','identity.organization-provisioned',:'organization','success');
 COMMIT;
@@ -195,7 +193,7 @@ SQL
 workspace_grant() {
   local organization="${1:-}" email="${2:-}"
   [[ -n "$organization" && -n "$email" ]]
-  db -q -v "organization=$organization" -v "email=$email" <<'SQL'
+  db -q -v "organization=$organization" -v "email=$email" -v grant_workspace=true <<'SQL'
 BEGIN;
 SELECT id AS member FROM km.memberships
 WHERE tenant_id=:'organization' AND email=lower(:'email') AND admin AND state='active' \gset
