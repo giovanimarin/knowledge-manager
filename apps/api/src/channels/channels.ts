@@ -925,9 +925,16 @@ export class Channels {
       }
       if (test) throw new IdentityError(404);
       if (resource === "channel-links") {
+        if (method === "GET" && key === "options" && !test)
+          return (
+            await sql`select id,name,provider from km.channel_installations
+            where tenant_id=${tenant} and active order by name,id limit 100`.execute(
+              tx,
+            )
+          ).rows;
         if (method === "GET" && !key)
           return (
-            await sql`select id,installation_id,provider_subject,expires_at,revoked_at
+            await sql`select id,installation_id,provider_subject,proof_until,expires_at,revoked_at
             from km.channel_links where member_id=${member.id} order by proof_until desc limit 100`.execute(
               tx,
             )
