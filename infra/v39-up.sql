@@ -94,7 +94,7 @@ BEGIN
    organization,plan_kind,
    CASE WHEN plan_kind='trial' THEN now()+interval '14 days' END,
    CASE WHEN plan_kind='trial' THEN 10 ELSE 100 END,
-   CASE WHEN plan_kind='trial' THEN 1073741824 ELSE 52428800 END,
+   CASE WHEN plan_kind='trial' THEN 1000000000 ELSE 52428800 END,
    CASE WHEN plan_kind='trial' THEN 2000 ELSE 0 END,revision
  );
  PERFORM km.seed_identity_roles(organization);

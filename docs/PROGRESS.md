@@ -655,7 +655,7 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 
 - Telas conectadas: diretório e lifecycle global em `?plataforma`, e administração da empresa com colaboradores, convites, concessões, branding e auditoria. Mutações reutilizam autorização e step-up de identidade.
 
-- Provisionamento compartilhado idempotente e convite temporário do primeiro administrador. Trial registra 14 dias, limite de 10 colaboradores e 1 GiB, crédito comercial de 2.000 centavos e termos v1, sem cartão. A quota de colaboradores é verificada na mutação; o upload Wiki usa a quota persistida e recusa trial vencido.
+- Provisionamento compartilhado idempotente e convite temporário do primeiro administrador. Trial registra 14 dias, limite de 10 colaboradores e 1 GB (1.000.000.000 bytes), crédito comercial de 2.000 centavos e termos v1, sem cartão. A quota de colaboradores é verificada na mutação; o upload Wiki usa a quota persistida e recusa trial vencido.
 
 - Interface de provisionamento compartilhado emite link de convite. Administração da empresa exibe plano, limites, crédito inicial e validade. O console chama lifecycle de colaboradores do C1 com confirmação.
 
@@ -670,7 +670,7 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Indicador | Estado |
 | --- | --- |
 | Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
-| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46654838621) no SHA anterior à conversão. Evidências do head no PR #32. |
+| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46655688328) para C7, conversão e flag de onboarding. Evidências do head no PR #32. |
 | Homologação funcional | Pendente para jornada integral e controles operacionais. |
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |

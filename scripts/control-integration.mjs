@@ -103,7 +103,7 @@ try {
   await assert.rejects(
     endpoint(auth, "PATCH", "/v1/platform/tenants/" + tenant + "/quotas", {
       memberLimit: 11,
-      storageBytes: 1073741824,
+      storageBytes: 1000000000,
     }),
     { status: 409 },
   );
@@ -115,7 +115,7 @@ try {
     assert.deepEqual(rows, [
       {
         member_limit: 10,
-        storage_bytes: "1073741824",
+        storage_bytes: "1000000000",
         credit_cents: 2000,
         valid: true,
       },
