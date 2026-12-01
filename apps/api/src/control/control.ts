@@ -167,7 +167,9 @@ export function control(
         const target = id(conversion[1]);
         const { rows } = await sql<{
           changed: boolean;
-        }>`select km.control_convert_trial(${target}::uuid) changed`.execute(tx);
+        }>`select km.control_convert_trial(${target}::uuid) changed`.execute(
+          tx,
+        );
         if (!rows[0]?.changed) throw new IdentityError(409);
         await audit(
           tx,

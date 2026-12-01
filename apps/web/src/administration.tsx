@@ -90,13 +90,18 @@ export function PlatformAdministration({ request }: { request: Request }) {
 
   async function toggleGuide(company: Company) {
     const onboardingGuide = !company.onboarding_guide;
-    if (!window.confirm("Alterar guia inicial de " + company.name + "?")) return;
+    if (!window.confirm("Alterar guia inicial de " + company.name + "?"))
+      return;
     setBusy(true);
     setError("");
     try {
-      await request("/platform/tenants/" + company.tenant_id + "/flags", "PATCH", {
-        onboardingGuide,
-      });
+      await request(
+        "/platform/tenants/" + company.tenant_id + "/flags",
+        "PATCH",
+        {
+          onboardingGuide,
+        },
+      );
       setPage((rows) =>
         rows.map((row) =>
           row.tenant_id === company.tenant_id
@@ -271,7 +276,9 @@ export function PlatformAdministration({ request }: { request: Request }) {
             {company.name} · {company.member_count} ativos · {company.state}{" "}
             {company.state !== "closed" && (
               <button disabled={busy} onClick={() => void toggleGuide(company)}>
-                {company.onboarding_guide ? "Ocultar guia inicial" : "Exibir guia inicial"}
+                {company.onboarding_guide
+                  ? "Ocultar guia inicial"
+                  : "Exibir guia inicial"}
               </button>
             )}
             {company.plan === "trial" && company.state !== "closed" && (

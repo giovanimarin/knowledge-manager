@@ -107,7 +107,8 @@ export function Identity() {
       .catch(() => {});
     void adminRequest<{ onboardingGuide: boolean }>("/organization/features")
       .then(({ onboardingGuide }) => {
-        if (active) setGuideSession(onboardingGuide ? brandingSession : undefined);
+        if (active)
+          setGuideSession(onboardingGuide ? brandingSession : undefined);
       })
       .catch(() => {});
     return () => {

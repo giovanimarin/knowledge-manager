@@ -170,14 +170,20 @@ try {
     const { rows } =
       await sql`select plan,expires_at from km.tenant_entitlements`.execute(tx);
     assert.deepEqual(rows, [{ plan: "standard", expires_at: null }]);
-    const owners =
-      await sql`select id from km.memberships where admin`.execute(tx);
+    const owners = await sql`select id from km.memberships where admin`.execute(
+      tx,
+    );
     assert.ok(owners.rows.some(({ id }) => id === accepted.id));
   });
   assert.deepEqual(
-    await endpoint(auth, "PATCH", "/v1/platform/tenants/" + foreign + "/flags", {
-      onboardingGuide: false,
-    }),
+    await endpoint(
+      auth,
+      "PATCH",
+      "/v1/platform/tenants/" + foreign + "/flags",
+      {
+        onboardingGuide: false,
+      },
+    ),
     { onboardingGuide: false },
   );
   assert.deepEqual(
