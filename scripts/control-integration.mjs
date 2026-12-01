@@ -30,6 +30,12 @@ async function session(tenant, member, step = true) {
 
 try {
   process.env.KM_PLATFORM_OPERATORS = organization + "/" + operator;
+  await db.inTenant(organization, (tx) =>
+    sql`update km.memberships set totp_secret='disposable-fixture'
+      where tenant_id=${organization} and id=${operator} and totp_secret is null`.execute(
+      tx,
+    ),
+  );
   const auth = await session(organization, operator);
   const weak = await session(organization, operator, false);
   const foreignId = await db.inTenant(foreign, async (tx) => {
