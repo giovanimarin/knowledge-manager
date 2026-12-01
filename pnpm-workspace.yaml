@@ -18,3 +18,4 @@ minimumReleaseAgeExclude:
 overrides:
   protobufjs: 8.8.1
   mermaid>katex: 0.18.2
+  cross-spawn: 7.1.0
