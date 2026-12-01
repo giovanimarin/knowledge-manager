@@ -85,6 +85,16 @@ export function Identity() {
       call<T>(path, method, data, notificationToken),
     [notificationToken],
   );
+  const [branding, setBranding] = useState<{ session: string; label: string; accent: string }>();
+  const brandingSession = credentials?.sessionId;
+  useEffect(() => {
+    if (!brandingSession) return;
+    let active = true;
+    void adminRequest<{ label: string; accent: string }>("/organization/branding").then((brand) => {
+      if (active) setBranding({ session: brandingSession, ...brand });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [adminRequest, brandingSession]);
   const [profile, setProfile] = useState<Profile>();
   const onboarding = !profile || (profile.mfaRequired && !profile.mfaEnrolled);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -495,7 +505,7 @@ export function Identity() {
                 )}
               </nav>
               {workspace === "company" ? (
-                <CompanyAdministration request={adminRequest} key={credentials.sessionId} />
+                <CompanyAdministration request={adminRequest} key={credentials.sessionId} onBranding={(brand) => setBranding({ session: credentials.sessionId, ...brand })} />
               ) : workspace === "notifications" ? (
                 <Notifications
                   key={credentials.sessionId}
@@ -582,6 +592,9 @@ export function Identity() {
         )}
       <header className="km-header">
         <Brand />
+        {!onboarding && branding && branding.session === brandingSession && (
+          <span style={{ borderInlineStart: "3px solid " + branding.accent, paddingInlineStart: "0.75rem" }}>{branding.label}</span>
+        )}
       </header>
       {content}
       {!credentials && <a href="?demo">Abrir demonstração</a>}

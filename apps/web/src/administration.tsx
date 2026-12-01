@@ -165,7 +165,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
   );
 }
 
-export function CompanyAdministration({ request }: { request: Request }) {
+export function CompanyAdministration({ request, onBranding }: { request: Request; onBranding: (branding: Branding) => void }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
@@ -293,6 +293,7 @@ export function CompanyAdministration({ request }: { request: Request }) {
             accent: data.get("accent"),
           });
           setBrand(result);
+          onBranding(result);
         })}>
           <label>Nome exibido <input name="label" defaultValue={brand.label} required maxLength={80} /></label>
           <label>Cor <input type="color" name="accent" defaultValue={brand.accent} /></label>
