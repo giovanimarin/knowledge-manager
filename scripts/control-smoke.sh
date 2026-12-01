@@ -32,4 +32,11 @@ mapfile -t fixture < <(node -e '
 ' "$operator" "$foreign")
 bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
 bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
+grants="$(compose exec -T db psql -XAtq -v ON_ERROR_STOP=1 -U km_bootstrap -d km \
+  -v "tenant=${fixture[0]}" -v "member=${fixture[1]}" <<'SQL'
+SELECT count(*) FROM km.identity_grants
+WHERE tenant_id=:'tenant' AND member_id=:'member' AND effect='allow';
+SQL
+)"
+[[ "$grants" == 3 ]]
 compose exec -T -e KM_EXECUTION_CLASS=disposable-smoke api node - "${fixture[@]}" < scripts/control-integration.mjs

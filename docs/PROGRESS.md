@@ -715,7 +715,7 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 
 ### FR-01A
 
-- W01: o perfil administrativo original governa identidade, enquanto a criação de espaço requer concessão de conteúdo. O bootstrap local aceita `--workspace` para atribuir os papéis existentes explicitamente. Em empresas existentes, a administração pode fazer a mesma concessão. A regressão no navegador cobre 404 sem acesso, sucesso e persistência após novo carregamento.
+- W01: o perfil administrativo original governa identidade, enquanto a criação de espaço requer concessão de conteúdo. O bootstrap local aceita `--workspace` para atribuir os papéis existentes explicitamente. Para administradores locais existentes, `workspace-grant` aplica as concessões com auditoria e preserva a regra de delegação da API. A regressão no navegador cobre 404 sem acesso, sucesso e persistência após novo carregamento.
 - W02: regressão de criação, edição, publicação e pesquisa pela Wiki. Revisão, publicação imutável e indexação são exercitadas pelo smoke existente de editor e ingestão.
 - W03: o smoke C4/C5 verifica recuperação, citações autorizadas e revogação no chat persistido. A prova de geração do smoke é uma fixture isolada. O modelo real precisa de evidência separada.
 - Instalação e integração: `make setup`, bootstrap documentado e smoke do Foundation. Os ensaios descartáveis cobrem C1, Wiki, colaboração, fontes, RAG, chat, OIDC/SAML e adaptadores WhatsApp/Teams. Credenciais reais e gates externos ficam para homologação.
@@ -730,4 +730,12 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 | Canais | Instalação, validação, ativação condicionada, notificações e preferências. |
 | Administração | Colaboradores, grupos, papéis, credenciais de serviço, SSO, branding, auditoria e console de plataforma. |
 
-Homologação externa, segurança em ambiente real e prontidão produtiva continuam pendentes. PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem em stand-by.
+| Indicador | Evidência ou estado |
+| --- | --- |
+| Implementação | Consolidação e recuperação de acesso W01, W02 integrado e W03 pelo contrato existente. |
+| Automação essencial | Browser Wiki, smoke de instalação/autorização e três checks Foundation no PR #33. |
+| Homologação funcional | Cobertura descartável. Jornada de ambiente real reservada ao FR-01C. |
+| Segurança real | Gates e credenciais reais pendentes. |
+| Prontidão produtiva | Aceite e entrega instalável reservados a FR-01C e FR-01D. |
+
+PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem em stand-by.
