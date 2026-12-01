@@ -202,6 +202,26 @@ try {
   const space = await post("/wiki/spaces", auth, { title: "Onboarding C7" });
   assert.ok(space.ok, "create onboarding space: " + space.status);
   const { id: spaceId } = await space.json();
+  const page = await post("/wiki/pages", auth, {
+    spaceId,
+    title: "Onboarding export",
+    content: "Disposable document",
+  });
+  assert.ok(page.ok, "create export document: " + page.status);
+  const archive = await post("/wiki/export-jobs", auth, {
+    spaceId,
+    format: "zip",
+  });
+  assert.ok(archive.ok, "create ZIP job: " + archive.status);
+  const { id: archiveId } = await archive.json();
+  const archiveUrl = "http://127.0.0.1:3000/v1/wiki/export-jobs/" + archiveId;
+  const download = (authorization) =>
+    fetch(archiveUrl, { headers: { authorization } });
+  assert.equal((await download(foreignAuth)).status, 404);
+  const authorizedExport = await download(auth);
+  assert.ok(authorizedExport.ok);
+  const exported = await authorizedExport.json();
+  assert.ok(exported.files.some((file) => file.filename.endsWith(".zip")));
   const source = { spaceId, title: "Onboarding source" };
   assert.ok(!(await post("/ingestion/sources", foreignAuth, source)).ok);
   assert.ok((await post("/ingestion/sources", auth, source)).ok);
