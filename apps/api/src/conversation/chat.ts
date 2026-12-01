@@ -278,7 +278,11 @@ export class Chat {
     await this.feedback(store, record, value);
   }
 
-  private async feedback(store: EditorStore, record: Turn, value: "helpful" | "unhelpful") {
+  private async feedback(
+    store: EditorStore,
+    record: Turn,
+    value: "helpful" | "unhelpful",
+  ) {
     await sql`update km.conversation_turns set feedback=${value} where id=${record.id}`.execute(
       store.tx,
     );

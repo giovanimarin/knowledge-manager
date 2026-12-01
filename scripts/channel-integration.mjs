@@ -476,7 +476,9 @@ try {
     await sql`update km.channel_installations set provider='whatsapp',credential=${credential}
       where id=${installation}`.execute(tx);
     await sql`update km.channel_links set provider_subject=null,proof_digest=${digest(proof)},
-      proof_until=now()+interval '5 minutes',expires_at=null where id=${link}`.execute(tx);
+      proof_until=now()+interval '5 minutes',expires_at=null where id=${link}`.execute(
+      tx,
+    );
   });
   const requests = [];
   const meta = new Channels(new Sessions(db), {
@@ -502,16 +504,25 @@ try {
     text: { body },
   });
   const sendHook = (value) => {
-    const body = Buffer.from(JSON.stringify({
-      object: "whatsapp_business_account",
-      entry: [{
-        id: "123",
-        changes: [{ field: "messages", value: {
-          metadata: { phone_number_id: "456" },
-          ...value,
-        } }],
-      }],
-    }));
+    const body = Buffer.from(
+      JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "123",
+            changes: [
+              {
+                field: "messages",
+                value: {
+                  metadata: { phone_number_id: "456" },
+                  ...value,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
     const signed = createHmac("sha256", metaSecret).update(body).digest("hex");
     return meta.receive(tenant, installation, body, {
       "x-hub-signature-256": "sha256=" + signed,
@@ -529,12 +540,14 @@ try {
   const outbound = requests[0];
   assert.equal(outbound.to, metaSubject);
   await sendHook({
-    statuses: [{
-      id: "wamid.outbound",
-      recipient_id: metaSubject,
-      status: "read",
-      biz_opaque_callback_data: outbound.biz_opaque_callback_data,
-    }],
+    statuses: [
+      {
+        id: "wamid.outbound",
+        recipient_id: metaSubject,
+        status: "read",
+        biz_opaque_callback_data: outbound.biz_opaque_callback_data,
+      },
+    ],
   });
   const state = await scoped((tx) =>
     sql`select provider_status from km.channel_outbox
@@ -550,7 +563,9 @@ try {
   assert.deepEqual(feedback.rows, [{ feedback: "helpful" }]);
   await scoped((tx) =>
     sql`update km.channel_inbox set provider_occurred_at=now()-interval '25 hours'
-      where installation_id=${installation} and provider_occurred_at is not null`.execute(tx),
+      where installation_id=${installation} and provider_occurred_at is not null`.execute(
+      tx,
+    ),
   );
   await sendHook({
     messages: [
@@ -560,7 +575,9 @@ try {
   assert.equal(await meta.delivery.processNext(tenant), true);
   assert.equal(await meta.delivery.sendNext(tenant), true);
   assert.equal(requests.length, 1);
-  console.log("PKG-10: desafio, lotes, vínculo, janela e recibo Meta aprovados");
+  console.log(
+    "PKG-10: desafio, lotes, vínculo, janela e recibo Meta aprovados",
+  );
 } finally {
   try {
     await remove(tenant);

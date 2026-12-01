@@ -46,10 +46,14 @@ export class IdentityController {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
     const approvedWhatsApp = new Set(
-      (process.env.KM_WHATSAPP_G4_INSTALLATIONS ?? "").split(/\s*,\s*/).filter(Boolean),
+      (process.env.KM_WHATSAPP_G4_INSTALLATIONS ?? "")
+        .split(/\s*,\s*/)
+        .filter(Boolean),
     );
     const approvedTemplates = new Set(
-      (process.env.KM_WHATSAPP_APPROVED_TEMPLATES ?? "").split(/\s*,\s*/).filter(Boolean),
+      (process.env.KM_WHATSAPP_APPROVED_TEMPLATES ?? "")
+        .split(/\s*,\s*/)
+        .filter(Boolean),
     );
     this.channels = new Channels(
       sessions,

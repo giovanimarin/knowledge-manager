@@ -20,7 +20,8 @@ export type ChannelMedia = {
   contentType: string;
   bytes: Buffer;
 };
-export type Outcome = "sent" | "denied" | "retry" | "uncertain" | "credential_rejected";
+export type Outcome =
+  "sent" | "denied" | "retry" | "uncertain" | "credential_rejected";
 
 export class ChannelCredentialRejected extends Error {}
 
@@ -73,7 +74,14 @@ async function suspendCredential(
   if (!suspended.rows.length) return;
   await sql`update km.channel_links set revoked_at=clock_timestamp()
     where installation_id=${installation} and revoked_at is null`.execute(tx);
-  await audit(tx, tenant, null, "channel.credential.rejected", "success", installation);
+  await audit(
+    tx,
+    tenant,
+    null,
+    "channel.credential.rejected",
+    "success",
+    installation,
+  );
   await sql`select km.record_channel_notice(m.tenant_id,m.id,
     'channel-credential:'||${installation}||':'||${generation}::text,'security',true,null)
     from km.memberships m where m.admin and m.state='active'`.execute(tx);
@@ -382,7 +390,12 @@ export class ChannelDelivery {
       }
       await sql`release savepoint channel_send`.execute(tx);
       if (outcome === "credential_rejected") {
-        await suspendCredential(tx, tenant, row.installation_id, row.generation);
+        await suspendCredential(
+          tx,
+          tenant,
+          row.installation_id,
+          row.generation,
+        );
         outcome = "denied";
       }
       const state =

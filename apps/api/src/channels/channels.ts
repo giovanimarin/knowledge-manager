@@ -31,7 +31,10 @@ export type ChannelEvent = {
   text: string;
   direct?: boolean;
   occurredAt?: number;
-  receipt?: { deliveryId: string; status: "accepted" | "delivered" | "read" | "failed" };
+  receipt?: {
+    deliveryId: string;
+    status: "accepted" | "delivered" | "read" | "failed";
+  };
 };
 
 // Only registered server-side adapters may produce verified events.
@@ -43,7 +46,11 @@ export interface ChannelAdapter {
   ): Promise<ChannelEvent | ChannelEvent[]>;
   challenge?(query: URLSearchParams, credential: string): string;
   validateCredential?(credential: string): void;
-  sendTemplate?(credential: string, destination: string, immutableKey: string): Promise<Outcome>;
+  sendTemplate?(
+    credential: string,
+    destination: string,
+    immutableKey: string,
+  ): Promise<Outcome>;
   test(credential: string): Promise<void>;
   fetchAttachment?(
     credential: string,
@@ -132,8 +139,11 @@ export class Channels {
                 ).rows.length > 0,
             );
             if (!open) {
-              if (!notification || !adapter.sendTemplate ||
-                !this.approvedTemplates?.has(tenant + "/" + installation))
+              if (
+                !notification ||
+                !adapter.sendTemplate ||
+                !this.approvedTemplates?.has(tenant + "/" + installation)
+              )
                 return "denied";
               return adapter.sendTemplate(credential, destination, key);
             }
@@ -257,7 +267,11 @@ export class Channels {
     );
   }
 
-  async challenge(tenant: string, installation: string, query: URLSearchParams) {
+  async challenge(
+    tenant: string,
+    installation: string,
+    query: URLSearchParams,
+  ) {
     tenant = id(tenant);
     installation = id(installation);
     const config = await this.installation(tenant, installation, false);
@@ -292,9 +306,9 @@ export class Channels {
     if (events.length > 100) throw new IdentityError(400);
     for (const event of events) {
       string(event.providerEventId, 240);
-    if (event.providerEventId.startsWith("km-notification:"))
-      throw new IdentityError(400);
-    string(event.senderRef, 240);
+      if (event.providerEventId.startsWith("km-notification:"))
+        throw new IdentityError(400);
+      string(event.senderRef, 240);
       string(event.threadId, 240);
     }
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
@@ -313,25 +327,27 @@ export class Channels {
         ${event.occurredAt === undefined ? null : new Date(event.occurredAt)})
         on conflict do nothing returning provider_event_id`.execute(tx);
         if (saved.rows.length) inserted = true;
-      if (saved.rows.length && event.type === "link")
-        await this.claim(tx, tenant, installation, event);
-      if (saved.rows.length && event.type === "receipt") {
-        const receipt = event.receipt;
-        if (
-          !receipt ||
-          !["accepted", "delivered", "read", "failed"].includes(receipt.status)
-        )
-          throw new IdentityError(400);
-        const delivery = id(receipt.deliveryId);
-        if (receipt.status === "failed") {
-          // A failure receipt has no attempt identifier. It cannot prove that
-          // an uncertain delivery with this stable key is safe to resend.
-          await sql`update km.channel_outbox set provider_status='failed'
+        if (saved.rows.length && event.type === "link")
+          await this.claim(tx, tenant, installation, event);
+        if (saved.rows.length && event.type === "receipt") {
+          const receipt = event.receipt;
+          if (
+            !receipt ||
+            !["accepted", "delivered", "read", "failed"].includes(
+              receipt.status,
+            )
+          )
+            throw new IdentityError(400);
+          const delivery = id(receipt.deliveryId);
+          if (receipt.status === "failed") {
+            // A failure receipt has no attempt identifier. It cannot prove that
+            // an uncertain delivery with this stable key is safe to resend.
+            await sql`update km.channel_outbox set provider_status='failed'
             where id=${delivery} and installation_id=${installation}
               and generation=${config.generation} and destination=${event.senderRef} and state='sent'
               and provider_status='accepted'`.execute(tx);
-        } else {
-          await sql`update km.channel_outbox set provider_status=${receipt.status},
+          } else {
+            await sql`update km.channel_outbox set provider_status=${receipt.status},
             state='sent',payload='',send_fence=null,send_until=null,
             finished_at=coalesce(finished_at,clock_timestamp())
             where id=${delivery} and installation_id=${installation}
@@ -341,10 +357,10 @@ export class Channels {
               and (provider_status is null
                 or (provider_status in ('accepted','failed') and ${receipt.status}<>'accepted')
                 or (provider_status='delivered' and ${receipt.status}='read'))`.execute(
-            tx,
-          );
+              tx,
+            );
+          }
         }
-      }
       }
       return { accepted: true, duplicate: !inserted };
     });

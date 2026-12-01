@@ -3,7 +3,8 @@ import { chmod } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
 const socket = process.argv[2];
-if (!socket || !isAbsolute(socket)) throw new Error("Informe um socket absoluto");
+if (!socket || !isAbsolute(socket))
+  throw new Error("Informe um socket absoluto");
 const limit = 2 * 1024 * 1024;
 
 export function metaDestination(value, method) {
@@ -18,7 +19,9 @@ export function metaDestination(value, method) {
   if (
     url.origin === "https://graph.facebook.com" &&
     ((method === "GET" &&
-      /^\/v\d{2}\.0\/\d{1,32}(?:\/(phone_numbers|message_templates))?$/.test(url.pathname)) ||
+      /^\/v\d{2}\.0\/\d{1,32}(?:\/(phone_numbers|message_templates))?$/.test(
+        url.pathname,
+      )) ||
       (method === "POST" &&
         /^\/v\d{2}\.0\/\d{1,32}\/(messages|media)$/.test(url.pathname) &&
         !url.search))
@@ -35,9 +38,17 @@ export function metaDestination(value, method) {
 
 const server = createServer(async (incoming, outgoing) => {
   outgoing.setHeader("Cache-Control", "no-store");
-  const url = metaDestination(incoming.headers["x-km-meta-url"], incoming.method);
+  const url = metaDestination(
+    incoming.headers["x-km-meta-url"],
+    incoming.method,
+  );
   const auth = incoming.headers.authorization;
-  if (incoming.url !== "/" || !url || typeof auth !== "string" || !/^Bearer [^ ]+$/.test(auth)) {
+  if (
+    incoming.url !== "/" ||
+    !url ||
+    typeof auth !== "string" ||
+    !/^Bearer [^ ]+$/.test(auth)
+  ) {
     outgoing.writeHead(403).end();
     return;
   }
@@ -74,9 +85,11 @@ const server = createServer(async (incoming, outgoing) => {
       }
       chunks.push(chunk);
     }
-    outgoing.writeHead(response.status, {
-      "Content-Type": response.headers.get("content-type") ?? "",
-    }).end(Buffer.concat(chunks));
+    outgoing
+      .writeHead(response.status, {
+        "Content-Type": response.headers.get("content-type") ?? "",
+      })
+      .end(Buffer.concat(chunks));
   } catch {
     if (!outgoing.headersSent) outgoing.writeHead(502).end();
     else outgoing.destroy();

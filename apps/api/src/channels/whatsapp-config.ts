@@ -35,7 +35,10 @@ export function whatsappCredential(raw: string): WhatsAppCredential {
     const template = input(value.notificationTemplate);
     const name = string(template.name, 128);
     const language = string(template.language, 8);
-    if (!/^[a-z0-9_]+$/.test(name) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language))
+    if (
+      !/^[a-z0-9_]+$/.test(name) ||
+      !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language)
+    )
       throw new IdentityError(400);
     notificationTemplate = { name, language };
   }

@@ -48,11 +48,18 @@ export class WhatsApp implements ChannelAdapter {
     });
     if (!response.ok) throw new IdentityError(409);
     const result = input(await response.json());
-    if (!Array.isArray(result.data) || !result.data.some((entry) => {
-      const item = input(entry);
-      return item.name === template.name &&
-        item.language === template.language && item.status === "APPROVED";
-    })) throw new IdentityError(409);
+    if (
+      !Array.isArray(result.data) ||
+      !result.data.some((entry) => {
+        const item = input(entry);
+        return (
+          item.name === template.name &&
+          item.language === template.language &&
+          item.status === "APPROVED"
+        );
+      })
+    )
+      throw new IdentityError(409);
   }
 
   sendTemplate(value: string, destination: string, delivery: string) {
@@ -100,7 +107,10 @@ export class WhatsApp implements ChannelAdapter {
       throw new IdentityError(400);
     }
     const root = input(decoded);
-    if (root.object !== "whatsapp_business_account" || !Array.isArray(root.entry))
+    if (
+      root.object !== "whatsapp_business_account" ||
+      !Array.isArray(root.entry)
+    )
       throw new IdentityError(400);
     const events: ChannelEvent[] = [];
     let installationMatched = false;
@@ -112,7 +122,8 @@ export class WhatsApp implements ChannelAdapter {
         const change = input(candidate);
         if (change.field !== "messages") continue;
         const body = input(change.value);
-        if (input(body.metadata).phone_number_id !== credential.phoneId) continue;
+        if (input(body.metadata).phone_number_id !== credential.phoneId)
+          continue;
         installationMatched = true;
         for (const item of Array.isArray(body.messages) ? body.messages : []) {
           const event = normalizedMessage(input(item));
@@ -147,7 +158,8 @@ export class WhatsApp implements ChannelAdapter {
       identifier + "?" + query,
       { signal },
     );
-    if (await credentialRejected(response)) throw new ChannelCredentialRejected();
+    if (await credentialRejected(response))
+      throw new ChannelCredentialRejected();
     if (!response.ok) throw new IdentityError(502);
     const meta = input(await response.json());
     const providerType = string(meta.mime_type, 80);
@@ -298,7 +310,9 @@ export class WhatsApp implements ChannelAdapter {
         return (await credentialRejected(response))
           ? ("credential_rejected" as const)
           : ("denied" as const);
-      const result = (await response.json()) as { messages?: { id?: string }[] };
+      const result = (await response.json()) as {
+        messages?: { id?: string }[];
+      };
       return typeof result.messages?.[0]?.id === "string"
         ? ("sent" as const)
         : ("uncertain" as const);
@@ -308,7 +322,9 @@ export class WhatsApp implements ChannelAdapter {
   }
 }
 
-function normalizedMessage(message: Record<string, unknown>): ChannelEvent | null {
+function normalizedMessage(
+  message: Record<string, unknown>,
+): ChannelEvent | null {
   const senderRef = metaId(message.from);
   const providerEventId = string(message.id, 220);
   const timestamp = string(message.timestamp, 12);
@@ -329,24 +345,35 @@ function normalizedMessage(message: Record<string, unknown>): ChannelEvent | nul
       return { ...common, type: "link", text: proof[1]!, attachmentRefs: [] };
     if (text === "/util" || text === "/nao-util") {
       const feedback = text === "/util" ? "helpful" : "unhelpful";
-      return { ...common, type: "action", text: "feedback:" + feedback, attachmentRefs: [] };
+      return {
+        ...common,
+        type: "action",
+        text: "feedback:" + feedback,
+        attachmentRefs: [],
+      };
     }
     const type = /^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text)
       ? "action"
       : "message";
     return { ...common, type, text: text.slice(0, 1000), attachmentRefs: [] };
   }
-  if (message.type === "image" || message.type === "document" || message.type === "audio") {
+  if (
+    message.type === "image" ||
+    message.type === "document" ||
+    message.type === "audio"
+  ) {
     const media = input(message[message.type]);
     const reference = metaId(media.id);
-    const text = typeof media.caption === "string" ? media.caption.slice(0, 1000) : "";
+    const text =
+      typeof media.caption === "string" ? media.caption.slice(0, 1000) : "";
     return { ...common, type: "message", text, attachmentRefs: [reference] };
   }
   if (message.type === "interactive") {
     const interactive = input(message.interactive);
     if (interactive.type !== "button_reply") return null;
     const text = string(input(interactive.button_reply).id, 200);
-    if (!/^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text)) return null;
+    if (!/^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text))
+      return null;
     return { ...common, type: "action", text, attachmentRefs: [] };
   }
   return null;
@@ -363,12 +390,19 @@ function mediaExtension(contentType: string) {
   ]).get(contentType);
 }
 
-function normalizedReceipt(status: Record<string, unknown>): ChannelEvent | null {
+function normalizedReceipt(
+  status: Record<string, unknown>,
+): ChannelEvent | null {
   const key = status.biz_opaque_callback_data;
   if (typeof key !== "string" || !uuid.test(key)) return null;
   const destination = metaId(status.recipient_id);
   const state = status.status === "sent" ? "accepted" : status.status;
-  if (state !== "accepted" && state !== "delivered" && state !== "read" && state !== "failed")
+  if (
+    state !== "accepted" &&
+    state !== "delivered" &&
+    state !== "read" &&
+    state !== "failed"
+  )
     return null;
   const providerId = string(status.id, 180);
   return {

@@ -28,13 +28,18 @@ test("Meta configuration validates the phone against its account", async () => {
       calls.length === 1
         ? {
             data: [{ id: "999" }],
-            paging: { next: "https://invalid.example", cursors: { after: "x" } },
+            paging: {
+              next: "https://invalid.example",
+              cursors: { after: "x" },
+            },
           }
         : { data: [{ id: credential.phoneId }] },
     );
   }, credential);
   assert.equal(calls.length, 2);
-  assert.ok(calls.every((url) => url.startsWith("https://graph.facebook.com/")));
+  assert.ok(
+    calls.every((url) => url.startsWith("https://graph.facebook.com/")),
+  );
   await assert.rejects(
     verifyWhatsAppAccount(async () => Response.json({ data: [] }), credential),
     { status: 409 },
@@ -49,7 +54,10 @@ function webhook(value, account = "123") {
         {
           id: account,
           changes: [
-            { field: "messages", value: { metadata: { phone_number_id: "456" }, ...value } },
+            {
+              field: "messages",
+              value: { metadata: { phone_number_id: "456" }, ...value },
+            },
           ],
         },
       ],
@@ -75,14 +83,28 @@ test("Meta authenticates the exact webhook bytes and scopes batched events", asy
   const timestamp = String(Math.floor(Date.now() / 1000));
   const data = {
     messages: [
-      { id: "wamid.1", from: "5511999999999", type: "text", timestamp,
-        text: { body: "/vincular " + "a".repeat(43) } },
-      { id: "wamid.2", from: "5511999999999", type: "document", timestamp,
-        document: { id: "1234" } },
+      {
+        id: "wamid.1",
+        from: "5511999999999",
+        type: "text",
+        timestamp,
+        text: { body: "/vincular " + "a".repeat(43) },
+      },
+      {
+        id: "wamid.2",
+        from: "5511999999999",
+        type: "document",
+        timestamp,
+        document: { id: "1234" },
+      },
     ],
     statuses: [
-      { id: "wamid.3", recipient_id: "5511999999999", status: "read",
-        biz_opaque_callback_data: key },
+      {
+        id: "wamid.3",
+        recipient_id: "5511999999999",
+        status: "read",
+        biz_opaque_callback_data: key,
+      },
     ],
   };
   const [bytes, headers] = webhook(data);
@@ -106,7 +128,8 @@ test("Meta Graph dispatch distinguishes retryable rejection and unknown acceptan
     calls.push([url, JSON.parse(options.body)]);
     if (calls.length === 1) return new Response(null, { status: 429 });
     if (calls.length === 2) throw new Error("connection interrupted");
-    if (calls.length === 3) return Response.json({ error: { code: 190 } }, { status: 400 });
+    if (calls.length === 3)
+      return Response.json({ error: { code: 190 } }, { status: 400 });
     return Response.json({ messages: [{ id: "wamid.1" }] });
   });
   for (const outcome of ["retry", "uncertain", "credential_rejected", "sent"]) {
@@ -127,16 +150,26 @@ test("Meta media download verifies origin, checksum and size", async () => {
     assert.equal(options.redirect, "error");
     if (String(url).startsWith("https://graph.facebook.com/")) {
       return Response.json({
-        id: "1234", mime_type: "application/pdf",
-        sha256, file_size: bytes.length, url: target,
+        id: "1234",
+        mime_type: "application/pdf",
+        sha256,
+        file_size: bytes.length,
+        url: target,
       });
     }
     return new Response(bytes);
   });
-  const received = await adapter.fetchAttachment(raw, "1234", AbortSignal.timeout(1000));
+  const received = await adapter.fetchAttachment(
+    raw,
+    "1234",
+    AbortSignal.timeout(1000),
+  );
   assert.deepEqual(received.bytes, bytes);
   target = "https://invalid.example/media";
-  await assert.rejects(adapter.fetchAttachment(raw, "1234", AbortSignal.timeout(1000)), {
-    status: 403,
-  });
+  await assert.rejects(
+    adapter.fetchAttachment(raw, "1234", AbortSignal.timeout(1000)),
+    {
+      status: 403,
+    },
+  );
 });
