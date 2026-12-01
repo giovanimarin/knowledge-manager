@@ -110,6 +110,9 @@ export class Teams implements ChannelAdapter {
     // A collective activity does not prove the complete recipient roster.
     if (conversation.conversationType !== "personal" || conversation.isGroup === true)
       return [];
+    const occurredAt = Date.parse(string(activity.timestamp, 80));
+    if (!Number.isFinite(occurredAt) || occurredAt > Date.now() + 300000)
+      throw new IdentityError(400);
     const senderRef = string(input(activity.from).id, 200);
     const threadId = string(conversation.id, 220);
     const providerEventId = string(activity.id, 240);
@@ -124,6 +127,7 @@ export class Teams implements ChannelAdapter {
       threadId,
       direct: true,
       route,
+      occurredAt,
       attachmentRefs: [],
     };
     if (activity.type === "installationUpdate" && activity.action === "remove")

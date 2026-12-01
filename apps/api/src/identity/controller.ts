@@ -1,3 +1,4 @@
+import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
 import { WhatsApp } from "../channels/whatsapp.js";
 import { Federation } from "../federation/federation.js";
@@ -55,11 +56,15 @@ export class IdentityController {
         .split(/\s*,\s*/)
         .filter(Boolean),
     );
+    const approvedTeams = new Set(
+      (process.env.KM_TEAMS_G4_INSTALLATIONS ?? "").split(/\s*,\s*/).filter(Boolean),
+    );
     this.channels = new Channels(
       sessions,
-      { whatsapp: new WhatsApp() },
+      { whatsapp: new WhatsApp(), teams: new Teams() },
       approvedWhatsApp,
       approvedTemplates,
+      approvedTeams,
     );
     this.federation = new Federation(sessions);
   }
