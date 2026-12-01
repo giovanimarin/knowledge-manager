@@ -20,6 +20,11 @@ type Entitlements = {
   storage_bytes: string;
   credit_cents: number;
 };
+type SecurityPolicy = {
+  session_limit: number;
+  require_mfa: boolean;
+};
+
 type Branding = { label: string; accent: string };
 type Event = {
   id: string;
@@ -247,6 +252,7 @@ export function CompanyAdministration({
   const [roles, setRoles] = useState<Role[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
+  const [security, setSecurity] = useState<SecurityPolicy>();
   const [events, setEvents] = useState<Event[]>([]);
   const [proof, setProof] = useState("");
   const [error, setError] = useState("");
@@ -260,13 +266,15 @@ export function CompanyAdministration({
       request<Role[]>("/roles"),
       request<Branding>("/organization/branding"),
       request<Entitlements | null>("/organization/entitlements"),
+      request<SecurityPolicy>("/organization/security").catch(() => undefined),
     ]).then(
-      ([people, permissions, appearance, limits]) => {
+      ([people, permissions, appearance, limits, configuration]) => {
         if (!current) return;
         setMembers(people);
         setRoles(permissions);
         setBrand(appearance);
         setEntitlements(limits);
+        setSecurity(configuration);
       },
       () => {
         if (current) setError(failure);
@@ -303,6 +311,43 @@ export function CompanyAdministration({
   return (
     <section aria-label="Administração da empresa">
       <h2>Administração da empresa</h2>
+      {security && (
+        <form
+          onSubmit={(event) =>
+            submit(event, async (fields) => {
+              await request("/organization/security", "PATCH", {
+                sessionLimit: Number(fields.get("sessionLimit")),
+                requireMfa: fields.has("requireMfa"),
+              });
+              setSecurity(
+                await request<SecurityPolicy>("/organization/security"),
+              );
+            })
+          }
+        >
+          <h3>Política de acesso</h3>
+          <label>
+            Sessões simultâneas por colaborador
+            <input
+              name="sessionLimit"
+              type="number"
+              min={1}
+              max={50}
+              defaultValue={security.session_limit}
+              required
+            />
+          </label>
+          <label>
+            <input
+              name="requireMfa"
+              type="checkbox"
+              defaultChecked={security.require_mfa}
+            />
+            Exigir autenticação em dois fatores
+          </label>
+          <button disabled={busy}>Salvar política</button>
+        </form>
+      )}
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
       {entitlements && (
