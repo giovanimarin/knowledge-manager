@@ -586,3 +586,5 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - Conversação: texto segue para a outbox C6 e é enviado pela Graph API oficial. Janela de atendimento de 24 horas usa o horário autenticado da Meta e a geração vigente. Timeout ou 5xx deixa resultado incerto. Nenhum template tarifável foi habilitado.
 
 - Mídia e estados: metadados vinculados ao número, download autenticado em origem restrita com tamanho e checksum, upload oficial e entrega pelo C6. Recibos Meta autenticados conciliam pela chave opaca e pelo destinatário; falha incerta não vira retry automático.
+
+- G4: a integração oficial é registrada. Ativação exige instalação explicitamente aprovada no deployment (`KM_WHATSAPP_G4_INSTALLATIONS`, em pares `tenant/installation`), MFA de step-up e revalidação Graph. A lista padrão vazia bloqueia tráfego externo no processo real.

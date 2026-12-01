@@ -45,7 +45,14 @@ export class IdentityController {
   constructor(@Inject(Sessions) private readonly sessions: Sessions) {
     this.management = new Management(sessions);
     this.chat = new Chat(sessions);
-    this.channels = new Channels(sessions, { whatsapp: new WhatsApp() });
+    const approvedWhatsApp = new Set(
+      (process.env.KM_WHATSAPP_G4_INSTALLATIONS ?? "").split(/\s*,\s*/).filter(Boolean),
+    );
+    this.channels = new Channels(
+      sessions,
+      { whatsapp: new WhatsApp() },
+      approvedWhatsApp,
+    );
     this.federation = new Federation(sessions);
   }
 

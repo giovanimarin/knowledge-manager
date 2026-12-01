@@ -90,6 +90,7 @@ export class Channels {
     private readonly adapters: Readonly<
       Partial<Record<Provider, ChannelAdapter>>
     > = {},
+    private readonly approvedWhatsApp?: ReadonlySet<string>,
   ) {
     this.delivery = new ChannelDelivery(
       sessions.dependencies,
@@ -180,7 +181,8 @@ export class Channels {
   readonly delivery: ChannelDelivery;
 
   start() {
-    if (!Object.keys(this.adapters).length) return () => {};
+    if (!Object.keys(this.adapters).length || this.approvedWhatsApp?.size === 0)
+      return () => {};
     let stopped = false;
     let timer: NodeJS.Timeout | undefined;
     const drain = async () => {
@@ -233,7 +235,8 @@ export class Channels {
           }>`
         select i.provider,i.generation,i.credential from km.channel_installations i
         join km.organizations o on o.tenant_id=i.tenant_id
-        where i.id=${installation} and (not ${active} or i.active) and o.state='active'`.execute(
+        where i.id=${installation} and (not ${active} or i.active) and o.state='active'
+          and (not ${active} or i.provider<>'whatsapp' or ${this.approvedWhatsApp === undefined || this.approvedWhatsApp.has(tenant + "/" + installation)})`.execute(
             tx,
           )
         ).rows[0],
@@ -734,10 +737,21 @@ export class Channels {
         }
         if (test || !["PATCH", "DELETE"].includes(method))
           throw new IdentityError(404);
-        // Availability of a protocol adapter alone cannot enable external delivery.
-        if (body.active === true) throw new IdentityError(409);
-        if (body.active !== undefined && body.active !== false)
+        if (body.active !== undefined && typeof body.active !== "boolean")
           throw new IdentityError(400);
+        const activate = method === "PATCH" && body.active === true;
+        if (
+          activate &&
+          (record.provider !== "whatsapp" ||
+            !this.approvedWhatsApp?.has(tenant + "/" + installation) ||
+            !adapter ||
+            body.credential !== undefined)
+        )
+          throw new IdentityError(409);
+        if (activate)
+          await adapter?.test(
+            await unseal(record.credential, channelKey(tenant, installation)),
+          );
         const proposed =
           body.credential === undefined ? null : string(body.credential, 8192);
         if (proposed) adapter?.validateCredential?.(proposed);
@@ -758,7 +772,7 @@ export class Channels {
         await sql`update km.channel_installations set credential=coalesce(${credential},credential),
           name=coalesce(${name},name),
           distribution=coalesce(${distribution ?? null},distribution),
-          active=case when ${pause} then false else active end,
+          active=case when ${pause} then false when ${activate} then true else active end,
           generation=generation+case when ${pause} then 1 else 0 end
           where id=${installation}`.execute(tx);
         if (pause)
