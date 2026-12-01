@@ -52,7 +52,7 @@ fi
 make upgrade DIR="$scratch/before"
 make diagnose
 new_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
-[[ "$new_schema" -ge "$old_schema" ]]
+[[ "$new_schema" -gt "$old_schema" ]]
 sha256sum --status -c "$scratch/env.sha"
 diff -u "$scratch/volume-names" <(compose config --volumes | sort)
 diff -u "$scratch/volumes" <(docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort)

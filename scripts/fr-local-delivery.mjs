@@ -37,15 +37,40 @@ async function login(orgHint) {
 if (phase === "seed") {
   const bootstrap = spawnSync(
     "bash",
-    ["scripts/local.sh", "bootstrap", "FR-01D", email, "FR-01D", "--workspace"],
+    ["scripts/local.sh", "bootstrap", "FR-01D", email, "FR-01D"],
     { cwd: scratch + "/old", input: password + "\n", encoding: "utf8" },
   );
   assert.equal(bootstrap.status, 0, bootstrap.stderr);
   const { tenant, member } = JSON.parse(bootstrap.stdout);
   const grant = spawnSync(
-    "bash",
-    ["scripts/local.sh", "workspace-grant", tenant, email],
-    { cwd: scratch + "/old", encoding: "utf8" },
+    "docker",
+    [
+      "compose",
+      "--env-file",
+      process.env.KM_ENV_FILE,
+      "exec",
+      "-T",
+      "db",
+      "psql",
+      "-X",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-v",
+      "organization=" + tenant,
+      "-v",
+      "member=" + member,
+      "-U",
+      "km_bootstrap",
+      "-d",
+      "km",
+    ],
+    {
+      input: readFileSync(
+        new URL("../infra/workspace-grant.sql", import.meta.url),
+        "utf8",
+      ),
+      encoding: "utf8",
+    },
   );
   assert.equal(grant.status, 0, grant.stderr);
   const { accessToken: enrollmentToken } = await login(tenant);
