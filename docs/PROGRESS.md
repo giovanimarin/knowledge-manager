@@ -624,3 +624,5 @@ Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autentica�
 - Anexos hospedados no conector: referências são aceitas somente na origem verificada. Download usa token do bot e limite de bytes, seguido por scanner e tratamento do C4. Envio usa upload oficial e referência do arquivo sobre rota autorizada.
 
 - Estados: ResourceResponse identificada pelo conector é persistida na entrega. Recibos de leitura atualizam somente a rota e geração correlacionadas. Envio incerto conserva a proteção C6 contra duplicação.
+
+- Teams Files pessoal pode fornecer link de download pré-autenticado para SharePoint. O adaptador fixa o host da empresa, restringe rota/formatos e não transmite token do bot ao host de arquivos.

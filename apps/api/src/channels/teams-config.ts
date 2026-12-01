@@ -9,6 +9,7 @@ export type TeamsCredential = {
   directoryId: string;
   clientSecret: string;
   serviceUrl: string;
+  filesHost?: string;
 };
 
 export function teamsService(value: unknown) {
@@ -38,7 +39,11 @@ export function teamsCredential(raw: string): TeamsCredential {
     throw new IdentityError(400);
   }
   const value = input(decoded);
+  const filesHost = value.filesHost === undefined ? undefined : string(value.filesHost, 120);
+  if (filesHost && !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(filesHost))
+    throw new IdentityError(400);
   return {
+    ...(filesHost ? { filesHost } : {}),
     appId: id(value.appId),
     directoryId: id(value.directoryId),
     clientSecret: string(value.clientSecret, 4096),

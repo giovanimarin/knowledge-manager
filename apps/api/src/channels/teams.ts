@@ -17,6 +17,20 @@ type EndorsedKey = JSONWebKeySet["keys"][number] & {
   endorsements?: string[];
 };
 
+function teamsFileUrl(value: unknown, host: string | undefined) {
+  if (!host || typeof value !== "string" || value.length > 1900) return null;
+  try {
+    const url = new URL(value);
+    return url.origin === "https://" + host &&
+      !url.username && !url.password && !url.hash &&
+      /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)
+      ? url
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export class Teams implements ChannelAdapter {
   private keys?: { expires: number; keys: EndorsedKey[] };
   private refreshing: Promise<EndorsedKey[]> | undefined;
@@ -153,6 +167,13 @@ export class Teams implements ChannelAdapter {
     ).flatMap((attachment: unknown) => {
       const file = input(attachment);
       const mime = file.contentType;
+      if (mime === "application/vnd.microsoft.teams.file.download.info") {
+        const info = input(file.content);
+        const kind = info.fileType === "jpg" || info.fileType === "jpeg" ? "jpeg"
+          : info.fileType === "png" ? "png" : info.fileType === "pdf" ? "pdf" : null;
+        const url = teamsFileUrl(info.downloadUrl, credential.filesHost);
+        return kind && url ? ["file:" + kind + ":" + url.href] : [];
+      }
       const kind = mime === "image/png" ? "png"
         : mime === "image/jpeg" ? "jpeg"
         : mime === "application/pdf" ? "pdf" : null;
@@ -177,20 +198,30 @@ export class Teams implements ChannelAdapter {
 
   async fetchAttachment(value: string, reference: string, signal: AbortSignal) {
     const credential = teamsCredential(value);
-    const match = /^(png|jpeg|pdf):([A-Za-z0-9_=-]{1,160})$/.exec(reference);
-    if (!match) throw new IdentityError(400);
-    const [, kind, resource] = match;
+    const hosted = /^(png|jpeg|pdf):([A-Za-z0-9_=-]{1,160})$/.exec(reference);
+    const shared = /^file:(png|jpeg|pdf):(.+)$/.exec(reference);
+    if (!hosted && !shared) throw new IdentityError(400);
+    const kind = (hosted ?? shared)![1];
     const contentType = kind === "pdf" ? "application/pdf" : "image/" + kind;
-    const token = await teamsAccessToken(this.fetcher, credential);
-    const response = await this.fetcher(
-      credential.serviceUrl + "v3/attachments/" +
-        encodeURIComponent(resource!) + "/views/original",
-      {
-        headers: { Authorization: "Bearer " + token },
-        redirect: "error",
-        signal,
-      },
-    );
+    let response: Response;
+    if (shared) {
+      const url = teamsFileUrl(shared[2], credential.filesHost);
+      if (!url) throw new IdentityError(403);
+      // Teams supplies a short-lived, authenticated download URL. Never
+      // forward the bot's Connector credential to SharePoint.
+      response = await this.fetcher(url, { redirect: "error", signal });
+    } else {
+      const token = await teamsAccessToken(this.fetcher, credential);
+      response = await this.fetcher(
+        credential.serviceUrl + "v3/attachments/" +
+          encodeURIComponent(hosted![2]!) + "/views/original",
+        {
+          headers: { Authorization: "Bearer " + token },
+          redirect: "error",
+          signal,
+        },
+      );
+    }
     if (!response.ok || !response.body) throw new IdentityError(502);
     const actual = response.headers.get("content-type")?.split(";")[0]?.trim();
     if (actual !== contentType && actual !== "application/octet-stream")

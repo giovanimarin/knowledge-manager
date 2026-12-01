@@ -393,7 +393,7 @@ export class ChannelConversations implements ChannelRuntime {
       const { filename, contentType, bytes } = await this.fetchAttachment(
         store.tenant,
         installation,
-        string(ref, 240),
+        string(ref, 2048),
       );
       if (
         bytes.length >

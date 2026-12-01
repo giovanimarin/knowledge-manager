@@ -8,6 +8,9 @@ if (!socket || !isAbsolute(socket))
 const limit = 2 * 1024 * 1024;
 const mode = process.argv[3] ?? "meta";
 if (mode !== "meta" && mode !== "teams") throw new Error("Relay desconhecido");
+const teamsFilesHost = process.argv[4];
+if (teamsFilesHost && !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(teamsFilesHost))
+  throw new Error("Host SharePoint inválido");
 
 export function metaDestination(value, method) {
   if (typeof value !== "string") return null;
@@ -46,7 +49,11 @@ function teamsDestination(value, method) {
   } catch {
     return null;
   }
-  if (url.username || url.password || url.hash || url.search) return null;
+  if (url.username || url.password || url.hash) return null;
+  if (method === "GET" && teamsFilesHost &&
+    url.origin === "https://" + teamsFilesHost &&
+    /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)) return url;
+  if (url.search) return null;
   if (
     method === "GET" && url.href === "https://login.botframework.com/v1/.well-known/keys"
   ) return url;
