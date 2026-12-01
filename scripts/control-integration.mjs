@@ -9,6 +9,7 @@ import {
   confirmPublicTrial,
   requestPublicTrial,
 } from "./api/dist/control/public-trial.js";
+import { modelBudget } from "./api/dist/knowledge/admission.js";
 import { Management } from "./api/dist/identity/management.js";
 import { digest, token } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
@@ -384,6 +385,18 @@ try {
       where m.id=${activated.member}`.execute(tx);
     assert.deepEqual(rows, [{ admin: true, credit_cents: 2000 }]);
   });
+  const budget = modelBudget(db, activated.tenant);
+  delete process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT;
+  await assert.rejects(budget(1, 1000), { status: 503 });
+  process.env.KM_TRIAL_MODEL_MICROCENTS_PER_UNIT = "100000000";
+  const attempts = await Promise.allSettled([budget(15, 1000), budget(15, 1000)]);
+  const spent = attempts.find((item) => item.status === "fulfilled");
+  assert.ok(spent?.value);
+  assert.equal(attempts.filter(({ status }) => status === "fulfilled").length, 1);
+  await spent.value(5);
+  assert.ok(await budget(15, 1000));
+  await assert.rejects(budget(1, 1000), { status: 429 });
+  await modelBudget(db, foreign)(25, 1000);
   const example = await fetch("http://127.0.0.1:3000/v1/demo?q=convite");
   assert.equal(example.status, 200);
   const data = await example.json();

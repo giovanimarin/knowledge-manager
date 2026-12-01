@@ -22,6 +22,7 @@ type Entitlements = {
   member_limit: number;
   storage_bytes: string;
   credit_cents: number;
+  credit_remaining_cents: number;
 };
 type Group = { id: string; name: string };
 
@@ -596,6 +597,20 @@ export function CompanyAdministration({
                 currency: "BRL",
               })}
             </dd>
+            {entitlements.plan === "trial" && (
+              <>
+                <dt>Saldo para modelos remotos</dt>
+                <dd>
+                  {(entitlements.credit_remaining_cents / 100).toLocaleString(
+                    "pt-BR",
+                    {
+                      style: "currency",
+                      currency: "BRL",
+                    },
+                  )}
+                </dd>
+              </>
+            )}
             {entitlements.expires_at && (
               <>
                 <dt>Validade</dt>

@@ -221,15 +221,20 @@ export async function generateSelection(
       profile.credential_ciphertext,
       credentialPurpose(tenant, profile.id),
     );
-    await options.reserveBudget(
+    const settle = await options.reserveBudget(
       Buffer.byteLength(system) +
         Buffer.byteLength(prompt) +
         settings.maxOutputTokens,
       settings.dailyBudgetUnits,
     );
-    if (options.authorize && !(await options.authorize()))
-      throw new IdentityError(403);
-    cancellation.throwIfAborted();
+    try {
+      if (options.authorize && !(await options.authorize()))
+        throw new IdentityError(403);
+      cancellation.throwIfAborted();
+    } catch (error) {
+      await settle?.(0);
+      throw error;
+    }
     const result = await requestRemoteSelection(
       profile,
       credential,
@@ -237,6 +242,7 @@ export async function generateSelection(
       prompt,
       cancellation,
     );
+    await settle?.(result.input + result.output);
     return parseSelection(result.text, evidence, result.input, result.output);
   } catch (error) {
     if (error instanceof IdentityError) throw error;

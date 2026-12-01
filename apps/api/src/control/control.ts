@@ -224,8 +224,10 @@ export function control(
     }
     if (path === "/v1/organization/entitlements" && method === "GET") {
       const { rows } =
-        await sql`select plan,expires_at,member_limit,storage_bytes,credit_cents
-        from km.tenant_entitlements where tenant_id=${tenant}`.execute(tx);
+        await sql`select e.plan,e.expires_at,e.member_limit,e.storage_bytes,e.credit_cents,
+          ((e.credit_cents::bigint * 1000000 - coalesce(c.reserved_microcents,0))/1000000)::integer credit_remaining_cents
+        from km.tenant_entitlements e left join km.trial_model_credit c using(tenant_id)
+        where e.tenant_id=${tenant}`.execute(tx);
       return rows[0] ?? null;
     }
     if (path === "/v1/organization/branding") {
