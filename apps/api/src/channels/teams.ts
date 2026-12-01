@@ -1,0 +1,150 @@
+import { Activity } from "@microsoft/agents-activity";
+import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
+import type { JSONWebKeySet } from "jose";
+import type { ChannelAdapter, ChannelEvent, ChannelRoute } from "./channels.js";
+import { IdentityError, input, string } from "../identity/security.js";
+import {
+  teamsAccessToken,
+  teamsCredential,
+  teamsIssuer,
+  teamsKeys,
+  teamsService,
+} from "./teams-config.js";
+
+type EndorsedKey = JSONWebKeySet["keys"][number] & {
+  endorsements?: string[];
+};
+
+export class Teams implements ChannelAdapter {
+  private keys?: { expires: number; keys: EndorsedKey[] };
+  private refreshing?: Promise<EndorsedKey[]>;
+
+  constructor(private readonly fetcher: typeof fetch = fetch) {}
+
+  validateCredential(value: string) {
+    teamsCredential(value);
+  }
+
+  async test(value: string) {
+    await teamsAccessToken(this.fetcher, teamsCredential(value));
+  }
+
+  private async signingKeys(kid: string) {
+    if (this.keys && this.keys.expires > Date.now() &&
+      this.keys.keys.some((key) => key.kid === kid))
+      return this.keys.keys;
+    if (!this.refreshing) {
+      this.refreshing = (async () => {
+        const response = await this.fetcher(teamsKeys, {
+          redirect: "error",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new IdentityError(502);
+        const data = (await response.json()) as { keys?: EndorsedKey[] };
+        if (!Array.isArray(data.keys) || data.keys.length > 64)
+          throw new IdentityError(502);
+        this.keys = { expires: Date.now() + 300000, keys: data.keys };
+        return data.keys;
+      })().finally(() => { this.refreshing = undefined; });
+    }
+    return this.refreshing;
+  }
+
+  async verify(
+    raw: Buffer,
+    headers: Readonly<Record<string, string>>,
+    value: string,
+  ): Promise<ChannelEvent[]> {
+    const credential = teamsCredential(value);
+    const bearer = /^Bearer ([A-Za-z0-9_.-]{1,16000})$/i.exec(
+      headers.authorization ?? "",
+    )?.[1];
+    if (!bearer) throw new IdentityError(401);
+    let requestedKey: string | undefined;
+    try {
+      const header = decodeProtectedHeader(bearer);
+      if (header.alg === "RS256") requestedKey = header.kid;
+    } catch {
+      throw new IdentityError(401);
+    }
+    if (!requestedKey || requestedKey.length > 200) throw new IdentityError(401);
+    const keys = (await this.signingKeys(requestedKey)).filter((key) =>
+      key.kid === requestedKey && key.endorsements?.includes("msteams"),
+    );
+    let service: unknown;
+    try {
+      const { payload } = await jwtVerify(bearer, createLocalJWKSet({ keys }), {
+        issuer: teamsIssuer,
+        audience: credential.appId,
+        algorithms: ["RS256"],
+        requiredClaims: ["exp", "nbf", "serviceurl"],
+        clockTolerance: 60,
+      });
+      service = payload.serviceurl;
+    } catch {
+      throw new IdentityError(401);
+    }
+    let activity: Record<string, unknown>;
+    try {
+      activity = input(JSON.parse(raw.toString("utf8")));
+      Activity.fromObject(activity);
+    } catch {
+      throw new IdentityError(400);
+    }
+    const conversation = input(activity.conversation);
+    const channelData = input(activity.channelData);
+    const directory = input(channelData.tenant);
+    const recipient = input(activity.recipient);
+    if (
+      activity.channelId !== "msteams" ||
+      directory.id !== credential.directoryId ||
+      (conversation.tenantId !== undefined &&
+        conversation.tenantId !== credential.directoryId) ||
+      (recipient.id !== credential.appId &&
+        recipient.id !== "28:" + credential.appId) ||
+      teamsService(activity.serviceUrl) !== credential.serviceUrl ||
+      teamsService(service) !== credential.serviceUrl
+    )
+      throw new IdentityError(403);
+
+    // A collective activity does not prove the complete recipient roster.
+    if (conversation.conversationType !== "personal" || conversation.isGroup === true)
+      return [];
+    const senderRef = string(input(activity.from).id, 200);
+    const threadId = string(conversation.id, 220);
+    const providerEventId = string(activity.id, 240);
+    const route: ChannelRoute = {
+      conversationId: threadId,
+      botId: String(recipient.id),
+      activityId: providerEventId,
+    };
+    const common = {
+      providerEventId,
+      senderRef,
+      threadId,
+      direct: true,
+      route,
+      attachmentRefs: [],
+    };
+    if (activity.type === "installationUpdate" && activity.action === "remove")
+      return [{ ...common, type: "uninstall", text: "" }];
+    if (activity.type !== "message") return [];
+    const text = typeof activity.text === "string" ? activity.text.trim() : "";
+    const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
+    if (proof) return [{ ...common, type: "link", text: proof[1]! }];
+    if (!text) return [];
+    const action = /^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text);
+    const feedback = text === "/util" || text === "/nao-util";
+    return [{
+      ...common,
+      type: action || feedback ? "action" : "message",
+      text: feedback
+        ? "feedback:" + (text === "/util" ? "helpful" : "unhelpful")
+        : text.slice(0, 1000),
+    }];
+  }
+
+  async send() {
+    return "denied" as const;
+  }
+}

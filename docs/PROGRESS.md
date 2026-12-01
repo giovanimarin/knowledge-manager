@@ -616,3 +616,5 @@ PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não ini
 ## PKG-11 — Microsoft Teams
 
 Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autenticação Azure Bot e instalação → vínculo e mensagem → envio → anexos → distribuição → estados e recuperação. G4 e credenciais reais ficam em H4. Configuração aceita identidade Entra de tenant único e destino comercial do conector fixado por instalação.
+
+- Autenticação e vínculo: JWT oficial exige emissor, público, chave endossada para Teams, serviço, número de instalação e tenant Entra fixados; atividades pessoais normalizam texto, prova e remoção. Grupos sem prova integral do público são recusados.
