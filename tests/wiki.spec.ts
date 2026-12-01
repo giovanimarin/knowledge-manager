@@ -241,6 +241,11 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
   await theme.selectOption("dark");
   await login(page);
   await expect(theme).toHaveValue("dark");
+  await page.getByRole("button", { name: "Ocultar navegação" }).click();
+  await expect(
+    page.getByRole("button", { name: "Wiki", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Mostrar navegação" }).click();
   await page.getByRole("button", { name: "Canais", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Vínculos pessoais" }),

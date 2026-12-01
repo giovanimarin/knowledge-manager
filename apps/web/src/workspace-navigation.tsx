@@ -22,6 +22,7 @@ export function WorkspaceNavigation({
   admin: boolean;
 }) {
   const [search, setSearch] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     if (search && current === "wiki") {
       document.getElementById("km-wiki-search")?.focus();
@@ -56,30 +57,48 @@ export function WorkspaceNavigation({
   }, [admin, onChange]);
 
   return (
-    <nav className="km-sidebar" aria-label="Área de trabalho">
+    <nav
+      className="km-sidebar"
+      aria-label="Área de trabalho"
+      data-collapsed={collapsed}
+    >
       <button
         type="button"
-        aria-keyshortcuts="Alt+Shift+F"
-        onClick={() => {
-          setSearch(true);
-          onChange("wiki");
-        }}
+        aria-controls="km-workspace-links"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed(!collapsed)}
       >
-        Buscar documentos
+        {collapsed ? "Mostrar navegação" : "Ocultar navegação"}
       </button>
-      {entries
-        .filter((item) => admin || !("admin" in item))
-        .map(({ key, label, shortcut }) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={current === key}
-            aria-keyshortcuts={"Alt+Shift+" + shortcut}
-            onClick={() => onChange(key)}
-          >
-            {label}
-          </button>
-        ))}
+      <div
+        className="km-sidebar-links"
+        id="km-workspace-links"
+        hidden={collapsed}
+      >
+        <button
+          type="button"
+          aria-keyshortcuts="Alt+Shift+F"
+          onClick={() => {
+            setSearch(true);
+            onChange("wiki");
+          }}
+        >
+          Buscar documentos
+        </button>
+        {entries
+          .filter((item) => admin || !("admin" in item))
+          .map(({ key, label, shortcut }) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={current === key}
+              aria-keyshortcuts={"Alt+Shift+" + shortcut}
+              onClick={() => onChange(key)}
+            >
+              {label}
+            </button>
+          ))}
+      </div>
     </nav>
   );
 }

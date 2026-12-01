@@ -29,6 +29,11 @@
   background: var(--km-panel);
 }
 
+.km-sidebar-links:not([hidden]) {
+  display: grid;
+  gap: 0.25rem;
+}
+
 .km-sidebar button {
   margin: 0;
   text-align: start;
@@ -52,6 +57,10 @@
 
   .km-sidebar {
     position: static;
+    display: block;
+  }
+
+  .km-sidebar-links:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
   }
