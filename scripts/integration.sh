@@ -163,6 +163,7 @@ for _ in {1..40}; do
   sleep .1
 done
 [[ -S "$KM_OCR_DIR/generation-fixture.sock" ]]
+export KM_MODEL_EVIDENCE=stub
 export KM_RAG_MODEL_SOCKET=/km-ocr/generation-fixture.sock
 export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
 if [[ -n "${KM_BUILD_CA:-}" ]]; then

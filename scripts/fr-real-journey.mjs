@@ -35,7 +35,16 @@ if (phase === "--after-restart") {
   assert.ok(reopened.turns.some((turn) => turn.id === saved.turn));
   const citation = await call("GET", saved.citation.slice(3));
   assert.equal(citation.pageId, saved.page);
+  await call("DELETE", "/editor/pages/" + saved.page + "/publication", {
+    expectedRevision: page.revision,
+  });
+  await call("GET", saved.citation.slice(3), undefined, { status: 404 });
+  const replay = await call("GET", "/turns/" + saved.turn + "/events", undefined, {
+    stream: true,
+  });
+  assert.doesNotMatch(replay, /"type":"delta"|"type":"citation"/);
   saved.persistedAfterRestart = true;
+  saved.withdrawalBlockedReplay = true;
   writeFileSync(reportPath, JSON.stringify(saved, null, 2) + "\n");
   console.log(
     "FR-01C: publicação, conversa e citação preservadas após reinício",
@@ -67,7 +76,7 @@ if (phase === "--after-restart") {
   const query = new URLSearchParams({
     q: question,
     scope: space.id,
-    mode: "hybrid",
+    mode: "semantic",
   });
   let indexed = false;
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -86,6 +95,7 @@ if (phase === "--after-restart") {
     sourceSha256: createHash("sha256").update(sourceText).digest("hex"),
     title,
     page,
+    searchMode: "semantic",
     persistedAfterRestart: false,
   };
   const update = (values) => {
