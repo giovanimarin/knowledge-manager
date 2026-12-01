@@ -12,6 +12,7 @@
   ],
   "dependencies": {
     "@km/foundation": "workspace:*",
+    "@microsoft/agents-activity": "1.10.2",
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
