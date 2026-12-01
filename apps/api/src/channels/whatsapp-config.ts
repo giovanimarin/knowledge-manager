@@ -9,6 +9,7 @@ export type WhatsAppCredential = {
   accessToken: string;
   appSecret: string;
   verifyToken: string;
+  notificationTemplate?: { name: string; language: string };
 };
 
 export function metaId(value: unknown) {
@@ -29,6 +30,15 @@ export function whatsappCredential(raw: string): WhatsAppCredential {
   const verifyToken = string(value.verifyToken, 128);
   if (!/^v\d{2}\.0$/.test(apiVersion) || verifyToken.length < 24)
     throw new IdentityError(400);
+  let notificationTemplate: WhatsAppCredential["notificationTemplate"];
+  if (value.notificationTemplate !== undefined) {
+    const template = input(value.notificationTemplate);
+    const name = string(template.name, 128);
+    const language = string(template.language, 8);
+    if (!/^[a-z0-9_]+$/.test(name) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language))
+      throw new IdentityError(400);
+    notificationTemplate = { name, language };
+  }
   return {
     apiVersion,
     accountId: metaId(value.accountId),
@@ -36,6 +46,7 @@ export function whatsappCredential(raw: string): WhatsAppCredential {
     accessToken: string(value.accessToken, 4096),
     appSecret: string(value.appSecret, 128),
     verifyToken,
+    ...(notificationTemplate ? { notificationTemplate } : {}),
   };
 }
 

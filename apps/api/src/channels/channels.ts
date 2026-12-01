@@ -43,6 +43,7 @@ export interface ChannelAdapter {
   ): Promise<ChannelEvent | ChannelEvent[]>;
   challenge?(query: URLSearchParams, credential: string): string;
   validateCredential?(credential: string): void;
+  sendTemplate?(credential: string, destination: string, immutableKey: string): Promise<Outcome>;
   test(credential: string): Promise<void>;
   fetchAttachment?(
     credential: string,
@@ -91,6 +92,7 @@ export class Channels {
       Partial<Record<Provider, ChannelAdapter>>
     > = {},
     private readonly approvedWhatsApp?: ReadonlySet<string>,
+    private readonly approvedTemplates?: ReadonlySet<string>,
   ) {
     this.delivery = new ChannelDelivery(
       sessions.dependencies,
@@ -105,6 +107,7 @@ export class Channels {
           text,
           group,
           media,
+          notification,
         ) => {
           const record = await this.installation(tenant, installation);
           const adapter = record && this.adapters[record.provider];
@@ -128,7 +131,12 @@ export class Channels {
                   )
                 ).rows.length > 0,
             );
-            if (!open) return "denied";
+            if (!open) {
+              if (!notification || !adapter.sendTemplate ||
+                !this.approvedTemplates?.has(tenant + "/" + installation))
+                return "denied";
+              return adapter.sendTemplate(credential, destination, key);
+            }
           }
           if (media) {
             if (!adapter.sendMedia) return "denied";

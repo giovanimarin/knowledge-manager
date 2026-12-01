@@ -20,8 +20,38 @@ export class WhatsApp implements ChannelAdapter {
     whatsappCredential(value);
   }
 
-  test(value: string) {
-    return verifyWhatsAppAccount(this.fetcher, whatsappCredential(value));
+  async test(value: string) {
+    const credential = whatsappCredential(value);
+    await verifyWhatsAppAccount(this.fetcher, credential);
+    const template = credential.notificationTemplate;
+    if (!template) return;
+    const query = new URLSearchParams({
+      name: template.name,
+      fields: "name,language,status",
+    });
+    const response = await graphRequest(
+      this.fetcher,
+      credential,
+      credential.accountId + "/message_templates?" + query,
+    ).catch(() => {
+      throw new IdentityError(502);
+    });
+    if (!response.ok) throw new IdentityError(409);
+    const result = input(await response.json());
+    if (!Array.isArray(result.data) || !result.data.some((entry) => {
+      const item = input(entry);
+      return item.name === template.name &&
+        item.language === template.language && item.status === "APPROVED";
+    })) throw new IdentityError(409);
+  }
+
+  sendTemplate(value: string, destination: string, delivery: string) {
+    const { notificationTemplate: template } = whatsappCredential(value);
+    if (!template) return Promise.resolve("denied" as const);
+    return this.dispatch(value, destination, delivery, {
+      type: "template",
+      template: { name: template.name, language: { code: template.language } },
+    });
   }
 
   challenge(query: URLSearchParams, value: string) {

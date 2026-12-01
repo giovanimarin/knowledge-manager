@@ -50,6 +50,7 @@ export interface ChannelRuntime {
     text: string,
     group?: GroupAudience,
     media?: ChannelMedia,
+    notification?: boolean,
   ): Promise<Outcome>;
 }
 
@@ -345,6 +346,7 @@ export class ChannelDelivery {
               typeof text === "string" ? text : text.text,
               typeof text === "string" ? undefined : text.group,
               typeof text === "string" ? undefined : text.media,
+              reference.startsWith("km-notification:"),
             );
         }
       } catch {

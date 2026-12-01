@@ -590,3 +590,5 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 - G4: a integração oficial é registrada. Ativação exige instalação explicitamente aprovada no deployment (`KM_WHATSAPP_G4_INSTALLATIONS`, em pares `tenant/installation`), MFA de step-up e revalidação Graph. A lista padrão vazia bloqueia tráfego externo no processo real.
 
 - Áudio: mídia OGG/Opus da Meta é validada e convertida localmente por ffmpeg antes da transcrição C4, com limites e duração medida. Os binários e modelos seguem separados no procedimento de homologação.
+
+- Fora da janela, somente avisos com opt-in atual do C6 podem usar um template Meta aprovado, com nome e idioma validados no teste oficial. A autorização de template por instalação (`KM_WHATSAPP_APPROVED_TEMPLATES`) é separada do G4 e vazia por padrão.
