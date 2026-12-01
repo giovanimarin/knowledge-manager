@@ -1,3 +1,4 @@
+import { channelFetch } from "./whatsapp-network.js";
 import { Activity } from "@microsoft/agents-activity";
 import { createLocalJWKSet, decodeProtectedHeader, jwtVerify } from "jose";
 import type { JSONWebKeySet } from "jose";
@@ -19,7 +20,7 @@ export class Teams implements ChannelAdapter {
   private keys?: { expires: number; keys: EndorsedKey[] };
   private refreshing?: Promise<EndorsedKey[]>;
 
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  constructor(private readonly fetcher: typeof fetch = channelFetch("KM_TEAMS_RELAY_SOCKET")) {}
 
   validateCredential(value: string) {
     teamsCredential(value);
@@ -29,10 +30,8 @@ export class Teams implements ChannelAdapter {
     await teamsAccessToken(this.fetcher, teamsCredential(value));
   }
 
-  private async signingKeys(kid: string) {
-    if (this.keys && this.keys.expires > Date.now() &&
-      this.keys.keys.some((key) => key.kid === kid))
-      return this.keys.keys;
+  private async signingKeys() {
+    if (this.keys && this.keys.expires > Date.now()) return this.keys.keys;
     if (!this.refreshing) {
       this.refreshing = (async () => {
         const response = await this.fetcher(teamsKeys, {
@@ -68,7 +67,7 @@ export class Teams implements ChannelAdapter {
       throw new IdentityError(401);
     }
     if (!requestedKey || requestedKey.length > 200) throw new IdentityError(401);
-    const keys = (await this.signingKeys(requestedKey)).filter((key) =>
+    const keys = (await this.signingKeys()).filter((key) =>
       key.kid === requestedKey && key.endorsements?.includes("msteams"),
     );
     let service: unknown;
@@ -148,7 +147,62 @@ export class Teams implements ChannelAdapter {
     }];
   }
 
-  async send() {
-    return "denied" as const;
+  async send(
+    value: string,
+    destination: string,
+    _key: string,
+    text: string,
+    route?: ChannelRoute,
+  ) {
+    if (!route || !text.trim() || text.length > 10000) return "denied" as const;
+    const credential = teamsCredential(value);
+    if (route.botId !== credential.appId && route.botId !== "28:" + credential.appId)
+      return "denied" as const;
+    let token: string;
+    try {
+      token = await teamsAccessToken(this.fetcher, credential);
+    } catch (error) {
+      return error instanceof IdentityError && error.status === 401
+        ? ("credential_rejected" as const)
+        : ("retry" as const);
+    }
+    const activity = Activity.fromObject({
+      type: "message",
+      channelId: "msteams",
+      serviceUrl: credential.serviceUrl,
+      from: { id: route.botId },
+      recipient: { id: destination },
+      conversation: { id: route.conversationId, conversationType: "personal" },
+      channelData: { tenant: { id: credential.directoryId } },
+      replyToId: route.activityId,
+      textFormat: "plain",
+      text,
+    });
+    try {
+      const response = await this.fetcher(
+        credential.serviceUrl + "v3/conversations/" +
+          encodeURIComponent(route.conversationId) + "/activities",
+        {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(8000),
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(activity),
+        },
+      );
+      if (response.status === 401) return "credential_rejected" as const;
+      if (response.status === 429) return "retry" as const;
+      if (response.status >= 500) return "uncertain" as const;
+      if (!response.ok) return "denied" as const;
+      const result = input(await response.json());
+      return typeof result.id === "string" && result.id
+        ? ("sent" as const)
+        : ("uncertain" as const);
+    } catch {
+      return "uncertain" as const;
+    }
   }
 }

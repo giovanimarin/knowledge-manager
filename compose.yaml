@@ -68,6 +68,7 @@ services:
       <<: *app-env
       KM_WHATSAPP_APPROVED_TEMPLATES: ${KM_WHATSAPP_APPROVED_TEMPLATES:-}
       KM_WHATSAPP_RELAY_SOCKET: ${KM_WHATSAPP_RELAY_SOCKET:-}
+      KM_TEAMS_RELAY_SOCKET: ${KM_TEAMS_RELAY_SOCKET:-}
       KM_TEAMS_G4_INSTALLATIONS: ${KM_TEAMS_G4_INSTALLATIONS:-}
       KM_WHATSAPP_G4_INSTALLATIONS: ${KM_WHATSAPP_G4_INSTALLATIONS:-}
       KM_CHANNEL_PUBLIC_ORIGIN: ${KM_CHANNEL_PUBLIC_ORIGIN:-}
@@ -88,6 +89,10 @@ services:
       - type: bind
         source: ${KM_WHATSAPP_RELAY_DIR:-./infra}
         target: /km-meta
+        read_only: true
+      - type: bind
+        source: ${KM_TEAMS_RELAY_DIR:-./infra}
+        target: /km-teams
         read_only: true
       - type: bind
         source: ${KM_SCAN_DIR:-./infra}

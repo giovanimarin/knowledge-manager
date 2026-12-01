@@ -3,8 +3,9 @@ import { IdentityError } from "../identity/security.js";
 
 const maxBody = 2 * 1024 * 1024;
 
-export const whatsappFetch: typeof fetch = async (input, init) => {
-  const socketPath = process.env.KM_WHATSAPP_RELAY_SOCKET;
+export function channelFetch(socketVariable: string): typeof fetch {
+  return async (input, init) => {
+  const socketPath = process.env[socketVariable];
   if (!socketPath) return fetch(input, init);
   if (!socketPath.startsWith("/")) throw new IdentityError(409);
   const outbound = new Request(input, init);
@@ -58,3 +59,6 @@ export const whatsappFetch: typeof fetch = async (input, init) => {
     bridge.end(data);
   });
 };
+}
+
+export const whatsappFetch = channelFetch("KM_WHATSAPP_RELAY_SOCKET");
