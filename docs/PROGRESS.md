@@ -660,3 +660,15 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 - Demo pública somente leitura usa catálogo fictício separado do data plane. A interface consulta a API, sem edição, upload ou acesso a conteúdo de empresas.
 
 - Operação global ajusta quotas de empresas padrão com validação de uso concorrente. Trial conserva os limites originais. Upload Wiki e inclusão de colaboradores aplicam os limites persistidos.
+
+- O titular aceita a versão dos termos ao resgatar o convite inicial. A auditoria registra o aceite. Nome e cor da empresa são carregados na área de trabalho com isolamento pela sessão.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
+| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. Evidências de execução no PR #32. |
+| Homologação funcional | Pendente para jornada integral e controles operacionais. |
+| Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
+| Prontidão produtiva | Pendente de conclusão técnica e aceite. |
+
+Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial, ciclo completo do trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
