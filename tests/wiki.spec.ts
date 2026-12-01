@@ -1,18 +1,24 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-async function login(page: Page) {
+async function login(page: Page, workspace = false) {
   const fixture = process.env.KM_WIKI_BROWSER_FIXTURE;
   if (!fixture)
     throw new Error(
       "Run scripts/integration.sh to provision the wiki browser fixture.",
     );
-  const { tenant, email, password, hiddenSpace } = JSON.parse(
+  const { tenant, email, password, hiddenSpace, workspaceEmail } = JSON.parse(
     await readFile(fixture, "utf8"),
-  ) as { tenant: string; email: string; password: string; hiddenSpace: string };
+  ) as {
+    tenant: string;
+    email: string;
+    password: string;
+    hiddenSpace: string;
+    workspaceEmail: string;
+  };
   await page.goto("/");
   await page.getByLabel("Identificador da organização").fill(tenant);
-  await page.getByLabel("E-mail", { exact: true }).fill(email);
+  await page.getByLabel("E-mail", { exact: true }).fill(workspace ? workspaceEmail : email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   const wiki = page.getByRole("region", { name: "Wiki" });
@@ -156,5 +162,39 @@ test("U5 starts a chat on mobile and reopens the persisted turn", async ({
     .click();
   await expect(
     chat.getByText("pergunta sintética de chat", { exact: false }),
+  ).toBeVisible();
+});
+
+test("FR-01A creates a space, edits a page and finds it after reload", async ({
+  page,
+}) => {
+  const { wiki } = await login(page, true);
+  const title = "Espaço consolidação FR";
+  await wiki.getByText("Criar espaço", { exact: true }).first().click();
+  await wiki.getByLabel("Nome do espaço").fill(title);
+  const creation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/v1/wiki/spaces") &&
+      response.request().method() === "POST",
+  );
+  await wiki.getByRole("button", { name: "Criar espaço", exact: true }).click();
+  expect((await creation).ok()).toBe(true);
+  await page.reload();
+  await expect(wiki.getByRole("option", { name: title })).toBeAttached();
+  await wiki.getByLabel("Espaço", { exact: true }).selectOption({ label: title });
+  await wiki.getByText("Criar documento", { exact: true }).first().click();
+  await wiki.getByLabel("Título", { exact: true }).fill("Documento FR inicial");
+  await wiki.getByLabel("Conteúdo", { exact: true }).fill("Conteúdo FR inicial");
+  await wiki.getByRole("button", { name: "Criar documento" }).click();
+  const article = wiki.getByRole("article");
+  await expect(article).toContainText("Documento FR inicial");
+  await article.getByText("Editar documento", { exact: true }).click();
+  await article.getByLabel("Título", { exact: true }).fill("Documento FR revisto");
+  await article.getByRole("button", { name: "Salvar documento" }).click();
+  await expect(article).toContainText("Documento FR revisto");
+  await wiki.getByLabel("Buscar documentos").fill("Documento FR revisto");
+  await wiki.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(
+    wiki.getByRole("button", { name: "Documento FR revisto", exact: true }),
   ).toBeVisible();
 });

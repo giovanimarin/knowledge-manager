@@ -19,9 +19,9 @@ trap cleanup EXIT
 make setup
 bootstrap() {
   printf '%s\n' 'disposable-control-fixture-2026' |
-    bash scripts/local.sh bootstrap "$1" "$2" "$1"
+    bash scripts/local.sh bootstrap "$1" "$2" "$1" "${3:-}"
 }
-operator="$(bootstrap 'Platform fixture' 'platform@example.invalid')"
+operator="$(bootstrap 'Platform fixture' 'platform@example.invalid' --workspace)"
 foreign="$(bootstrap 'Other fixture' 'other@example.invalid')"
 mapfile -t fixture < <(node -e '
   const operator=JSON.parse(process.argv[1]);
