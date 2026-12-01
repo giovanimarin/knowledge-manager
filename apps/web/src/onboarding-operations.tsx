@@ -28,9 +28,11 @@ const endpoints = [
 export function OnboardingOperations({
   request,
   revision,
+  mode,
 }: {
   request: Request;
   revision: number;
+  mode: "knowledge" | "channels";
 }) {
   const [records, setRecords] = useState<Item[][]>([[], [], [], []]);
   const [current, setCurrent] = useState(0);
@@ -43,14 +45,18 @@ export function OnboardingOperations({
     if (!expanded) return;
     let live = true;
     void Promise.all(
-      endpoints.map((path) => request<Item[]>(path).catch(() => [])),
+      endpoints.map((path) =>
+        (path === "/installations") === (mode === "channels")
+          ? request<Item[]>(path).catch(() => [])
+          : Promise.resolve([]),
+      ),
     ).then((items) => {
       if (live) setRecords(items);
     });
     return () => {
       live = false;
     };
-  }, [request, revision, current, expanded]);
+  }, [request, revision, current, expanded, mode]);
 
   async function act(
     path: string,
@@ -120,7 +126,11 @@ export function OnboardingOperations({
 
   return (
     <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>Conectar, testar e ativar integrações</summary>
+      <summary>
+        {mode === "knowledge"
+          ? "Conexões e validação de modelos"
+          : "Testes e ativação de canais"}
+      </summary>
       {sources.length > 0 && (
         <form onSubmit={connect}>
           <h4>Conexão de fonte</h4>

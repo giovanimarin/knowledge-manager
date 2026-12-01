@@ -11,7 +11,13 @@ type Request = <T>(
 
 type Space = { id: string; title: string };
 
-export function OnboardingResources({ request }: { request: Request }) {
+export function OnboardingResources({
+  request,
+  mode = "knowledge",
+}: {
+  request: Request;
+  mode?: "knowledge" | "channels";
+}) {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [spaceStatus, setSpaceStatus] = useState("");
   const [status, setStatus] = useState("");
@@ -21,6 +27,7 @@ export function OnboardingResources({ request }: { request: Request }) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (mode !== "knowledge") return;
     let active = true;
     setSpaceStatus("Carregando espaços…");
     void request<Space[]>("/wiki/spaces").then(
@@ -41,7 +48,7 @@ export function OnboardingResources({ request }: { request: Request }) {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, mode]);
 
   async function submit(
     event: FormEvent<HTMLFormElement>,
@@ -99,6 +106,8 @@ export function OnboardingResources({ request }: { request: Request }) {
 
   return (
     <section className="km-integrations" aria-label="Configuração inicial de integrações">
+      {mode === "knowledge" ? (
+        <div className="km-tool-grid">
       <form
         onSubmit={(event) =>
           void submit(event, "/ingestion/sources", "Fonte cadastrada.")
@@ -142,6 +151,8 @@ export function OnboardingResources({ request }: { request: Request }) {
         </label>
         <button disabled={busy}>Criar perfil</button>
       </form>
+        </div>
+      ) : (
       <form
         onSubmit={(event) =>
           void submit(event, "/installations", "Instalação salva desativada.")
@@ -171,8 +182,10 @@ export function OnboardingResources({ request }: { request: Request }) {
         </label>
         <button disabled={busy}>Cadastrar canal</button>
       </form>
-      <OnboardingOperations request={request} revision={revision} />
-      {trial && spaces.length > 0 && (
+      )}
+
+      <OnboardingOperations request={request} revision={revision} mode={mode} />
+      {mode === "knowledge" && trial && spaces.length > 0 && (
         <form onSubmit={(event) => void exportSpace(event)}>
           <h4>Exportar documentos do trial</h4>
           <p>O ZIP inclui os documentos e anexos acessíveis do espaço.</p>

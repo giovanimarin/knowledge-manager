@@ -1,4 +1,5 @@
 import { WorkspaceNavigation, type Workspace } from "./workspace-navigation";
+import { ChannelLinks } from "./channel-links";
 import { Demo } from "./demo";
 import {
   CompanyAdministration,
@@ -487,6 +488,15 @@ export function Identity() {
             </>
           )}
           </div>
+          {!onboarding && workspace === "channels" && (
+            <section aria-label="Canais">
+              <h2>Canais</h2>
+              {profile.ssoAdmin && (
+                <OnboardingResources request={adminRequest} mode="channels" />
+              )}
+              <ChannelLinks request={adminRequest} key={credentials.sessionId} />
+            </section>
+          )}
           {!onboarding && workspace === "knowledge" && profile.ssoAdmin && (
             <section aria-label="Conhecimento">
               <h2>Conhecimento</h2>
@@ -516,7 +526,7 @@ export function Identity() {
                   </li>
                   <li>
                     <button onClick={() => setWorkspace("knowledge")}>
-                      Configurar fontes, modelos e canais
+                      Configurar fontes e modelos
                     </button>
                   </li>
                   <li>
@@ -527,7 +537,7 @@ export function Identity() {
                 </ol>
               </details>
             )}
-          {!onboarding && workspace !== "account" && workspace !== "knowledge" && (
+          {!onboarding && workspace !== "account" && workspace !== "knowledge" && workspace !== "channels" && (
             workspace === "company" && profile.ssoAdmin ? (
                 <CompanyAdministration
                   request={adminRequest}

@@ -7,6 +7,7 @@ const entries = [
   { key: "knowledge", label: "Conhecimento", shortcut: "4", admin: true },
   { key: "company", label: "Administração", shortcut: "5", admin: true },
   { key: "account", label: "Minha conta", shortcut: "6" },
+  { key: "channels", label: "Canais", shortcut: "7" },
 ] as const;
 
 export type Workspace = (typeof entries)[number]["key"];
