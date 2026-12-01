@@ -670,7 +670,7 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Indicador | Estado |
 | --- | --- |
 | Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
-| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. Evidências de execução no PR #32. |
+| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46654838621) no SHA anterior à conversão. Evidências do head no PR #32. |
 | Homologação funcional | Pendente para jornada integral e controles operacionais. |
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |

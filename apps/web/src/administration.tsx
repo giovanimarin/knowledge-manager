@@ -98,7 +98,9 @@ export function PlatformAdministration({ request }: { request: Request }) {
       );
       setPage((rows) =>
         rows.map((row) =>
-          row.tenant_id === company.tenant_id ? { ...row, plan: "standard" } : row,
+          row.tenant_id === company.tenant_id
+            ? { ...row, plan: "standard" }
+            : row,
         ),
       );
     } catch {
@@ -244,7 +246,10 @@ export function PlatformAdministration({ request }: { request: Request }) {
           <li key={company.tenant_id}>
             {company.name} · {company.member_count} ativos · {company.state}{" "}
             {company.plan === "trial" && company.state !== "closed" && (
-              <button disabled={busy} onClick={() => void convertTrial(company)}>
+              <button
+                disabled={busy}
+                onClick={() => void convertTrial(company)}
+              >
                 Converter trial
               </button>
             )}
