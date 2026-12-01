@@ -771,3 +771,5 @@ O smoke Foundation usa uma instalação Compose descartável e PostgreSQL persis
 | SSO, WhatsApp e Teams | OIDC/SAML em IdP descartável; adaptadores C6 com transporte descartável. Homologação bloqueada pela falta de IdP, app/tenant e credenciais reais autorizados. |
 
 Resultado por SHA e artefatos no PR #33. A fixture de geração do Foundation fica separada da prova de inferência local. FR-01D, G4, homologação externa e os pacotes em stand-by mantêm o estado anterior.
+
+A primeira execução real do C5 rejeitou o perfil por seleção de citações insuficiente. A sondagem isolada mostrou que explicitar o significado de `partial` com exemplos de seleção e abstenção recupera os quatro positivos. A validação de oito casos e a exigência de aprovação continuam iguais. [Execução inicial](https://github.com/giovanimarin/knowledge-manager/actions/runs/46738172266) · [Sondagem isolada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46740076996).

@@ -39,9 +39,9 @@ if (phase === "--after-restart") {
     expectedRevision: page.revision,
   });
   await call("GET", saved.citation.slice(3), undefined, { status: 404 });
-  const replay = await call("GET", "/turns/" + saved.turn + "/events", undefined, {
-    stream: true,
-  });
+  const replayRoute = "/turns/" + saved.turn + "/events";
+  const replay = await call("GET", replayRoute, undefined, { stream: true });
+  assert.match(replay, /event: revoked/);
   assert.doesNotMatch(replay, /"type":"delta"|"type":"citation"/);
   saved.persistedAfterRestart = true;
   saved.withdrawalBlockedReplay = true;
