@@ -1,0 +1,20 @@
+name: FR dependency resolution
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  lockfile:
+    if: github.head_ref == 'feat/functional-release'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.3"
+      - run: |
+          sed -i 's/"ws": "8.21.0"/"ws": "8.23.0"/' apps/api/package.json
+          pnpm install --lockfile-only
+          git diff -- pnpm-lock.yaml
