@@ -199,7 +199,7 @@ try {
       headers: { authorization, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  const space = await post("/spaces", auth, { title: "Onboarding C7" });
+  const space = await post("/wiki/spaces", auth, { title: "Onboarding C7" });
   assert.ok(space.ok, "create onboarding space: " + space.status);
   const { id: spaceId } = await space.json();
   const source = { spaceId, title: "Onboarding source" };

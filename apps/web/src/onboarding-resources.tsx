@@ -20,7 +20,7 @@ export function OnboardingResources({ request }: { request: Request }) {
   useEffect(() => {
     let active = true;
     setSpaceStatus("Carregando espaços…");
-    void request<Space[]>("/spaces").then(
+    void request<Space[]>("/wiki/spaces").then(
       (result) => {
         if (!active) return;
         setSpaces(result);
@@ -72,14 +72,14 @@ export function OnboardingResources({ request }: { request: Request }) {
     setStatus("");
     setError("");
     try {
-      const job = await request<{ id: string }>("/export-jobs", "POST", {
+      const job = await request<{ id: string }>("/wiki/export-jobs", "POST", {
         format: "zip",
         spaceId,
       });
       const result = await request<{
         files: { filename: string; data: string }[];
         manifest: { losses: string[] };
-      }>("/export-jobs/" + job.id);
+      }>("/wiki/export-jobs/" + job.id);
       for (const file of result.files)
         downloadFile(
           file.filename,
