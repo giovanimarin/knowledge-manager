@@ -9,10 +9,10 @@ BEGIN
  IF (SELECT count(*) FROM km.memberships WHERE tenant_id=target AND state='active')>maximum
    OR (SELECT coalesce(sum(coalesce(object_size,octet_length(bytes))),0) FROM km.wiki_attachments
      WHERE tenant_id=target)>bytes_limit THEN RETURN false; END IF;
- INSERT INTO km.tenant_entitlements
+ INSERT INTO km.tenant_entitlements AS existing
  VALUES(target,'standard',NULL,maximum,bytes_limit,0,'legacy')
  ON CONFLICT(tenant_id) DO UPDATE SET member_limit=excluded.member_limit,storage_bytes=excluded.storage_bytes
- WHERE km.tenant_entitlements.plan='standard';
+ WHERE existing.plan='standard';
  RETURN FOUND;
 END $$;
 REVOKE ALL ON FUNCTION km.control_quota(uuid,integer,bigint) FROM PUBLIC;

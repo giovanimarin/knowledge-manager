@@ -71,14 +71,19 @@ GRANT EXECUTE ON FUNCTION km.control_provision(text,uuid,text,uuid,text,text,tex
 CREATE FUNCTION km.control_membership_quota() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE maximum integer;
+ trial_ends timestamptz;
 BEGIN
  IF NEW.state<>'active' THEN RETURN NEW; END IF;
  IF TG_OP='UPDATE' THEN
    IF OLD.state='active' THEN RETURN NEW; END IF;
  END IF;
- SELECT e.member_limit INTO maximum FROM km.tenant_entitlements e WHERE e.tenant_id=NEW.tenant_id;
- IF maximum IS NULL THEN RETURN NEW; END IF;
  PERFORM pg_advisory_xact_lock(71189039,hashtext(NEW.tenant_id::text));
+ SELECT e.member_limit,e.expires_at INTO maximum,trial_ends
+   FROM km.tenant_entitlements e WHERE e.tenant_id=NEW.tenant_id;
+ IF maximum IS NULL THEN RETURN NEW; END IF;
+ IF trial_ends<=now() THEN
+   RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Trial expired', CONSTRAINT='control_member_limit';
+ END IF;
  IF (SELECT count(*) FROM km.memberships WHERE tenant_id=NEW.tenant_id AND state='active')>=maximum
  THEN RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='Member quota reached', CONSTRAINT='control_member_limit'; END IF;
  RETURN NEW;
