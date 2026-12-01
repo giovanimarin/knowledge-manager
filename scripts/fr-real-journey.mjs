@@ -37,11 +37,15 @@ if (phase === "--after-restart") {
   assert.equal(citation.pageId, saved.page);
   saved.persistedAfterRestart = true;
   writeFileSync(reportPath, JSON.stringify(saved, null, 2) + "\n");
-  console.log("FR-01C: publicação, conversa e citação preservadas após reinício");
+  console.log(
+    "FR-01C: publicação, conversa e citação preservadas após reinício",
+  );
 } else {
   const source = "docs/packages/PKG-01-runbook.md";
   const sourceText = readFileSync(source, "utf8");
-  const passage = sourceText.match(/A migração usa advisory lock, transação e checksum\./)?.[0];
+  const passage = sourceText.match(
+    /A migração usa advisory lock, transação e checksum\./,
+  )?.[0];
   assert.ok(passage);
   const title = "Conhecimento real — migração local";
   const space = await call("POST", "/wiki/spaces", {
@@ -60,7 +64,11 @@ if (phase === "--after-restart") {
     expectedRevision: published.revision,
   });
   const question = "O que a migração usa?";
-  const query = new URLSearchParams({ q: question, scope: space.id, mode: "hybrid" });
+  const query = new URLSearchParams({
+    q: question,
+    scope: space.id,
+    mode: "hybrid",
+  });
   let indexed = false;
   for (let attempt = 0; attempt < 60; attempt++) {
     const search = await call("GET", "/search?" + query);
@@ -94,57 +102,104 @@ if (phase === "--after-restart") {
   });
   const profileRoute = "/provider-profiles/" + profile.id;
   await call("POST", profileRoute + "/connection-tests", {});
-  const evaluation = await call("POST", "/evaluation-runs", {
-    profileId: profile.id,
-  }, { timeout: 90000 });
+  const evaluation = await call(
+    "POST",
+    "/evaluation-runs",
+    {
+      profileId: profile.id,
+    },
+    { timeout: 90000 },
+  );
   update({ evaluation: evaluation.metrics });
   assert.equal(evaluation.metrics.evidenceMode, "unverified-provider");
-  assert.ok(evaluation.metrics.inputTokens > 0 && evaluation.metrics.outputTokens > 0);
-  assert.equal(evaluation.metrics.passed, true, JSON.stringify(evaluation.metrics));
+  assert.ok(
+    evaluation.metrics.inputTokens > 0 && evaluation.metrics.outputTokens > 0,
+  );
+  assert.equal(
+    evaluation.metrics.passed,
+    true,
+    JSON.stringify(evaluation.metrics),
+  );
   await call("POST", "/evaluation-runs/" + evaluation.id + "/approve", {});
   await call("POST", profileRoute + "/activate", {});
-  const answer = await call("POST", "/knowledge/answers", {
-    question,
-    scope: space.id,
-    mode: "hybrid",
-  }, { timeout: 25000 });
+  const answer = await call(
+    "POST",
+    "/knowledge/answers",
+    {
+      question,
+      scope: space.id,
+      mode: "hybrid",
+    },
+    { timeout: 25000 },
+  );
   assert.equal(answer.model_revision, profile.id);
   assert.ok(answer.usage?.input > 0 && answer.usage?.output > 0);
   assert.ok(answer.answer.some(({ text }) => text.includes("advisory lock")));
   const citation = answer.citations.find(({ pageId }) => pageId === page)?.href;
   assert.ok(citation?.startsWith("/v1/knowledge/citations/"));
-  await call("GET", citation.slice(3), undefined, { token: adminB, status: 404 });
+  await call("GET", citation.slice(3), undefined, {
+    token: adminB,
+    status: 404,
+  });
   const resolved = await call("GET", citation.slice(3));
   assert.equal(resolved.pageId, page);
 
   const conversation = (await call("POST", "/conversations", {})).id;
-  const turn = (await call("POST", "/conversations/" + conversation + "/turns", {
-    scope: space.id, mode: "hybrid", message: question,
-  }, { key: randomUUID(), status: 202 })).turnId;
+  const turn = (
+    await call(
+      "POST",
+      "/conversations/" + conversation + "/turns",
+      {
+        scope: space.id,
+        mode: "hybrid",
+        message: question,
+      },
+      { key: randomUUID(), status: 202 },
+    )
+  ).turnId;
   const stream = await call("GET", "/turns/" + turn + "/events", undefined, {
-    stream: true, timeout: 25000,
+    stream: true,
+    timeout: 25000,
   });
   assert.match(stream, /"type":"delta"/);
   assert.match(stream, /"type":"citation"/);
   assert.ok(stream.includes(page));
   assert.match(stream, /"type":"completed"/);
   await call("GET", "/turns/" + turn + "/events", undefined, {
-    token: adminB, status: 404, stream: true,
+    token: adminB,
+    status: 404,
+    stream: true,
   });
-  const branch = (await call("POST", "/conversations/" + conversation + "/turns", {
-    branchFrom: turn, scope: space.id, mode: "hybrid", message: question,
-  }, { key: randomUUID(), status: 202 })).turnId;
+  const branch = (
+    await call(
+      "POST",
+      "/conversations/" + conversation + "/turns",
+      {
+        branchFrom: turn,
+        scope: space.id,
+        mode: "hybrid",
+        message: question,
+      },
+      { key: randomUUID(), status: 202 },
+    )
+  ).turnId;
   assert.match(
     await call("GET", "/turns/" + branch + "/events", undefined, {
-      stream: true, timeout: 25000,
+      stream: true,
+      timeout: 25000,
     }),
     /"type":"completed"/,
   );
   const saved = await call("GET", "/conversations/" + conversation);
   assert.equal(saved.turns.find((item) => item.id === branch)?.parentId, turn);
-  const job = await call("POST", "/conversations/" + conversation + "/exports", {
-    format: "markdown",
-  }, { status: 202 });
+  const job = await call(
+    "POST",
+    "/conversations/" + conversation + "/exports",
+    {
+      format: "markdown",
+    },
+    { status: 202 },
+  );
   let exported;
   for (let attempt = 0; attempt < 40; attempt++) {
     exported = await call("GET", "/conversation-exports/" + job.jobId);
@@ -153,25 +208,53 @@ if (phase === "--after-restart") {
     await setTimeout(250);
   }
   assert.equal(exported?.state, "ready");
-  assert.match(Buffer.from(exported.data, "base64").toString(), /advisory lock/);
+  assert.match(
+    Buffer.from(exported.data, "base64").toString(),
+    /advisory lock/,
+  );
   const attachmentConversation = (await call("POST", "/conversations", {})).id;
   const readme = readFileSync("README.md");
-  const attachment = await call("POST", "/conversations/" + attachmentConversation + "/attachments", {
-    filename: "README.md", contentType: "text/markdown", data: readme.toString("base64"),
-  });
+  const attachment = await call(
+    "POST",
+    "/conversations/" + attachmentConversation + "/attachments",
+    {
+      filename: "README.md",
+      contentType: "text/markdown",
+      data: readme.toString("base64"),
+    },
+  );
   assert.ok(attachment.id);
-  const attached = (await call("POST", "/conversations/" + attachmentConversation + "/turns", {
-    attachmentIds: [attachment.id], scope: space.id, mode: "hybrid", message: question,
-  }, { key: randomUUID(), status: 202 })).turnId;
+  const attached = (
+    await call(
+      "POST",
+      "/conversations/" + attachmentConversation + "/turns",
+      {
+        attachmentIds: [attachment.id],
+        scope: space.id,
+        mode: "hybrid",
+        message: question,
+      },
+      { key: randomUUID(), status: 202 },
+    )
+  ).turnId;
   assert.match(
     await call("GET", "/turns/" + attached + "/events", undefined, {
-      stream: true, timeout: 25000,
+      stream: true,
+      timeout: 25000,
     }),
     /"type":"completed"/,
   );
   update({
-    usage: answer.usage, conversation, turn, citation, tenantIsolation: true,
-    branch, markdownExport: true, attachmentInTurn: true,
+    usage: answer.usage,
+    conversation,
+    turn,
+    citation,
+    tenantIsolation: true,
+    branch,
+    markdownExport: true,
+    attachmentInTurn: true,
   });
-  console.log("FR-01C: inferência local, fonte publicada, citação e SSE comprovados");
+  console.log(
+    "FR-01C: inferência local, fonte publicada, citação e SSE comprovados",
+  );
 }

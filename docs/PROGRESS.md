@@ -755,3 +755,19 @@ PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem 
 | Consistência | Estados e foco compartilhados. Playwright registra Wiki e Chat em desktop/mobile e nos dois temas. |
 
 Implementação e evidências automatizadas acompanhadas no PR #33. As capturas ficam no artefato `foundation-smoke`, diretório `artifacts/fr-01b`. Homologação funcional real, segurança em ambiente real e prontidão produtiva permanecem reservadas ao FR-01C/FR-01D. G4 e os pacotes em stand-by seguem conforme FR-01A.
+
+### FR-01C — Validação funcional
+
+O smoke Foundation usa uma instalação Compose descartável e PostgreSQL persistente. A execução opcional `FR-01C real local model` repete a mesma instalação e acrescenta o percurso C4/C5 com o Ollama local.
+
+| Jornada | Evidência a registrar por SHA |
+| --- | --- |
+| Instalação, identidade e permissões | Inicialização limpa e regressões C1 e PostgreSQL no Foundation. |
+| Wiki e colaboração | Navegador, documentos, CRDT, revisão/publicação, anexos e portabilidade no smoke. A jornada real reabre a página e a citação após reinício. |
+| Fontes | Pipeline local de publicação, extração, embeddings BGE-M3, indexação, reprocessamento e retirada. Gate externo das fontes continua pendente. |
+| IA local | Qwen2.5 1.5B, Apache-2.0 e manifesto fixo `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b`. Evidência separada no artefato real, com uso retornado pelo Ollama. |
+| Chat e segurança | Regressões de replay, cancelamento, ACL, revogação e isolamento em PostgreSQL. O ensaio real acrescenta citações, SSE, anexos, ramificação, exportação e persistência. |
+| Interface | Playwright na interface final, desktop/mobile, tema claro/escuro. |
+| SSO, WhatsApp e Teams | OIDC/SAML em IdP descartável; adaptadores C6 com transporte descartável. Homologação bloqueada pela falta de IdP, app/tenant e credenciais reais autorizados. |
+
+Resultado por SHA e artefatos no PR #33. A fixture de geração do Foundation fica separada da prova de inferência local. FR-01D, G4, homologação externa e os pacotes em stand-by mantêm o estado anterior.
