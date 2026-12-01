@@ -1,0 +1,20 @@
+name: PKG-12 dependency diagnostics
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  patch:
+    if: github.head_ref == 'feat/pkg-12'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: |
+          printf '  cross-spawn: 7.1.0\n' >> pnpm-workspace.yaml
+          pnpm install --lockfile-only
+          git diff -- pnpm-lock.yaml
