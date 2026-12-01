@@ -1,3 +1,19 @@
+CREATE FUNCTION km.seed_identity_roles(target uuid)
+RETURNS void LANGUAGE sql SET search_path=pg_catalog,pg_temp AS $$
+  INSERT INTO km.identity_roles(tenant_id,id,name,actions,require_mfa)
+ SELECT target,gen_random_uuid(),name,actions,require_mfa FROM (VALUES
+   ('Leitor',ARRAY['content.read','knowledge.query'],false),
+   ('Comentarista',ARRAY['content.read','knowledge.query','content.comment'],false),
+   ('Editor',ARRAY['content.read','knowledge.query','content.comment','content.edit','content.publish'],false),
+   ('Aprovador',ARRAY['content.read','content.comment','content.approve'],true),
+   ('Administrador de espaço',ARRAY['content.acl.manage'],true),
+   ('Gestor de conhecimento',ARRAY['knowledge.govern'],true),
+   ('Financeiro',ARRAY['billing.read'],true),
+   ('Auditor',ARRAY['identity.audit.read'],true)
+ ) AS preset(name,actions,require_mfa);
+$$;
+REVOKE ALL ON FUNCTION km.seed_identity_roles(uuid) FROM PUBLIC;
+
 CREATE TABLE km.tenant_entitlements (
  tenant_id uuid PRIMARY KEY REFERENCES km.organizations(tenant_id),
  plan text NOT NULL CHECK(plan IN ('trial','standard')),
@@ -47,17 +63,7 @@ BEGIN
    CASE WHEN plan_kind='trial' THEN 1073741824 ELSE 52428800 END,
    CASE WHEN plan_kind='trial' THEN 2000 ELSE 0 END,revision
  );
- INSERT INTO km.identity_roles(tenant_id,id,name,actions,require_mfa)
- SELECT organization,gen_random_uuid(),name,actions,require_mfa FROM (VALUES
-   ('Leitor',ARRAY['content.read','knowledge.query'],false),
-   ('Comentarista',ARRAY['content.read','knowledge.query','content.comment'],false),
-   ('Editor',ARRAY['content.read','knowledge.query','content.comment','content.edit','content.publish'],false),
-   ('Aprovador',ARRAY['content.read','content.comment','content.approve'],true),
-   ('Administrador de espaço',ARRAY['content.acl.manage'],true),
-   ('Gestor de conhecimento',ARRAY['knowledge.govern'],true),
-   ('Financeiro',ARRAY['billing.read'],true),
-   ('Auditor',ARRAY['identity.audit.read'],true)
- ) AS preset(name,actions,require_mfa);
+ PERFORM km.seed_identity_roles(organization);
  INSERT INTO km.proofs(tenant_id,digest,kind,payload,expires_at)
  VALUES(organization,invite_digest,'invite',
    jsonb_build_object('email',owner_email,'name',owner_name,'guestUntil',NULL,'provisionAdmin',true),

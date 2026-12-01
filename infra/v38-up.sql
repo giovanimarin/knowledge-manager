@@ -2,6 +2,7 @@
 -- retains its original tenant policies, including on the same tables.
 CREATE POLICY control_migration_owner ON km.organizations TO km_migrate USING (true) WITH CHECK (true);
 CREATE POLICY control_migration_owner ON km.memberships TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.identity_roles TO km_migrate USING (true) WITH CHECK (true);
 CREATE POLICY control_migration_owner ON km.session_families TO km_migrate USING (true) WITH CHECK (true);
 CREATE POLICY control_migration_owner ON km.channel_links TO km_migrate USING (true) WITH CHECK (true);
 CREATE POLICY control_migration_owner ON km.identity_audit TO km_migrate USING (true) WITH CHECK (true);
