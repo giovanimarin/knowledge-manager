@@ -12,7 +12,8 @@ import { seal } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
 
 assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
-const [, , tenant, member, otherTenant, adminToken, otherAdminToken] = process.argv;
+const [, , tenant, member, otherTenant, adminToken, otherAdminToken] =
+  process.argv;
 const db = new Dependencies();
 const installation = randomUUID();
 const link = randomUUID();
@@ -281,7 +282,9 @@ try {
   await channels.delivery.sweep(tenant);
   const expired = await scoped((tx) =>
     sql`select state,payload from km.channel_outbox
-      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(tx),
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    ),
   );
   assert.deepEqual(expired.rows, [{ state: "denied", payload: "" }]);
   assert.equal((await receive("expired-outbox")).duplicate, true);
@@ -411,7 +414,9 @@ try {
   const notices = async (org, recipient) => {
     return db.inTenant(org, async (tx) => {
       await sql`select km.record_channel_notice(${org},${recipient},'window-normal','gap',false,null),
-        km.record_channel_notice(${org},${recipient},'window-critical','gap',true,null)`.execute(tx);
+        km.record_channel_notice(${org},${recipient},'window-critical','gap',true,null)`.execute(
+        tx,
+      );
       return (
         await sql`select event_key,available_at from km.channel_notifications
           where event_key in ('window-normal','window-critical') order by event_key`.execute(
