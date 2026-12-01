@@ -1,0 +1,125 @@
+:root {
+  --km-graphite: #18181b;
+  --km-mineral: #344454;
+  --km-slate: #cbd5e1;
+  --km-mist: #e2e8f0;
+  --km-radius: 0.75rem;
+  --km-gap: 1rem;
+  --km-panel: #f1f5f9;
+  --km-accent: #344454;
+  --km-on-accent: #fff;
+  --km-danger: #9f263f;
+  --km-focus: #476f95;
+  --km-shadow: 0 1px 2px #18181b14;
+  color: var(--km-ink);
+  background: var(--km-bg);
+  line-height: 1.55;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-km-theme="light"]) {
+    --km-panel: #2b2b32;
+    --km-accent: #cbd5e1;
+    --km-on-accent: #18181b;
+    --km-danger: #ffa7b8;
+    --km-focus: #b6d5f2;
+  }
+}
+
+:root[data-km-theme="light"] {
+  color-scheme: light;
+  --km-bg: var(--km-mist);
+  --km-ink: var(--km-mineral);
+  --km-surface: #f8fafc;
+  --km-line: #bac6d5;
+  --km-muted: #526273;
+}
+
+:root[data-km-theme="dark"] {
+  color-scheme: dark;
+  --km-bg: var(--km-graphite);
+  --km-ink: var(--km-slate);
+  --km-surface: #222227;
+  --km-line: #545b66;
+  --km-muted: #aab6c6;
+  --km-panel: #2b2b32;
+  --km-accent: #cbd5e1;
+  --km-on-accent: #18181b;
+  --km-danger: #ffa7b8;
+  --km-focus: #b6d5f2;
+}
+
+section {
+  background: var(--km-surface);
+  border-color: var(--km-line);
+  border-radius: var(--km-radius);
+  box-shadow: var(--km-shadow);
+  min-inline-size: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+button {
+  background: var(--km-accent);
+  color: var(--km-on-accent);
+  cursor: pointer;
+  min-block-size: 2.5rem;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input:not([type="checkbox"], [type="radio"]),
+textarea,
+select {
+  border: 1px solid var(--km-line);
+  background: var(--km-surface);
+  color: var(--km-ink);
+  border-radius: 0.5rem;
+  font: inherit;
+  padding: 0.55rem 0.7rem;
+  max-inline-size: 100%;
+}
+
+input:is([type="checkbox"], [type="radio"]) {
+  width: auto;
+  accent-color: var(--km-accent);
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--km-focus);
+  outline-offset: 3px;
+}
+
+a {
+  color: var(--km-ink);
+  text-underline-offset: 0.2em;
+}
+
+summary {
+  cursor: pointer;
+}
+
+[role="alert"] {
+  color: var(--km-danger);
+}
+
+.km-theme {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  margin: 0.75rem clamp(0.75rem, 4vw, 2rem) 0;
+  color: var(--km-muted);
+  font-size: 0.875rem;
+}
+
+.km-theme select {
+  padding-block: 0.25rem;
+}
