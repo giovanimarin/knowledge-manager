@@ -84,7 +84,8 @@ export function OnboardingOperations({
     if (fields.get("principalMapping")) {
       try {
         principalMapping = JSON.parse(String(fields.get("principalMapping")));
-        if (!Array.isArray(principalMapping)) throw new Error("Invalid mapping");
+        if (!Array.isArray(principalMapping))
+          throw new Error("Invalid mapping");
       } catch {
         setError("Informe o mapeamento de acesso como lista JSON.");
         return;
@@ -127,47 +128,123 @@ export function OnboardingOperations({
             Fonte
             <select name="sourceId" required>
               {sources.map((source) => (
-                <option key={source.id} value={source.id}>{source.title}</option>
+                <option key={source.id} value={source.id}>
+                  {source.title}
+                </option>
               ))}
             </select>
           </label>
-          <label>Provedor do conector <input name="provider" placeholder="github, drive ou s3" maxLength={30} required /></label>
-          <label>Destino <input name="target" maxLength={400} /></label>
-          <label>ID da credencial de serviço <input name="runnerId" /></label>
-          <label>Credencial remota <input type="password" name="credential" autoComplete="new-password" /></label>
-          <label>Segredo de webhook <input type="password" name="webhookSecret" autoComplete="new-password" /></label>
-          <label>Mapeamento de acesso em JSON <textarea name="principalMapping" /></label>
+          <label>
+            Provedor do conector{" "}
+            <input
+              name="provider"
+              placeholder="github, drive ou s3"
+              maxLength={30}
+              required
+            />
+          </label>
+          <label>
+            Destino <input name="target" maxLength={400} />
+          </label>
+          <label>
+            ID da credencial de serviço <input name="runnerId" />
+          </label>
+          <label>
+            Credencial remota{" "}
+            <input
+              type="password"
+              name="credential"
+              autoComplete="new-password"
+            />
+          </label>
+          <label>
+            Segredo de webhook{" "}
+            <input
+              type="password"
+              name="webhookSecret"
+              autoComplete="new-password"
+            />
+          </label>
+          <label>
+            Mapeamento de acesso em JSON <textarea name="principalMapping" />
+          </label>
           <button disabled={pending}>Salvar conexão</button>
         </form>
       )}
       {profiles.map((profile) => {
         const path = "/provider-profiles/" + profile.id;
-        const reviewed = evaluations.filter((run) => run.profile_id === profile.id);
+        const reviewed = evaluations.filter(
+          (run) => run.profile_id === profile.id,
+        );
         return (
           <section key={profile.id}>
-            <h4>{profile.model ?? profile.id} · {profile.state}</h4>
+            <h4>
+              {profile.model ?? profile.id} · {profile.state}
+            </h4>
             {profile.state === "draft" && (
-              <button disabled={pending} onClick={() => void act(path + "/connection-tests", "POST", {}, "Modelo validado.")}>
+              <button
+                disabled={pending}
+                onClick={() =>
+                  void act(
+                    path + "/connection-tests",
+                    "POST",
+                    {},
+                    "Modelo validado.",
+                  )
+                }
+              >
                 Testar modelo
               </button>
             )}
             {profile.state === "validated" && (
               <>
-                <button disabled={pending} onClick={() => void act("/evaluation-runs", "POST", { profileId: profile.id }, "Avaliação concluída.")}>
+                <button
+                  disabled={pending}
+                  onClick={() =>
+                    void act(
+                      "/evaluation-runs",
+                      "POST",
+                      { profileId: profile.id },
+                      "Avaliação concluída.",
+                    )
+                  }
+                >
                   Avaliar modelo
                 </button>
                 {reviewed.map((run) => (
                   <p key={run.id}>
-                    {run.metrics?.passed ? "Avaliação aprovada nos testes" : "Avaliação sem aprovação"}{" "}
+                    {run.metrics?.passed
+                      ? "Avaliação aprovada nos testes"
+                      : "Avaliação sem aprovação"}{" "}
                     {run.metrics?.passed && !run.approved_at && (
-                      <button disabled={pending} onClick={() => void act("/evaluation-runs/" + run.id + "/approve", "POST", {}, "Avaliação aprovada.")}>
+                      <button
+                        disabled={pending}
+                        onClick={() =>
+                          void act(
+                            "/evaluation-runs/" + run.id + "/approve",
+                            "POST",
+                            {},
+                            "Avaliação aprovada.",
+                          )
+                        }
+                      >
                         Aprovar avaliação
                       </button>
                     )}
                   </p>
                 ))}
                 {reviewed.some((run) => run.approved_at) && (
-                  <button disabled={pending} onClick={() => void act(path + "/activate", "POST", {}, "Modelo ativado.")}>
+                  <button
+                    disabled={pending}
+                    onClick={() =>
+                      void act(
+                        path + "/activate",
+                        "POST",
+                        {},
+                        "Modelo ativado.",
+                      )
+                    }
+                  >
                     Ativar modelo
                   </button>
                 )}
@@ -181,9 +258,21 @@ export function OnboardingOperations({
         return (
           <section key={installation.id}>
             <h4>{installation.name ?? installation.id}</h4>
-            <button disabled={pending} onClick={() => void act(path + "/tests", "POST", {}, "Instalação verificada.")}>Testar canal</button>
+            <button
+              disabled={pending}
+              onClick={() =>
+                void act(path + "/tests", "POST", {}, "Instalação verificada.")
+              }
+            >
+              Testar canal
+            </button>
             {!installation.active && (
-              <button disabled={pending} onClick={() => void act(path, "PATCH", { active: true }, "Canal ativado.")}>
+              <button
+                disabled={pending}
+                onClick={() =>
+                  void act(path, "PATCH", { active: true }, "Canal ativado.")
+                }
+              >
                 Ativar canal
               </button>
             )}

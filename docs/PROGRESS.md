@@ -675,7 +675,7 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |
 
-Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, exportação de trial e proteção do crédito, demais flags operacionais, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
+PKG-12B mantém a monetização completa. PKG-14 mantém a execução da infraestrutura.
 
 - Retomada do U1: o guia cadastra fontes em espaços autorizados, cria perfis Ollama em rascunho e cadastra instalações WhatsApp/Teams desativadas pelos serviços existentes. Validação e ativação permanecem nas operações próprias de cada integração.
 - O trial já oferece exportação Wiki por espaço pelo C3, com download reautorizado e aviso de perdas. A portabilidade dos demais dados do trial permanece pendente.
@@ -683,7 +683,7 @@ Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, 
 - C7 registra solicitações idempotentes de migração/restauração, com consulta e cancelamento pré-execução, auditoria e step-up. O registro não ativa rotas. O executor e o smoke de cutover ainda pertencem à integração do PKG-14.
 - A administração da empresa cria grupos, consulta e atualiza integrantes e aplica papéis a grupos pelo C1, com autorização e MFA nas mutações.
 
-Nesta retomada, 6/6 lacunas receberam código nesta rodada. A entrega integral do PKG-12 continua aberta.
+Nesta retomada, as seis lacunas receberam código. O ingresso, o percurso de configuração U1 e o registro administrativo de implantação/restauração cobrem o escopo de desenvolvimento desta rodada. Exportação ampla, cobertura comercial dos demais medidores e cobertura administrativa integral continuam em aberto.
 
 | Lacuna | Estado |
 | --- | --- |
@@ -691,7 +691,7 @@ Nesta retomada, 6/6 lacunas receberam código nesta rodada. A entrega integral d
 | Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Inclui conexão e mapeamento de fontes, validação/avaliação de modelos e testes/ativação de canais pelos endpoints com seus gates. |
 | Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
 | Crédito | Reserva atômica e baixa pelo uso retornado no C4 remoto. Saldo e bloqueio no trial. Demais medidores ainda precisam do vínculo comercial. |
-| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. Demais flags ainda precisam de cobertura de interface. |
+| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. A cobertura administrativa ampliada, incluindo demais flags e versões, continua aberta. |
 | Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14. |
 
 [Regressão dirigida com PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46663813988) comprova cadastros do guia, grupos, ZIP com isolamento e registro/cancelamento C7. PR #32 mantém os resultados do head. Homologação, segurança em ambiente real e prontidão produtiva permanecem pendentes.
