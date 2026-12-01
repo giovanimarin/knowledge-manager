@@ -1066,7 +1066,7 @@ export class Chat {
       typeof result.units !== "number" ||
       !Number.isInteger(result.units) ||
       result.units < 1 ||
-      result.units > 120000
+      (operation === "transcribe" ? result.units > 120000 : result.units !== 1)
     )
       throw new IdentityError(502);
     return {

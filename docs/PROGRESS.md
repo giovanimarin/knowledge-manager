@@ -550,3 +550,7 @@ O histórico persistido de tentativas controla o circuito por empresa, instalaç
 ### F09-A3
 
 Limpeza idempotente elimina payloads vencidos e mantém os identificadores de deduplicação. O consumidor também recusa eventos com mais de 24 horas ao reservar a inbox. Regressão PostgreSQL cobre expiração e isolamento. Próximo item: F09-B1.
+
+### F09-B1
+
+Contabilização registra páginas PDF, arquivos, imagens e milissegundos de áudio, com bytes observados. O retorno do extrator de imagem deve representar uma unidade por arquivo. Regressão C6 processa PDF e texto e verifica unidades e RLS. Próximo item: F09-B2.

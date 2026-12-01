@@ -1,3 +1,4 @@
+import { pdf } from "./api/dist/wiki/conversions.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { retryDelivery } from "./api/dist/channels/delivery.js";
 import assert from "node:assert/strict";
@@ -28,6 +29,21 @@ const channels = new Channels(new Sessions(db), {
       return JSON.parse(raw.toString("utf8"));
     },
     async test() {},
+    async fetchAttachment(_credential, reference) {
+      if (reference === "document.pdf") {
+        return {
+          filename: reference,
+          contentType: "application/pdf",
+          bytes: await pdf("Documento descartável"),
+        };
+      }
+      assert.equal(reference, "document.txt");
+      return {
+        filename: reference,
+        contentType: "text/plain",
+        bytes: Buffer.from("Informação em português"),
+      };
+    },
     async send(_credential, destination, key, text) {
       assert.equal(destination, subject);
       assert.ok(text.length > 0);
@@ -264,6 +280,29 @@ try {
   assert.equal((await receive("expired-outbox")).duplicate, true);
   assert.equal(await channels.delivery.processNext(otherTenant), true);
   console.log("F09-A3: retenção idempotente, dedup e isolamento aprovados");
+  await receive("measured-media", {
+    attachmentRefs: ["document.pdf", "document.txt"],
+  });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const usage = await scoped((tx) =>
+    sql`select operation,units,unit_type,input_bytes,output_bytes
+      from km.channel_media_usage order by unit_type`.execute(tx),
+  );
+  assert.deepEqual(
+    usage.rows.map(({ unit_type, units }) => [unit_type, units]),
+    [
+      ["files", 1],
+      ["pages", 1],
+    ],
+  );
+  assert.ok(
+    usage.rows.every((row) => row.input_bytes > 0 && row.output_bytes > 0),
+  );
+  const isolatedUsage = await db.inTenant(otherTenant, (tx) =>
+    sql`select attachment_id from km.channel_media_usage`.execute(tx),
+  );
+  assert.deepEqual(isolatedUsage.rows, []);
+  console.log("F09-B1: unidades observadas e isolamento aprovados");
 } finally {
   try {
     await remove(tenant);
@@ -285,6 +324,9 @@ async function remove(organization) {
       tx,
     );
     for (const { conversation_id } of threads.rows) {
+      await sql`delete from km.conversation_attachments where conversation_id=${conversation_id}`.execute(
+        tx,
+      );
       await sql`delete from km.conversation_turns where conversation_id=${conversation_id}`.execute(
         tx,
       );
