@@ -1,3 +1,5 @@
+import { WhatsApp } from "./api/dist/channels/whatsapp.js";
+import { createHmac } from "node:crypto";
 import { measuredPdf, pdf } from "./api/dist/wiki/conversions.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { retryDelivery } from "./api/dist/channels/delivery.js";
@@ -8,7 +10,7 @@ import {
   sql,
 } from "./api/node_modules/@km/foundation/dist/index.js";
 import { Channels } from "./api/dist/channels/channels.js";
-import { seal } from "./api/dist/identity/security.js";
+import { digest, seal } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
 
 assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
@@ -455,6 +457,103 @@ try {
   assert.deepEqual(bAfter, bBefore);
   assert.equal(aAfter[1].available_at.getUTCHours(), 15);
   console.log("F09-B3: reprogramação, prioridade e isolamento aprovados");
+  const metaSubject = "5511999999999";
+  const proof = "x".repeat(43);
+  const metaSecret = "disposable-app-secret";
+  const token = "disposable-verification-token";
+  const credential = await seal(
+    JSON.stringify({
+      apiVersion: "v25.0",
+      accountId: "123",
+      phoneId: "456",
+      accessToken: "disposable-graph",
+      appSecret: metaSecret,
+      verifyToken: token,
+    }),
+    `channel-credential:${tenant}:${installation}`,
+  );
+  await scoped(async (tx) => {
+    await sql`update km.channel_installations set provider='whatsapp',credential=${credential}
+      where id=${installation}`.execute(tx);
+    await sql`update km.channel_links set provider_subject=null,proof_digest=${digest(proof)},
+      proof_until=now()+interval '5 minutes',expires_at=null where id=${link}`.execute(tx);
+  });
+  const requests = [];
+  const meta = new Channels(new Sessions(db), {
+    whatsapp: new WhatsApp(async (url, init) => {
+      assert.equal(url, "https://graph.facebook.com/v25.0/456/messages");
+      assert.equal(init.headers.Authorization, "Bearer disposable-graph");
+      requests.push(JSON.parse(init.body));
+      return Response.json({ messages: [{ id: "wamid.outbound" }] });
+    }),
+  });
+  const query = new URLSearchParams({
+    "hub.mode": "subscribe",
+    "hub.verify_token": token,
+    "hub.challenge": "456123",
+  });
+  assert.equal(await meta.challenge(tenant, installation, query), "456123");
+  const seconds = String(Math.floor(Date.now() / 1000));
+  const message = (eventId, body, timestamp = seconds) => ({
+    id: eventId,
+    from: metaSubject,
+    type: "text",
+    timestamp,
+    text: { body },
+  });
+  const sendHook = (value) => {
+    const body = Buffer.from(JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{
+        id: "123",
+        changes: [{ field: "messages", value: {
+          metadata: { phone_number_id: "456" },
+          ...value,
+        } }],
+      }],
+    }));
+    const signed = createHmac("sha256", metaSecret).update(body).digest("hex");
+    return meta.receive(tenant, installation, body, {
+      "x-hub-signature-256": "sha256=" + signed,
+    });
+  };
+  const messages = [
+    message("wamid.link", "/vincular " + proof),
+    message("wamid.message", "Qual é a documentação autorizada?"),
+  ];
+  assert.equal((await sendHook({ messages })).duplicate, false);
+  assert.equal((await sendHook({ messages })).duplicate, true);
+  assert.equal(await meta.delivery.processNext(tenant), true);
+  assert.equal(await meta.delivery.sendNext(tenant), true);
+  assert.equal(requests.length, 1);
+  const outbound = requests[0];
+  assert.equal(outbound.to, metaSubject);
+  await sendHook({
+    statuses: [{
+      id: "wamid.outbound",
+      recipient_id: metaSubject,
+      status: "read",
+      biz_opaque_callback_data: outbound.biz_opaque_callback_data,
+    }],
+  });
+  const state = await scoped((tx) =>
+    sql`select provider_status from km.channel_outbox
+      where id=${outbound.biz_opaque_callback_data}`.execute(tx),
+  );
+  assert.deepEqual(state.rows, [{ provider_status: "read" }]);
+  await scoped((tx) =>
+    sql`update km.channel_inbox set provider_occurred_at=now()-interval '25 hours'
+      where installation_id=${installation} and provider_occurred_at is not null`.execute(tx),
+  );
+  await sendHook({
+    messages: [
+      message("wamid.old", "Mensagem antiga", String(Number(seconds) - 90000)),
+    ],
+  });
+  assert.equal(await meta.delivery.processNext(tenant), true);
+  assert.equal(await meta.delivery.sendNext(tenant), true);
+  assert.equal(requests.length, 1);
+  console.log("PKG-10: desafio, lotes, vínculo, janela e recibo Meta aprovados");
 } finally {
   try {
     await remove(tenant);

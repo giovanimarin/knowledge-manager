@@ -309,7 +309,10 @@ function normalizedMessage(message: Record<string, unknown>): ChannelEvent | nul
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);
     if (proof)
       return { ...common, type: "link", text: proof[1]!, attachmentRefs: [] };
-    return { ...common, type: "message", text, attachmentRefs: [] };
+    const type = /^(resume|review|contribute):[A-Za-z0-9_-]{43}$/.test(text)
+      ? "action"
+      : "message";
+    return { ...common, type, text: text.slice(0, 1000), attachmentRefs: [] };
   }
   if (message.type === "image" || message.type === "document" || message.type === "audio") {
     const media = input(message[message.type]);
