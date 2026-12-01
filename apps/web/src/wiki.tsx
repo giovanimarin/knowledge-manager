@@ -1,3 +1,4 @@
+import "./wiki-layout.css";
 import { CollaborativeEditor } from "./collaborative-editor";
 import { WikiTransfer } from "./wiki-transfer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -168,6 +169,7 @@ export function Wiki({ token }: { token: string }) {
           .map((page) => (
             <li key={page.id}>
               <button
+                aria-current={current?.id === page.id ? "true" : undefined}
                 draggable
                 onDragStart={() => {
                   dragged.current = page.id;
@@ -204,9 +206,11 @@ export function Wiki({ token }: { token: string }) {
   }
 
   return (
-    <section aria-labelledby="wiki-title">
+    <section className="km-wiki" aria-labelledby="wiki-title">
       <h2 id="wiki-title">Wiki</h2>
       {error && <p role="alert">{error}</p>}
+      <div className="km-wiki-layout">
+      <aside className="km-wiki-tree" aria-label="Espaços e documentos">
       <form onSubmit={(event) => submit(event, async () => browse())}>
         <label>
           Espaço{" "}
@@ -235,6 +239,9 @@ export function Wiki({ token }: { token: string }) {
         </label>
         <button>Buscar</button>
       </form>
+      {pages.length ? tree(null) : <p>Nenhum documento encontrado.</p>}
+      </aside>
+      <div className="km-wiki-document">
       {(space || current) && (
         <WikiTransfer
           call={call}
@@ -295,7 +302,6 @@ export function Wiki({ token }: { token: string }) {
           </ul>
         </section>
       )}
-      {tree(null)}
       <details>
         <summary>Criar espaço</summary>
         <form
@@ -338,6 +344,7 @@ export function Wiki({ token }: { token: string }) {
           </form>
         </details>
       )}
+      {!current && <p>Abra um documento na árvore ou crie um no espaço selecionado.</p>}
       {current && (
         <article key={current.id}>
           <h3>{current.title}</h3>
@@ -697,6 +704,8 @@ export function Wiki({ token }: { token: string }) {
           </form>
         </article>
       )}
+      </div>
+      </div>
     </section>
   );
 }
