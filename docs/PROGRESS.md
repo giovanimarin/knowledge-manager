@@ -771,7 +771,7 @@ Implementação e evidências automatizadas acompanhadas no PR #33. As capturas 
 
 O primeiro Qwen abstinha-se em positivos do C5. A instrução passou a explicar `partial` com exemplos, preservando os critérios do gate. A regressão trata classificação interna antes de exportar e retomada SSE com `Last-Event-ID` em operações que atravessam uma janela de streaming.
 
-[Foundation com as jornadas de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46750855253) · [Ollama real, documento, tokens e persistência](https://github.com/giovanimarin/knowledge-manager/actions/runs/46752603489/artifacts/15544360775). As execuções do head ficam no PR #33. G4, e os pacotes em stand-by mantêm o estado anterior.
+[Foundation com as jornadas de base](https://github.com/giovanimarin/knowledge-manager/actions/runs/46750855253) · [Ollama real, documento, tokens e persistência](https://github.com/giovanimarin/knowledge-manager/actions/runs/46752603489/artifacts/15544360775). As execuções do head ficam no PR #33. G4 e os pacotes em stand-by mantêm o estado anterior.
 
 ### FR-01D — Entrega funcional instalável
 

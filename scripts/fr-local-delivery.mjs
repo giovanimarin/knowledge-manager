@@ -22,8 +22,12 @@ async function call(method, route, body, token) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(15000),
   });
-  assert.ok(response.ok, method + " " + route + " → " + response.status);
-  return response.json();
+  const result = await response.json();
+  assert.ok(
+    response.ok,
+    method + " " + route + " → " + response.status + " " + (result.title ?? ""),
+  );
+  return result;
 }
 
 async function login(orgHint) {
@@ -38,8 +42,8 @@ if (phase === "seed") {
   );
   assert.equal(bootstrap.status, 0, bootstrap.stderr);
   const { tenant, member } = JSON.parse(bootstrap.stdout);
-  const { accessToken } = await login(tenant);
-  const { uri } = await call("POST", "/mfa/enroll", {}, accessToken);
+  const { accessToken: enrollmentToken } = await login(tenant);
+  const { uri } = await call("POST", "/mfa/enroll", {}, enrollmentToken);
   const { URI } = createRequire(
     new URL("../apps/api/package.json", import.meta.url),
   )("otpauth");
@@ -47,8 +51,13 @@ if (phase === "seed") {
     "POST",
     "/mfa/confirm",
     { code: URI.parse(uri).generate() },
-    accessToken,
+    enrollmentToken,
   );
+  const { challenge } = await login(tenant);
+  const { accessToken } = await call("POST", "/mfa/challenge", {
+    challenge,
+    code: recoveryCodes[0],
+  });
   const space = await call(
     "POST",
     "/wiki/spaces",
@@ -90,7 +99,7 @@ if (phase === "seed") {
       attachment: uploaded.id,
       data,
       conversation: convo.id,
-      recoveryCode: recoveryCodes[0],
+      recoveryCode: recoveryCodes[1],
       password,
     }),
     { mode: 0o600 },

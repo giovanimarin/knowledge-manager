@@ -33,7 +33,11 @@ git worktree add --detach "$scratch/old" "$old"
 bash scripts/wiki-clamd.sh start "$KM_SCAN_DIR"
 cp "$KM_BUILD_CA" "$scratch/old/.km-build-ca.pem"
 ( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make setup )
-node scripts/fr-local-delivery.mjs seed "$scratch"
+if ! node scripts/fr-local-delivery.mjs seed "$scratch"; then
+  db -c "SELECT r.name, EXISTS(SELECT 1 FROM km.identity_grants g
+    WHERE (g.tenant_id,g.role_id)=(r.tenant_id,r.id)) FROM km.identity_roles r ORDER BY r.name"
+  exit 1
+fi
 old_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
 ( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make backup DIR="$scratch/before" )
 sha256sum "$KM_ENV_FILE" > "$scratch/env.sha"
