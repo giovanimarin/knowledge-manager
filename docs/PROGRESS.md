@@ -562,3 +562,15 @@ Envio de mídia exige publicação elegível, arquivo íntegro, vínculo ativo e
 ### F09-B3
 
 Alterações de janela reaplicam dia, horário e fuso a avisos futuros ainda não lidos ou enfileirados. Avisos críticos seguem imediatos. Regressão usa preferências e fusos de duas empresas, verificando reprogramação sem efeitos cruzados. Próximo passo: conferir as quatro evidências e os três checks Foundation no head de fechamento.
+
+### Fechamento de implementação do PKG-09
+
+| Indicador | Evidência |
+| --- | --- |
+| Implementação | **12/12 (100%)**. Os marcos N1, N2 e N3 estão completos para desenvolvimento. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `48014944157e16d57e3b44f7458322b88f7fe349`. O [clean smoke](https://github.com/giovanimarin/knowledge-manager/actions/runs/46551926309/job/142317194879) executou as regressões PostgreSQL de A3, B1, B2 e B3. |
+| Homologação funcional | Pendente com transportes oficiais e modelos reais no backlog final. |
+| Segurança em ambiente real | Pendente. G4 segue separado da implementação. |
+| Prontidão produtiva | Pendente de aceite. As instalações externas seguem desabilitadas. |
+
+PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.
