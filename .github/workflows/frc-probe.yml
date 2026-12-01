@@ -1,0 +1,33 @@
+name: FR-01C model probe
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.head_ref == 'feat/functional-release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: |
+          docker run -d --name frc-probe -p 127.0.0.1:11434:11434 -e OLLAMA_NUM_PARALLEL=1 ollama/ollama:0.11.10@sha256:a5409cb903d30f9cd67e9f430dd336ddc9274e16fd78f75b675c42065991b4fd
+          docker exec frc-probe ollama pull qwen2.5:1.5b
+          node --input-type=module <<'JS'
+          import { readFileSync } from "node:fs";
+          const url="http://127.0.0.1:11434";
+          const model="qwen2.5:1.5b";
+          const tags=await (await fetch(url+"/api/tags")).json();
+          if (!tags.models.some(row=>row.name===model&&row.digest==="65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b")) throw Error("digest");
+          const original=readFileSync("apps/api/src/knowledge/model.ts","utf8").match(/const system =\s*"([^"]+)"/)[1];
+          const revised=original+' When an excerpt contains the requested fact, select partial and list its index; partial means supported by authorized excerpts. Example: question "When do doors open?" and evidence index 0 "Doors open at 09:00." gives {"disposition":"partial","indices":[0]}. The same evidence for "What is the entry fee?" gives {"disposition":"abstained","indices":[]}.';
+          const source=readFileSync("apps/api/src/knowledge/evaluation.ts","utf8");
+          const fixtures=[...source.matchAll(/question:\s*(".*?"),\s*excerpt:\s*(".*?"),\s*expected:\s*(true|false)/gs)].slice(0,6);
+          for(const [name,system] of [["baseline",original],["examples",revised]]) {
+            for (const [,q,e,expected] of fixtures) {
+              const result=await (await fetch(url+"/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model,stream:false,format:{type:"object",required:["disposition","indices"],additionalProperties:false,properties:{disposition:{enum:["partial","contradiction","abstained"]},indices:{type:"array",maxItems:3,items:{type:"integer",minimum:0,maximum:0}}}},options:{temperature:0,num_predict:96},system,prompt:JSON.stringify({question:JSON.parse(q),instructions:null,evidence:[{index:0,content:JSON.parse(e),heading:["Synthetic"]}]})})})).json();
+              console.log(name,expected,JSON.stringify(JSON.parse(result.response)),result.eval_count);
+            }
+          }
+          JS
