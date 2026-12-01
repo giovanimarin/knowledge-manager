@@ -16,6 +16,7 @@ async function call(method, route, body, options = {}) {
       Authorization: "Bearer " + (options.token ?? adminA),
       "Content-Type": "application/json",
       ...(options.key ? { "Idempotency-Key": options.key } : {}),
+      ...(options.cursor ? { "Last-Event-ID": options.cursor } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(options.timeout ?? 12000),
@@ -249,13 +250,20 @@ if (phase === "--after-restart") {
       { key: randomUUID(), status: 202 },
     )
   ).turnId;
-  assert.match(
-    await call("GET", "/turns/" + attached + "/events", undefined, {
+  let cursor;
+  let completed = false;
+  for (let attempt = 0; attempt < 8 && !completed; attempt++) {
+    const route = "/turns/" + attached + "/events";
+    const events = await call("GET", route, undefined, {
+      cursor,
       stream: true,
-      timeout: 25000,
-    }),
-    /"type":"completed"/,
-  );
+      timeout: 15000,
+    });
+    assert.doesNotMatch(events, /event: revoked|"type":"error"/);
+    cursor = [...events.matchAll(/^id: (\d+)$/gm)].at(-1)?.[1] ?? cursor;
+    completed = /"type":"completed"/.test(events);
+  }
+  assert.ok(completed, "Attached turn must complete across SSE reconnects");
   update({
     usage: answer.usage,
     conversation,
