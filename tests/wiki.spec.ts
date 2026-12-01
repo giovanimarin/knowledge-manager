@@ -271,6 +271,10 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
         "data-km-theme",
         appearance,
       );
+      await expect(page.locator("html")).toHaveCSS(
+        "background-color",
+        appearance === "dark" ? "rgb(24, 24, 27)" : "rgb(226, 232, 240)",
+      );
       await page
         .getByRole("button", { name: "Buscar documentos", exact: true })
         .click();

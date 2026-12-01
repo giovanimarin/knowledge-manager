@@ -29,6 +29,7 @@ export function ThemeControl() {
     <label className="km-theme">
       Tema
       <select
+        aria-label="Tema"
         value={theme}
         onChange={(event) => setTheme(event.currentTarget.value as Theme)}
       >
