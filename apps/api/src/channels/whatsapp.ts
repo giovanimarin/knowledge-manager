@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { IdentityError, input, string } from "../identity/security.js";
 import type { ChannelAdapter, ChannelEvent } from "./channels.js";
 import {
+  graphRequest,
   metaId,
   verifyWhatsAppAccount,
   whatsappCredential,
@@ -81,16 +82,66 @@ export class WhatsApp implements ChannelAdapter {
     return events;
   }
 
-  async send() {
-    // The next increment connects Graph dispatch to the C6 outbox.
-    return "denied" as const;
+  send(value: string, destination: string, delivery: string, text: string) {
+    return this.dispatch(value, destination, delivery, {
+      type: "text",
+      text: { body: string(text, 4096), preview_url: false },
+    });
+  }
+
+  private async dispatch(
+    value: string,
+    destination: string,
+    delivery: string,
+    content: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) {
+    const credential = whatsappCredential(value);
+    try {
+      const response = await graphRequest(
+        this.fetcher,
+        credential,
+        credential.phoneId + "/messages",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to: metaId(destination),
+            biz_opaque_callback_data: delivery,
+            ...content,
+          }),
+          ...(signal ? { signal } : {}),
+        },
+      );
+      if (response.status === 429) return "retry" as const;
+      if (response.status >= 500) return "uncertain" as const;
+      if (!response.ok) return "denied" as const;
+      const result = (await response.json()) as { messages?: { id?: string }[] };
+      return typeof result.messages?.[0]?.id === "string"
+        ? ("sent" as const)
+        : ("uncertain" as const);
+    } catch {
+      return "uncertain" as const;
+    }
   }
 }
 
 function normalizedMessage(message: Record<string, unknown>): ChannelEvent | null {
   const senderRef = metaId(message.from);
   const providerEventId = string(message.id, 220);
-  const common = { providerEventId, senderRef, threadId: senderRef, direct: true };
+  const timestamp = string(message.timestamp, 12);
+  if (!/^\d{10}$/.test(timestamp)) throw new IdentityError(400);
+  const occurredAt = Number(timestamp) * 1000;
+  if (occurredAt > Date.now() + 300000) throw new IdentityError(400);
+  const common = {
+    providerEventId,
+    senderRef,
+    threadId: senderRef,
+    direct: true,
+    occurredAt,
+  };
   if (message.type === "text") {
     const text = string(input(message.text).body, 4096).trim();
     const proof = /^\/vincular ([A-Za-z0-9_-]{43})$/.exec(text);

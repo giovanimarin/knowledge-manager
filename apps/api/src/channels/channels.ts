@@ -30,6 +30,7 @@ export type ChannelEvent = {
   attachmentRefs: string[];
   text: string;
   direct?: boolean;
+  occurredAt?: number;
   receipt?: { deliveryId: string; status: "delivered" | "read" | "failed" };
 };
 
@@ -112,6 +113,22 @@ export class Channels {
             record.credential,
             channelKey(tenant, installation),
           );
+          if (record.provider === "whatsapp") {
+            const open = await this.sessions.dependencies.inTenant(
+              tenant,
+              async (tx) =>
+                (
+                  await sql`select 1 from km.channel_inbox
+                    where installation_id=${installation} and generation=${generation}
+                      and sender_digest=${digest(tenant + ":" + installation + ":" + destination)}
+                      and provider_occurred_at>clock_timestamp()-interval '24 hours'
+                      and provider_occurred_at<=clock_timestamp() limit 1`.execute(
+                    tx,
+                  )
+                ).rows.length > 0,
+            );
+            if (!open) return "denied";
+          }
           if (media) {
             if (!adapter.sendMedia) return "denied";
             return adapter.sendMedia(
@@ -272,9 +289,11 @@ export class Channels {
       let inserted = false;
       for (const event of events) {
         const saved =
-          await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state)
+          await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state,sender_digest,provider_occurred_at)
         values(${tenant},${installation},${event.providerEventId},${config.generation},
-        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"})
+        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"},
+        ${event.occurredAt === undefined ? null : digest(tenant + ":" + installation + ":" + event.senderRef)},
+        ${event.occurredAt === undefined ? null : new Date(event.occurredAt)})
         on conflict do nothing returning provider_event_id`.execute(tx);
         if (saved.rows.length) inserted = true;
       if (saved.rows.length && event.type === "link")
