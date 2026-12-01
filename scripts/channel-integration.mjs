@@ -12,7 +12,7 @@ import { seal } from "./api/dist/identity/security.js";
 import { Sessions } from "./api/dist/identity/sessions.js";
 
 assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
-const [, , tenant, member, otherTenant, adminToken] = process.argv;
+const [, , tenant, member, otherTenant, adminToken, otherAdminToken] = process.argv;
 const db = new Dependencies();
 const installation = randomUUID();
 const link = randomUUID();
@@ -376,6 +376,55 @@ try {
   assert.equal(await channels.delivery.sendNext(tenant), true);
   assert.equal(sentMedia.length, 1);
   console.log("F09-B2: mídia publicada, isolamento e retirada aprovados");
+  const preference = "/v1/notification-preferences/gap";
+  const authA = "Bearer " + adminToken;
+  const authB = "Bearer " + otherAdminToken;
+  for (const auth of [authA, authB]) {
+    await channels.dispatch(auth, "PUT", preference, {
+      enabled: true,
+      cadence: "daily",
+    });
+  }
+  const schedule = preference + "/schedule";
+  await channels.dispatch(authA, "PUT", schedule, {
+    timezone: "UTC",
+    hour: 3,
+    weekday: 1,
+  });
+  await channels.dispatch(authB, "PUT", schedule, {
+    timezone: "America/Sao_Paulo",
+    hour: 6,
+    weekday: 1,
+  });
+  const notices = async (org, recipient) => {
+    return db.inTenant(org, async (tx) => {
+      await sql`select km.record_channel_notice(${org},${recipient},'window-normal','gap',false,null),
+        km.record_channel_notice(${org},${recipient},'window-critical','gap',true,null)`.execute(tx);
+      return (
+        await sql`select event_key,available_at from km.channel_notifications
+          where event_key in ('window-normal','window-critical') order by event_key`.execute(
+          tx,
+        )
+      ).rows;
+    });
+  };
+  const aBefore = await notices(tenant, member);
+  const bBefore = await notices(otherTenant, otherMember);
+  assert.ok(aBefore[0].available_at <= new Date());
+  assert.ok(aBefore[1].available_at > new Date());
+  assert.notDeepEqual(aBefore[1], bBefore[1]);
+  await channels.dispatch(authA, "PUT", schedule, {
+    timezone: "UTC",
+    hour: 15,
+    weekday: 1,
+  });
+  const aAfter = await notices(tenant, member);
+  const bAfter = await notices(otherTenant, otherMember);
+  assert.deepEqual(aAfter[0], aBefore[0]);
+  assert.notDeepEqual(aAfter[1], aBefore[1]);
+  assert.deepEqual(bAfter, bBefore);
+  assert.equal(aAfter[1].available_at.getUTCHours(), 15);
+  console.log("F09-B3: reprogramação, prioridade e isolamento aprovados");
 } finally {
   try {
     await remove(tenant);

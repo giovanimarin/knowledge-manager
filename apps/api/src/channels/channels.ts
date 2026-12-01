@@ -565,6 +565,11 @@ export class Channels {
           )
         ).rows[0];
         if (!saved) throw new IdentityError(404);
+        await sql`update km.channel_notifications
+          set available_at=km.channel_notice_due(clock_timestamp(),cadence,${timezone},${hour}::smallint,${weekday}::smallint)
+          where tenant_id=${tenant} and member_id=${member.id} and category=${category}
+            and cadence in ('daily','weekly') and not critical and not queued_externally
+            and read_at is null and available_at>clock_timestamp()`.execute(tx);
         return saved;
       }
       const target = /^\/v1\/notification-preferences\/([^/]+)\/delivery$/.exec(
