@@ -628,3 +628,15 @@ Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autentica�
 - Teams Files pessoal pode fornecer link de download pré-autenticado para SharePoint. O adaptador fixa o host da empresa, restringe rota/formatos e não transmite token do bot ao host de arquivos.
 
 - Distribuição coletiva: group chat usa lista viva do conector, autorização por destinatário no C6 e segunda conferência da lista imediatamente antes de enviar. Canais amplos sem prova da audiência não recebem conteúdo. A rota privada continua separada da coletiva.
+
+### Fechamento do PKG-11
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **8/8 (100%)**. Instalação/credenciais, autenticação de eventos, vínculo, mensagens, conversação/envio, anexos, distribuição e estados/recuperação sobre C4/C6. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `361747e141c0774e6e25f2f91c677074d4a59744`. Cinco regressões focadas no protocolo e [smoke PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46568879889/job/142374719689), com transporte descartável. |
+| Homologação funcional | Pendente em tenant Teams real em H4. |
+| Segurança real | G4 pendente, inclusive emissão real de JWT, políticas Microsoft e audiência. |
+| Prontidão produtiva | Aguardando aceite. `KM_TEAMS_G4_INSTALLATIONS` é vazio por padrão. |
+
+SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre `feat/pkg-10`. PKG-11S ainda não iniciado.
