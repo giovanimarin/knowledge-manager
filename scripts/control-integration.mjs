@@ -36,6 +36,18 @@ try {
       tx,
     ),
   );
+  await db.inTenant(organization, async (tx) => {
+    const role = randomUUID();
+    await sql`insert into km.identity_roles(tenant_id,id,name,actions)
+      values(${organization},${role},'C7 onboarding smoke',
+        ARRAY['content.read','content.edit','content.acl.manage','knowledge.govern'])`.execute(
+      tx,
+    );
+    await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,effect)
+      values(${organization},${randomUUID()},${role},${operator},'allow')`.execute(
+      tx,
+    );
+  });
   const auth = await session(organization, operator);
   const weak = await session(organization, operator, false);
   const foreignId = await db.inTenant(foreign, async (tx) => {
