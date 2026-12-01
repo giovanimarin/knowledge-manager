@@ -11,6 +11,8 @@ on:
       - compose.yaml
       - Dockerfile
       - Makefile
+      - README.md
+      - docs/PROGRESS.md
   workflow_dispatch:
 
 permissions:

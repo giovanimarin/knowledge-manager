@@ -39,6 +39,7 @@ jobs:
               "apps/api/src/wiki/conversions.ts",
               "scripts/channel-integration.mjs",
               "scripts/ingest-ocr.mjs",
+              "scripts/fr-local-delivery.mjs",
           ]
           permitted = set(string.whitespace + string.punctuation)
           for path in paths:

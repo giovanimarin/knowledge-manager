@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 
 const [phase, scratch] = process.argv.slice(2);
 const file = scratch + "/state.json";
 const email = "release@example.invalid";
-const password = phase === "seed" ? randomBytes(24).toString("base64url") : JSON.parse(readFileSync(file, "utf8")).password;
+const password =
+  phase === "seed"
+    ? randomBytes(24).toString("base64url")
+    : JSON.parse(readFileSync(file, "utf8")).password;
 
 async function call(method, route, body, token) {
   const response = await fetch(process.env.KM_BASE_URL + "/v1" + route, {
@@ -36,36 +40,102 @@ if (phase === "seed") {
   const { tenant, member } = JSON.parse(bootstrap.stdout);
   const { accessToken } = await login(tenant);
   const { uri } = await call("POST", "/mfa/enroll", {}, accessToken);
-  const { createRequire } = await import("node:module");
-  const { URI } = createRequire(new URL("../apps/api/package.json", import.meta.url))("otpauth");
-  const { recoveryCodes } = await call("POST", "/mfa/confirm", { code: URI.parse(uri).generate() }, accessToken);
-  const space = await call("POST", "/wiki/spaces", { title: "FR-01D" }, accessToken);
-  const imported = await call("POST", "/wiki/import-jobs", {
-    format: "markdown",
-    spaceId: space.id,
-    items: [{ title: "Manual", content: "Conteúdo anterior à atualização." }],
-  }, accessToken);
-  const result = await call("GET", "/wiki/import-jobs/" + imported.id, undefined, accessToken);
+  const { URI } = createRequire(
+    new URL("../apps/api/package.json", import.meta.url),
+  )("otpauth");
+  const { recoveryCodes } = await call(
+    "POST",
+    "/mfa/confirm",
+    { code: URI.parse(uri).generate() },
+    accessToken,
+  );
+  const space = await call(
+    "POST",
+    "/wiki/spaces",
+    { title: "FR-01D" },
+    accessToken,
+  );
+  const imported = await call(
+    "POST",
+    "/wiki/import-jobs",
+    {
+      format: "markdown",
+      spaceId: space.id,
+      items: [{ title: "Manual", content: "Conteúdo anterior à atualização." }],
+    },
+    accessToken,
+  );
+  const result = await call(
+    "GET",
+    "/wiki/import-jobs/" + imported.id,
+    undefined,
+    accessToken,
+  );
   const page = result.items[0].id;
   const data = Buffer.from("Anexo anterior à atualização.").toString("base64");
-  const uploaded = await call("POST", "/wiki/pages/" + page + "/attachments", {
-    filename: "manual.txt",
-    contentType: "text/plain",
-    data,
-  }, accessToken);
+  const uploaded = await call(
+    "POST",
+    "/wiki/pages/" + page + "/attachments",
+    { filename: "manual.txt", contentType: "text/plain", data },
+    accessToken,
+  );
   assert.equal(uploaded.scanState, "clean");
   const convo = await call("POST", "/conversations", {}, accessToken);
-  writeFileSync(file, JSON.stringify({ tenant, member, page, attachment: uploaded.id, data, conversation: convo.id, recoveryCode: recoveryCodes[0], password }), { mode: 0o600 });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      tenant,
+      member,
+      page,
+      attachment: uploaded.id,
+      data,
+      conversation: convo.id,
+      recoveryCode: recoveryCodes[0],
+      password,
+    }),
+    { mode: 0o600 },
+  );
 } else {
   assert.equal(phase, "verify");
   const state = JSON.parse(readFileSync(file, "utf8"));
   const { challenge } = await login(state.tenant);
   assert.ok(challenge);
-  const { accessToken } = await call("POST", "/mfa/challenge", { challenge, code: state.recoveryCode });
-  assert.equal((await call("GET", "/me", undefined, accessToken)).tenant, state.tenant);
+  const { accessToken } = await call("POST", "/mfa/challenge", {
+    challenge,
+    code: state.recoveryCode,
+  });
+  assert.equal(
+    (await call("GET", "/me", undefined, accessToken)).tenant,
+    state.tenant,
+  );
   const page = "/wiki/pages/" + state.page;
-  assert.equal((await call("GET", page, undefined, accessToken)).content, "Conteúdo anterior à atualização.");
-  assert.equal((await call("GET", page + "/attachments/" + state.attachment, undefined, accessToken)).data, state.data);
-  assert.equal((await call("GET", "/conversations/" + state.conversation, undefined, accessToken)).id, state.conversation);
-  console.log("Upgrade: login com MFA, página, bytes do anexo e conversa reabertos pela API");
+  assert.equal(
+    (await call("GET", page, undefined, accessToken)).content,
+    "Conteúdo anterior à atualização.",
+  );
+  assert.equal(
+    (
+      await call(
+        "GET",
+        page + "/attachments/" + state.attachment,
+        undefined,
+        accessToken,
+      )
+    ).data,
+    state.data,
+  );
+  assert.equal(
+    (
+      await call(
+        "GET",
+        "/conversations/" + state.conversation,
+        undefined,
+        accessToken,
+      )
+    ).id,
+    state.conversation,
+  );
+  console.log(
+    "Upgrade: login com MFA, página, bytes do anexo e conversa reabertos pela API",
+  );
 }
