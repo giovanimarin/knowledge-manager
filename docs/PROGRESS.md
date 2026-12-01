@@ -650,3 +650,5 @@ Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, pres
 Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa operações da plataforma e autorização da empresa. PKG-12B mantém o escopo financeiro completo.
 
 - Console global iniciado com diretório operacional, MFA step-up e allowlist `KM_PLATFORM_OPERATORS` no formato `tenant/member`. Suspensão revoga sessões e vínculos. Branding tem persistência isolada por empresa.
+
+- Telas conectadas: diretório e lifecycle global em `?plataforma`, e administração da empresa com colaboradores, convites, concessões, branding e auditoria. Mutações reutilizam autorização e step-up de identidade.

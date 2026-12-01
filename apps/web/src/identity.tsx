@@ -1,3 +1,4 @@
+import { CompanyAdministration, PlatformAdministration } from "./administration";
 import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
@@ -48,7 +49,7 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<"wiki" | "chat" | "notifications">(
+  const [workspace, setWorkspace] = useState<"wiki" | "chat" | "notifications" | "company">(
     () => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"),
   );
   const [organization, setOrganization] = useState(
@@ -76,6 +77,11 @@ export function Identity() {
   const notificationRequest = useCallback(
     (path: string, method?: string) =>
       call(path, method, undefined, notificationToken),
+    [notificationToken],
+  );
+  const adminRequest = useCallback(
+    <T,>(path: string, method?: string, data?: Record<string, unknown>) =>
+      call<T>(path, method, data, notificationToken),
     [notificationToken],
   );
   const [profile, setProfile] = useState<Profile>();
@@ -476,8 +482,18 @@ export function Identity() {
                 >
                   Notificações
                 </button>
+                {profile.ssoAdmin && (
+                  <button
+                    aria-pressed={workspace === "company"}
+                    onClick={() => setWorkspace("company")}
+                  >
+                    Administração
+                  </button>
+                )}
               </nav>
-              {workspace === "notifications" ? (
+              {workspace === "company" ? (
+                <CompanyAdministration request={adminRequest} key={credentials.sessionId} />
+              ) : workspace === "notifications" ? (
                 <Notifications
                   key={credentials.sessionId}
                   request={notificationRequest}
@@ -547,6 +563,13 @@ export function Identity() {
 
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
+      {credentials && !onboarding &&
+        new URLSearchParams(location.search).has("plataforma") && (
+          <PlatformAdministration
+            request={adminRequest}
+            key={credentials.sessionId}
+          />
+        )}
       <header className="km-header">
         <Brand />
       </header>
