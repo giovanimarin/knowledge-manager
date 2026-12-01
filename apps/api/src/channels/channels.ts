@@ -6,6 +6,7 @@ import {
   type GroupAudience,
   type ChannelMedia,
   type Outcome,
+  type DeliveryResult,
 } from "./delivery.js";
 import { notificationCategories } from "./notifications.js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -22,17 +23,25 @@ import {
 import { audit, type Sessions } from "../identity/sessions.js";
 
 export type Provider = "whatsapp" | "teams" | "slack";
+export type ChannelRoute = {
+  conversationId: string;
+  botId: string;
+  activityId: string;
+};
+
 export type ChannelEvent = {
   providerEventId: string;
   senderRef: string;
   threadId: string;
-  type: "message" | "link" | "action" | "receipt";
+  type: "message" | "link" | "action" | "receipt" | "uninstall";
   attachmentRefs: string[];
   text: string;
   direct?: boolean;
   occurredAt?: number;
+  route?: ChannelRoute;
   receipt?: {
-    deliveryId: string;
+    deliveryId?: string;
+    providerRef?: string;
     status: "accepted" | "delivered" | "read" | "failed";
   };
 };
@@ -69,14 +78,15 @@ export interface ChannelAdapter {
     immutableKey: string,
     text: string,
     signal: AbortSignal,
-  ): Promise<Outcome>;
+  ): Promise<DeliveryResult>;
   sendMedia?(
     credential: string,
     destination: string,
     immutableKey: string,
     media: ChannelMedia,
     signal: AbortSignal,
-  ): Promise<Outcome>;
+    route?: ChannelRoute,
+  ): Promise<DeliveryResult>;
   // Adapters own provider deadlines and return uncertain if delivery may have
   // happened and the provider cannot deduplicate the immutable key.
   send(
@@ -84,7 +94,8 @@ export interface ChannelAdapter {
     destination: string,
     immutableKey: string,
     text: string,
-  ): Promise<Outcome>;
+    route?: ChannelRoute,
+  ): Promise<DeliveryResult>;
 }
 
 const cadenceOptions = ["immediate", "daily", "weekly"];
@@ -100,6 +111,7 @@ export class Channels {
     > = {},
     private readonly approvedWhatsApp?: ReadonlySet<string>,
     private readonly approvedTemplates?: ReadonlySet<string>,
+    private readonly approvedTeams?: ReadonlySet<string>,
   ) {
     this.delivery = new ChannelDelivery(
       sessions.dependencies,
@@ -148,6 +160,16 @@ export class Channels {
               return adapter.sendTemplate(credential, destination, key);
             }
           }
+          const route =
+            record.provider === "teams"
+              ? await this.teamsRoute(
+                  tenant,
+                  installation,
+                  generation,
+                  destination,
+                )
+              : undefined;
+          if (record.provider === "teams" && !group && !route) return "denied";
           if (media) {
             if (!adapter.sendMedia) return "denied";
             return adapter.sendMedia(
@@ -156,6 +178,7 @@ export class Channels {
               key,
               media,
               AbortSignal.timeout(10000),
+              route,
             );
           }
           if (group) {
@@ -168,7 +191,13 @@ export class Channels {
               AbortSignal.timeout(5000),
             );
           }
-          return adapter.send(credential, destination, key, text);
+          return adapter.send(
+            credential,
+            destination,
+            key,
+            text,
+            notification && route ? { ...route, activityId: "" } : route,
+          );
         },
         async (tenant, installation, reference) => {
           const record = await this.installation(tenant, installation);
@@ -199,7 +228,11 @@ export class Channels {
   readonly delivery: ChannelDelivery;
 
   start() {
-    if (!Object.keys(this.adapters).length || this.approvedWhatsApp?.size === 0)
+    const approvals =
+      this.approvedWhatsApp || this.approvedTeams
+        ? [...(this.approvedWhatsApp ?? []), ...(this.approvedTeams ?? [])]
+        : undefined;
+    if (!Object.keys(this.adapters).length || approvals?.length === 0)
       return () => {};
     let stopped = false;
     let timer: NodeJS.Timeout | undefined;
@@ -212,8 +245,8 @@ export class Channels {
         );
         for (const { tenant_id } of tenants.rows) {
           if (stopped) break;
-          const permitted = this.approvedWhatsApp
-            ? [...this.approvedWhatsApp]
+          const permitted = approvals
+            ? approvals
                 .filter((key) => key.startsWith(tenant_id + "/"))
                 .map((key) => id(key.slice(tenant_id.length + 1)))
             : undefined;
@@ -260,9 +293,28 @@ export class Channels {
         select i.provider,i.generation,i.credential from km.channel_installations i
         join km.organizations o on o.tenant_id=i.tenant_id
         where i.id=${installation} and (not ${active} or i.active) and o.state='active'
-          and (not ${active} or i.provider<>'whatsapp' or ${this.approvedWhatsApp === undefined || this.approvedWhatsApp.has(tenant + "/" + installation)})`.execute(
+          and (not ${active} or i.provider<>'whatsapp' or ${this.approvedWhatsApp === undefined || this.approvedWhatsApp.has(tenant + "/" + installation)})
+          and (not ${active} or i.provider<>'teams' or ${this.approvedTeams === undefined || this.approvedTeams.has(tenant + "/" + installation)})`.execute(
             tx,
           )
+        ).rows[0],
+    );
+  }
+
+  private teamsRoute(
+    tenant: string,
+    installation: string,
+    generation: number,
+    destination: string,
+  ) {
+    return this.sessions.dependencies.inTenant(
+      tenant,
+      async (tx) =>
+        (
+          await sql<ChannelRoute>`select conversation_id as "conversationId",
+          bot_id as "botId",activity_id as "activityId" from km.teams_routes
+          where installation_id=${installation} and generation=${generation}
+            and sender_ref=${destination} and revoked=false`.execute(tx)
         ).rows[0],
     );
   }
@@ -322,11 +374,45 @@ export class Channels {
         const saved =
           await sql`insert into km.channel_inbox(tenant_id,installation_id,provider_event_id,generation,payload,state,sender_digest,provider_occurred_at)
         values(${tenant},${installation},${event.providerEventId},${config.generation},
-        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" ? "done" : "pending"},
+        ${await seal(JSON.stringify(event.type === "link" ? { ...event, text: "" } : event), `channel-inbox:${tenant}:${installation}`)},${event.type === "link" || event.type === "receipt" || event.type === "uninstall" ? "done" : "pending"},
         ${event.occurredAt === undefined ? null : digest(tenant + ":" + installation + ":" + event.senderRef)},
         ${event.occurredAt === undefined ? null : new Date(event.occurredAt)})
         on conflict do nothing returning provider_event_id`.execute(tx);
         if (saved.rows.length) inserted = true;
+        if (
+          saved.rows.length &&
+          config.provider === "teams" &&
+          event.route &&
+          event.occurredAt !== undefined
+        ) {
+          const routed = await sql`insert into km.teams_routes as existing
+            (tenant_id,installation_id,generation,sender_ref,conversation_id,bot_id,activity_id,observed_at,revoked)
+            values(${tenant},${installation},${config.generation},${event.senderRef},
+              ${event.route.conversationId},${event.route.botId},${event.route.activityId},
+              ${new Date(event.occurredAt)},${event.type === "uninstall"})
+            on conflict(tenant_id,installation_id,sender_ref) do update set
+              generation=excluded.generation,conversation_id=excluded.conversation_id,
+              bot_id=excluded.bot_id,activity_id=excluded.activity_id,
+              observed_at=excluded.observed_at,revoked=excluded.revoked
+            where existing.generation<>excluded.generation or
+              existing.observed_at<excluded.observed_at returning sender_ref`.execute(
+            tx,
+          );
+          if (event.type === "uninstall" && routed.rows.length) {
+            await sql`update km.channel_links set revoked_at=clock_timestamp()
+              where installation_id=${installation} and provider_subject=${event.senderRef}
+                and revoked_at is null`.execute(tx);
+            await audit(
+              tx,
+              tenant,
+              null,
+              "channel.teams.uninstall",
+              "success",
+              installation,
+            );
+          }
+          if (!routed.rows.length && event.type === "link") continue;
+        }
         if (saved.rows.length && event.type === "link")
           await this.claim(tx, tenant, installation, event);
         if (saved.rows.length && event.type === "receipt") {
@@ -338,7 +424,19 @@ export class Channels {
             )
           )
             throw new IdentityError(400);
-          const delivery = id(receipt.deliveryId);
+          let delivery = receipt.deliveryId
+            ? id(receipt.deliveryId)
+            : undefined;
+          if (!delivery && config.provider === "teams" && receipt.providerRef) {
+            delivery = (
+              await sql<{ id: string }>`select id from km.channel_outbox
+                where installation_id=${installation} and generation=${config.generation}
+                  and destination=${event.senderRef} and provider_ref=${string(receipt.providerRef, 240)}`.execute(
+                tx,
+              )
+            ).rows[0]?.id;
+          }
+          if (!delivery) continue;
           if (receipt.status === "failed") {
             // A failure receipt has no attempt identifier. It cannot prove that
             // an uncertain delivery with this stable key is safe to resend.
@@ -772,8 +870,13 @@ export class Channels {
         const activate = method === "PATCH" && body.active === true;
         if (
           activate &&
-          (record.provider !== "whatsapp" ||
-            !this.approvedWhatsApp?.has(tenant + "/" + installation) ||
+          (!(
+            record.provider === "whatsapp"
+              ? this.approvedWhatsApp
+              : record.provider === "teams"
+                ? this.approvedTeams
+                : undefined
+          )?.has(tenant + "/" + installation) ||
             !adapter ||
             body.credential !== undefined)
         )

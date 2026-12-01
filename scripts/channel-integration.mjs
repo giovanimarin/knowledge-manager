@@ -1,3 +1,5 @@
+import { Teams } from "./api/dist/channels/teams.js";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { WhatsApp } from "./api/dist/channels/whatsapp.js";
 import { createHmac } from "node:crypto";
 import { measuredPdf, pdf } from "./api/dist/wiki/conversions.js";
@@ -604,6 +606,130 @@ try {
   );
   console.log(
     "PKG-10: desafio, lotes, vínculo, janela e recibo Meta aprovados",
+  );
+  const teamsApp = randomUUID();
+  const teamsDirectory = randomUUID();
+  const teamsService = "https://smba.trafficmanager.net/amer/";
+  const teamsSubject = "29:disposable-teams-user";
+  const teamsCredential = await seal(
+    JSON.stringify({
+      appId: teamsApp,
+      directoryId: teamsDirectory,
+      serviceUrl: teamsService,
+      clientSecret: "disposable-entra-secret",
+    }),
+    `channel-credential:${tenant}:${installation}`,
+  );
+  const teamsProof = "t".repeat(43);
+  await scoped(async (tx) => {
+    await sql`update km.channel_installations set provider='teams',credential=${teamsCredential},
+      active=true,generation=generation+1 where id=${installation}`.execute(tx);
+    await sql`update km.channel_links set provider_subject=null,revoked_at=null,expires_at=null,
+      proof_digest=${digest(teamsProof)},proof_until=now()+interval '5 minutes' where id=${link}`.execute(
+      tx,
+    );
+  });
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid: "teams-disposable",
+    endorsements: ["msteams"],
+  };
+  const teamsSends = [];
+  const teams = new Channels(new Sessions(db), {
+    teams: new Teams(async (url, init) => {
+      if (url.includes("login.botframework.com"))
+        return Response.json({ keys: [jwk] });
+      if (url.includes("login.microsoftonline.com"))
+        return Response.json({
+          access_token: "disposable-teams",
+          token_type: "Bearer",
+        });
+      assert.equal(
+        url,
+        teamsService + "v3/conversations/a%3Aprivate/activities",
+      );
+      assert.equal(init.headers.Authorization, "Bearer disposable-teams");
+      teamsSends.push(JSON.parse(init.body));
+      return Response.json({ id: "teams-provider-reply" });
+    }),
+  });
+  const code = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const claims = code({
+    iss: "https://api.botframework.com",
+    aud: teamsApp,
+    nbf: now - 5,
+    exp: now + 300,
+    serviceurl: teamsService,
+  });
+  const unsigned = code({ alg: "RS256", kid: jwk.kid }) + "." + claims;
+  const signature = sign("sha256", Buffer.from(unsigned), privateKey).toString(
+    "base64url",
+  );
+  const sendTeams = (activityId, attributes) => {
+    const activity = {
+      id: activityId,
+      channelId: "msteams",
+      serviceUrl: teamsService,
+      from: { id: teamsSubject },
+      recipient: { id: "28:" + teamsApp },
+      channelData: { tenant: { id: teamsDirectory } },
+      conversation: { id: "a:private", conversationType: "personal" },
+      timestamp: new Date().toISOString(),
+      type: "message",
+      ...attributes,
+    };
+    return teams.receive(
+      tenant,
+      installation,
+      Buffer.from(JSON.stringify(activity)),
+      {
+        authorization: "Bearer " + unsigned + "." + signature,
+      },
+    );
+  };
+  assert.equal(
+    (await sendTeams("teams-link", { text: "/vincular " + teamsProof }))
+      .duplicate,
+    false,
+  );
+  assert.equal(
+    (await sendTeams("teams-message", { text: "Olá" })).duplicate,
+    false,
+  );
+  assert.equal(
+    (await sendTeams("teams-message", { text: "Olá" })).duplicate,
+    true,
+  );
+  assert.equal(await teams.delivery.processNext(tenant), true);
+  assert.equal(await teams.delivery.sendNext(tenant), true);
+  assert.equal(teamsSends.length, 1);
+  await sendTeams("teams-read", {
+    type: "event",
+    name: "application/vnd.microsoft.readReceipt",
+    value: { lastReadMessageId: "teams-provider-reply" },
+  });
+  const read = await scoped((tx) =>
+    sql`select provider_status from km.channel_outbox where provider_ref='teams-provider-reply'`.execute(
+      tx,
+    ),
+  );
+  assert.deepEqual(read.rows, [{ provider_status: "read" }]);
+  await sendTeams("teams-after", { text: "Outra pergunta" });
+  assert.equal(await teams.delivery.processNext(tenant), true);
+  await sendTeams("teams-uninstall", {
+    type: "installationUpdate",
+    action: "remove",
+    timestamp: new Date(Date.now() + 1000).toISOString(),
+  });
+  assert.equal(await teams.delivery.sendNext(tenant), true);
+  assert.equal(teamsSends.length, 1);
+  console.log(
+    "PKG-11: JWT, vínculo, dedup, resposta, recibo e desinstalação aprovados",
   );
 } finally {
   try {

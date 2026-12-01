@@ -6,6 +6,14 @@ const socket = process.argv[2];
 if (!socket || !isAbsolute(socket))
   throw new Error("Informe um socket absoluto");
 const limit = 2 * 1024 * 1024;
+const mode = process.argv[3] ?? "meta";
+if (mode !== "meta" && mode !== "teams") throw new Error("Relay desconhecido");
+const teamsFilesHost = process.argv[4];
+if (
+  teamsFilesHost &&
+  !/^[a-z0-9]+(?:-my)?\.sharepoint\.com$/.test(teamsFilesHost)
+)
+  throw new Error("Host SharePoint inválido");
 
 export function metaDestination(value, method) {
   if (typeof value !== "string") return null;
@@ -31,6 +39,58 @@ export function metaDestination(value, method) {
     method === "GET" &&
     url.origin === "https://lookaside.fbsbx.com" &&
     url.pathname.startsWith("/whatsapp_business/attachments/")
+  )
+    return url;
+  return null;
+}
+
+function teamsDestination(value, method) {
+  if (typeof value !== "string") return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password || url.hash) return null;
+  if (
+    method === "GET" &&
+    teamsFilesHost &&
+    url.origin === "https://" + teamsFilesHost &&
+    /\/_layouts\/15\/download\.aspx$/i.test(url.pathname)
+  )
+    return url;
+  if (
+    method === "GET" &&
+    url.origin === "https://smba.trafficmanager.net" &&
+    /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/pagedmembers$/.test(
+      url.pathname,
+    ) &&
+    url.search === "?pageSize=21"
+  )
+    return url;
+  if (url.search) return null;
+  if (
+    method === "GET" &&
+    url.href === "https://login.botframework.com/v1/.well-known/keys"
+  )
+    return url;
+  if (
+    method === "POST" &&
+    url.origin === "https://login.microsoftonline.com" &&
+    /^\/[a-f0-9-]{36}\/oauth2\/v2\.0\/token$/.test(url.pathname)
+  )
+    return url;
+  if (
+    url.origin === "https://smba.trafficmanager.net" &&
+    ((method === "POST" &&
+      /^\/(teams|amer|emea|apac)\/v3\/conversations\/[^/]+\/(activities|attachments)$/.test(
+        url.pathname,
+      )) ||
+      (method === "GET" &&
+        /^\/(teams|amer|emea|apac)\/v3\/attachments\/[^/]+\/views\/original$/.test(
+          url.pathname,
+        )))
   )
     return url;
   return null;
@@ -68,7 +128,7 @@ const server = createServer(async (incoming, outgoing) => {
     const response = await fetch(url, {
       method: incoming.method,
       headers: {
-        Authorization: auth,
+        ...(publicEndpoint ? {} : { Authorization: auth }),
         "Content-Type": incoming.headers["content-type"] ?? "",
       },
       ...(incoming.method === "POST" ? { body: Buffer.concat(parts) } : {}),

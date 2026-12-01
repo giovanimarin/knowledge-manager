@@ -612,3 +612,35 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 | Prontidão produtiva | Aguardando aceite. Listas de ativação e templates vazias por padrão. |
 
 PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não iniciado.
+
+## PKG-11 — Microsoft Teams
+
+Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autenticação Azure Bot e instalação → vínculo e mensagem → envio → anexos → distribuição → estados e recuperação. G4 e credenciais reais ficam em H4. Configuração aceita identidade Entra de tenant único e destino comercial do conector fixado por instalação.
+
+- Autenticação e vínculo: JWT oficial exige emissor, público, chave endossada para Teams, serviço, número de instalação e tenant Entra fixados; atividades pessoais normalizam texto, prova e remoção. Grupos sem prova integral do público são recusados.
+
+- Respostas e proatividade: o C6 carrega referência assinada e atual, o SDK monta a Activity, e o conector oficial envia com token da instalação. 429 é retry; timeout/5xx é incerto; credencial inválida suspende pelo C6. O relay Unix existente ganha modo Teams, preservando a rede interna.
+
+- Anexos hospedados no conector: referências são aceitas somente na origem verificada. Download usa token do bot e limite de bytes, seguido por scanner e tratamento do C4. Envio usa upload oficial e referência do arquivo sobre rota autorizada.
+
+- Estados: ResourceResponse identificada pelo conector é persistida na entrega. Recibos de leitura atualizam somente a rota e geração correlacionadas. Envio incerto conserva a proteção C6 contra duplicação.
+
+- Teams Files pessoal pode fornecer link de download pré-autenticado para SharePoint. O adaptador fixa o host da empresa, restringe rota/formatos e não transmite token do bot ao host de arquivos.
+
+- Distribuição coletiva: group chat usa lista viva do conector, autorização por destinatário no C6 e segunda conferência da lista imediatamente antes de enviar. Canais amplos sem prova da audiência não recebem conteúdo. A rota privada continua separada da coletiva.
+
+### Fechamento do PKG-11
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | **8/8 (100%)**. Instalação/credenciais, autenticação de eventos, vínculo, mensagens, conversação/envio, anexos, distribuição e estados/recuperação sobre C4/C6. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `361747e141c0774e6e25f2f91c677074d4a59744`. Cinco regressões focadas no protocolo e [smoke PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46568879889/job/142374719689), com transporte descartável. |
+| Homologação funcional | Pendente em tenant Teams real em H4. |
+| Segurança real | G4 pendente, inclusive emissão real de JWT, políticas Microsoft e audiência. |
+| Prontidão produtiva | Aguardando aceite. `KM_TEAMS_G4_INSTALLATIONS` é vazio por padrão. |
+
+SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre `feat/pkg-10`. PKG-11S ainda não iniciado.
+
+### Decisão de prioridade — 2026-12-01
+
+Por decisão do proprietário, PKG-11S (Slack) fica adiado, não cancelado, preservando seu escopo V1 e gates. Próximo pacote: PKG-12, sobre feat/pkg-11. PKG-11S permanece no backlog de implementação, a retomar antes do fechamento integral V1; não contabilizar como concluído. Preservar dependências normativas de PKG-14/15.
