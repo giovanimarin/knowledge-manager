@@ -335,8 +335,6 @@ A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O r
 
 ### Implementação primeiro — estado do PKG-05
 
-- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa.
-
 | Indicador | Estado |
 | --- | --- |
 | Implementação | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria. |
@@ -665,6 +663,8 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 
 - O titular aceita a versão dos termos ao resgatar o convite inicial. A auditoria registra o aceite. Nome e cor da empresa são carregados na área de trabalho com isolamento pela sessão.
 
+- O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa. O guia opcional abre convites e permissões, SSO, Wiki e Chat.
+
 | Indicador | Estado |
 | --- | --- |
 | Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
@@ -673,4 +673,4 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 | Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
 | Prontidão produtiva | Pendente de conclusão técnica e aceite. |
 
-Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial, ciclo completo do trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.
+Pendências de engenharia C7/U1: ingresso público com verificação de e-mail, checklist inicial abrangendo fontes, modelos e canais, ciclo completo do trial e proteção do crédito, administração de flags, integração das operações de implantação e restauração e cobertura administrativa integral. PKG-12B mantém monetização completa. PKG-14 mantém a execução da infraestrutura.

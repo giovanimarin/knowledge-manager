@@ -519,6 +519,33 @@ export function Identity() {
                   </button>
                 )}
               </nav>
+              {profile.ssoAdmin && (
+                <details>
+                  <summary>Primeiros passos da empresa</summary>
+                  <ol>
+                    <li>
+                      <button onClick={() => setWorkspace("company")}>
+                        Convidar colaboradores e revisar permissões
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setShowSso(true)}>
+                        Configurar o provedor de identidade
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setWorkspace("wiki")}>
+                        Criar um espaço de conhecimento
+                      </button>
+                    </li>
+                    <li>
+                      <button onClick={() => setWorkspace("chat")}>
+                        Fazer a primeira consulta
+                      </button>
+                    </li>
+                  </ol>
+                </details>
+              )}
               {workspace === "company" ? (
                 <CompanyAdministration
                   request={adminRequest}
