@@ -7,3 +7,20 @@ Fase atual: [PKG-01 — fundação em validação](docs/PROGRESS.md), conforme a
 ## Ambiente local
 
 Com Docker Compose v2, Node 24, Bash, curl e Make, execute `make setup` e abra `http://localhost:3000`. Use `make smoke` para verificar os serviços e `make stop` para pausar o ambiente. [Runbook do PKG-01](docs/packages/PKG-01-runbook.md) · [Acompanhamento e evidências](docs/PROGRESS.md).
+
+
+Para uma instalação funcional nova, após `make setup` crie a empresa e o
+primeiro administrador com os papéis de trabalho:
+
+```bash
+bash scripts/local.sh bootstrap "Minha empresa" admin@example.org "Administrador" --workspace
+make start
+make smoke
+```
+
+O bootstrap solicita a senha sem mostrá-la no terminal. Abra
+`http://localhost:3000`, entre com o e-mail e configure o MFA. Em uma
+empresa existente, atribua os papéis Editor, Administrador de espaço e
+Gestor de conhecimento pela administração da empresa a quem precisar
+dessas operações. A criação de espaços exige `content.edit` e a
+publicação continua obedecendo ao fluxo de revisão.
