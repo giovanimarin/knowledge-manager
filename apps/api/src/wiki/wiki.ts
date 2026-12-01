@@ -1,3 +1,4 @@
+import { recordNotification } from "../channels/notifications.js";
 import { EditorStore, type Page as EditorPage } from "../editor/store.js";
 import {
   decodeFile,
@@ -679,6 +680,15 @@ export class Wiki {
         metadata=${JSON.stringify(body.metadata === undefined ? page.metadata : input(body.metadata))}::jsonb,
         owner_id=${body.ownerId === undefined ? page.owner_id : optionalId(body.ownerId)},
         revision=revision+1,updated_at=now() where id=${key}`.execute(this.tx);
+      const owner =
+        body.ownerId === undefined ? null : optionalId(body.ownerId);
+      if (owner && owner !== page.owner_id)
+        await recordNotification(this.tx, this.tenant, owner, {
+          key: `responsibility:${key}:${page.revision + 1}`,
+          category: "responsibility",
+          critical: false,
+          resource: key,
+        });
       await this.saveEditorVersion(key);
       await this.event("page.update", key);
       return { id: key, revision: page.revision + 1 };
@@ -1180,6 +1190,13 @@ export class Wiki {
         values (${this.tenant},${key},${comment},${root},${member},${anchor},${string(body.text, 4000)},${recipients}::uuid[])`.execute(
         this.tx,
       );
+      for (const recipient of recipients)
+        await recordNotification(this.tx, this.tenant, recipient, {
+          key: "mention:" + comment,
+          category: "mention",
+          critical: false,
+          resource: key,
+        });
       await this.event("comment.create", key);
       return { id: comment };
     }

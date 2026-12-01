@@ -1,0 +1,494 @@
+import { measuredPdf, pdf } from "./api/dist/wiki/conversions.js";
+import { setTimeout as pause } from "node:timers/promises";
+import { retryDelivery } from "./api/dist/channels/delivery.js";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  Dependencies,
+  sql,
+} from "./api/node_modules/@km/foundation/dist/index.js";
+import { Channels } from "./api/dist/channels/channels.js";
+import { seal } from "./api/dist/identity/security.js";
+import { Sessions } from "./api/dist/identity/sessions.js";
+
+assert.equal(process.env.KM_EXECUTION_CLASS, "disposable-smoke");
+const [, , tenant, member, otherTenant, adminToken, otherAdminToken] =
+  process.argv;
+const db = new Dependencies();
+const installation = randomUUID();
+const link = randomUUID();
+const subject = "channel-smoke-subject";
+let sends = 0;
+let retryNext = false;
+let failTransport = false;
+const deliveryKeys = [];
+const sentMedia = [];
+const channels = new Channels(new Sessions(db), {
+  slack: {
+    async verify(raw, headers, credential) {
+      assert.equal(credential, "disposable-lab-credential");
+      assert.equal(headers["x-test-source"], "signed-fixture");
+      return JSON.parse(raw.toString("utf8"));
+    },
+    async test() {},
+    async fetchAttachment(_credential, reference) {
+      if (reference === "document.pdf") {
+        return {
+          filename: reference,
+          contentType: "application/pdf",
+          bytes: Buffer.from((await pdf("Documento descartável")).bytes),
+        };
+      }
+      assert.equal(reference, "document.txt");
+      return {
+        filename: reference,
+        contentType: "text/plain",
+        bytes: Buffer.from("Informação em português"),
+      };
+    },
+    async sendMedia(_credential, destination, key, media) {
+      assert.equal(destination, subject);
+      assert.ok(key);
+      sentMedia.push(media);
+      return "sent";
+    },
+    async send(_credential, destination, key, text) {
+      assert.equal(destination, subject);
+      assert.ok(text.length > 0);
+      deliveryKeys.push(key);
+      sends++;
+      if (failTransport) return "uncertain";
+      const retry = sends === 1 || retryNext;
+      retryNext = false;
+      return retry ? "retry" : "sent";
+    },
+  },
+});
+
+const scoped = (action) => db.inTenant(tenant, action);
+const receive = (key, fields = {}, organization = tenant) =>
+  channels.receive(
+    organization,
+    installation,
+    Buffer.from(
+      JSON.stringify({
+        providerEventId: key,
+        senderRef: subject,
+        threadId: "fixture-thread",
+        type: "message",
+        direct: true,
+        attachmentRefs: [],
+        text: "Qual é a evidência autorizada?",
+        ...fields,
+      }),
+    ),
+    { "x-test-source": "signed-fixture" },
+  );
+
+async function seed(organization, owner) {
+  const credential = await seal(
+    "disposable-lab-credential",
+    `channel-credential:${organization}:${installation}`,
+  );
+  await db.inTenant(organization, async (tx) => {
+    await sql`insert into km.channel_installations(tenant_id,id,provider,name,credential,link_days,active)
+      values(${organization},${installation},'slack','Smoke C6',${credential},30,true)`.execute(
+      tx,
+    );
+    await sql`insert into km.channel_links
+      (tenant_id,id,installation_id,member_id,proof_digest,proof_until,provider_subject,expires_at)
+      values(${organization},${link},${installation},${owner},'unused',now(),${subject},now()+interval '1 day')`.execute(
+      tx,
+    );
+  });
+}
+
+try {
+  await seed(tenant, member);
+
+  assert.deepEqual(await receive("first"), {
+    accepted: true,
+    duplicate: false,
+  });
+  assert.deepEqual(await receive("first"), { accepted: true, duplicate: true });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  assert.equal(await channels.delivery.processNext(tenant), false);
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  await scoped(async (tx) => {
+    const { rows } =
+      await sql`select t.origin,c.owner_id from km.conversation_turns t
+      join km.conversations c on (c.tenant_id,c.id)=(t.tenant_id,t.conversation_id)
+      where t.channel_link_id=${link}`.execute(tx);
+    assert.deepEqual(rows, [{ origin: "slack", owner_id: member }]);
+    await sql`update km.channel_outbox set due_at=now() where installation_id=${installation}`.execute(
+      tx,
+    );
+  });
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(deliveryKeys.length, 2);
+  assert.equal(deliveryKeys[0], deliveryKeys[1]);
+
+  await receive("interrupted");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const interrupted = await scoped(async (tx) => {
+    const { rows } =
+      await sql`update km.channel_outbox set state='sending',send_fence=${randomUUID()},
+        send_until=now()-interval '1 second' where installation_id=${installation}
+        and provider_event_id='interrupted' returning id`.execute(tx);
+    return rows[0].id;
+  });
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  await receive("ambiguous-failure", {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "failed" },
+  });
+  const retried = await scoped((tx) =>
+    retryDelivery(tx, tenant, member, interrupted),
+  );
+  assert.equal(retried, false);
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, 2);
+
+  const confirmation = {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "read" },
+  };
+  await receive("late-read", confirmation);
+  assert.deepEqual(await receive("late-read", confirmation), {
+    accepted: true,
+    duplicate: true,
+  });
+  await receive("late-confirmation", {
+    type: "receipt",
+    receipt: { deliveryId: interrupted, status: "delivered" },
+  });
+  const acknowledged = await scoped((tx) =>
+    sql`select state,provider_status from km.channel_outbox where id=${interrupted}`.execute(
+      tx,
+    ),
+  );
+  const expected = { state: "sent", provider_status: "read" };
+  assert.deepEqual(acknowledged.rows, [expected]);
+
+  await receive("queued-retry");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  retryNext = true;
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  const queued = await scoped(async (tx) => {
+    const { rows } = await sql`update km.channel_outbox set due_at=now()
+        where installation_id=${installation} and provider_event_id='queued-retry'
+          and state='pending' returning id`.execute(tx);
+    return rows[0].id;
+  });
+  await receive("receipt-before-retry", {
+    type: "receipt",
+    receipt: { deliveryId: queued, status: "delivered" },
+  });
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, 3);
+
+  await receive("revocation");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  await scoped((tx) =>
+    sql`update km.channel_links set revoked_at=now() where id=${link}`.execute(
+      tx,
+    ),
+  );
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(sends, 3);
+  const states = await scoped((tx) =>
+    sql`select state from km.channel_outbox where installation_id=${installation} order by state`.execute(
+      tx,
+    ),
+  );
+  assert.deepEqual(
+    states.rows.map(({ state }) => state),
+    ["denied", "sent", "sent", "sent"],
+  );
+  console.log(
+    "C6: dedup, turno C4, retry idempotente e revogação comprovados no banco descartável",
+  );
+  await remove(tenant);
+  await seed(tenant, member);
+  const otherMember = await db.inTenant(otherTenant, async (tx) => {
+    const { rows } =
+      await sql`select id from km.memberships where admin and state='active' limit 1`.execute(
+        tx,
+      );
+    return rows[0].id;
+  });
+  await seed(otherTenant, otherMember);
+
+  // Five failures in A open the circuit. Each event is acknowledged and
+  // processed independently, with the adapter as the only test double.
+  failTransport = true;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await receive("breaker-" + attempt);
+    assert.equal(await channels.delivery.processNext(tenant), true);
+    assert.equal(await channels.delivery.sendNext(tenant), true);
+  }
+  await receive("probe");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  let before = sends;
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+  assert.equal(sends, before);
+
+  // B deliberately uses the same installation UUID and remains healthy.
+  failTransport = false;
+  await receive("other-tenant", {}, otherTenant);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), true);
+  assert.equal(sends, before + 1);
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+
+  await pause(61_000);
+  await receive("after-probe");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  failTransport = true;
+  before = sends;
+  await Promise.all([
+    channels.delivery.sendNext(tenant),
+    channels.delivery.sendNext(tenant),
+  ]);
+  assert.equal(sends, before + 1);
+  assert.equal(await channels.delivery.sendNext(tenant), false);
+
+  await pause(61_000);
+  failTransport = false;
+  before = sends;
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  await receive("recovered");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(sends, before + 2);
+  console.log(
+    "F09-A2: abertura, pausa, sonda única, recuperação e isolamento aprovados",
+  );
+  await receive("expired-inbox");
+  await receive("expired-outbox");
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  await scoped(async (tx) => {
+    await sql`update km.channel_inbox set received_at=now()-interval '25 hours'
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    );
+    await sql`update km.channel_outbox set expires_at=now()-interval '1 hour'
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    );
+  });
+  await receive("retention-other", {}, otherTenant);
+  await channels.delivery.sweep(tenant);
+  await channels.delivery.sweep(tenant);
+  const expired = await scoped((tx) =>
+    sql`select state,payload from km.channel_outbox
+      where provider_event_id in ('expired-inbox','expired-outbox')`.execute(
+      tx,
+    ),
+  );
+  assert.deepEqual(expired.rows, [{ state: "denied", payload: "" }]);
+  assert.equal((await receive("expired-outbox")).duplicate, true);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), true);
+  await receive("stale-without-sweep");
+  await scoped((tx) =>
+    sql`update km.channel_inbox set received_at=now()-interval '25 hours'
+      where provider_event_id='stale-without-sweep'`.execute(tx),
+  );
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const stale = await scoped((tx) =>
+    sql`select state,payload from km.channel_inbox
+      where provider_event_id='stale-without-sweep'`.execute(tx),
+  );
+  assert.deepEqual(stale.rows, [{ state: "denied", payload: "" }]);
+  console.log("F09-A3: retenção idempotente, dedup e isolamento aprovados");
+  const sample = Buffer.from((await pdf("PDF contabilizado")).bytes);
+  assert.equal((await measuredPdf(sample)).pages, 1);
+  await receive("measured-media", {
+    attachmentRefs: ["document.pdf", "document.txt"],
+  });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  const usage = await scoped((tx) =>
+    sql`select operation,units,unit_type,input_bytes,output_bytes
+      from km.channel_media_usage order by unit_type`.execute(tx),
+  );
+  assert.deepEqual(
+    usage.rows.map(({ unit_type, units }) => [unit_type, units]),
+    [
+      ["files", 1],
+      ["pages", 1],
+    ],
+  );
+  assert.ok(
+    usage.rows.every((row) => row.input_bytes > 0 && row.output_bytes > 0),
+  );
+  const isolatedUsage = await db.inTenant(otherTenant, (tx) =>
+    sql`select attachment_id from km.channel_media_usage`.execute(tx),
+  );
+  assert.deepEqual(isolatedUsage.rows, []);
+  console.log("F09-B1: unidades observadas e isolamento aprovados");
+  const wiki = async (path, body) => {
+    const response = await fetch("http://127.0.0.1:3000/v1/" + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + adminToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    assert.ok(response.ok, path + ": " + response.status);
+    return response.json();
+  };
+  const mediaSpace = await wiki("wiki/spaces", {
+    title: "C6 Media Smoke",
+    classification: "public",
+  });
+  const mediaPage = await wiki("wiki/pages", {
+    spaceId: mediaSpace.id,
+    title: "C6 Media",
+    content: "Publicação de teste do canal",
+    classification: "public",
+  });
+  const raw = Buffer.from((await pdf("PDF público do canal")).bytes);
+  const asset = await wiki("wiki/pages/" + mediaPage.id + "/attachments", {
+    filename: "sample.pdf",
+    contentType: "application/pdf",
+    data: raw.toString("base64"),
+  });
+  assert.equal(asset.scanState, "clean");
+  const role = randomUUID();
+  await scoped(async (tx) => {
+    await sql`insert into km.identity_roles(tenant_id,id,name,actions)
+      values(${tenant},${role},'C6 Media smoke publisher',array['content.publish'])`.execute(
+      tx,
+    );
+    await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+      values(${tenant},${randomUUID()},${role},${member},${mediaPage.id},'allow')`.execute(
+      tx,
+    );
+  });
+  const revision = mediaPage.revision ?? 1;
+  const publication = await wiki(
+    "editor/pages/" + mediaPage.id + "/publication",
+    { revision, expectedRevision: revision },
+  );
+  let indexed = false;
+  for (let attempt = 0; attempt < 40 && !indexed; attempt++) {
+    const found = await scoped((tx) =>
+      sql`select 1 from km.ingest_eligible where publication_id=${publication.id}`.execute(
+        tx,
+      ),
+    );
+    indexed = found.rows.length === 1;
+    if (!indexed) await pause(500);
+  }
+  assert.ok(indexed);
+  const command = "/arquivo " + mediaPage.id + " " + asset.id;
+  await receive("public-media", { text: command });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  while (!sentMedia.length && (await channels.delivery.sendNext(tenant))) {
+    // A B1 acknowledgement may be ahead of this delivery in the outbox.
+  }
+  assert.equal(sentMedia.length, 1);
+  assert.deepEqual(sentMedia[0].bytes, raw);
+  await receive("foreign-media", { text: command }, otherTenant);
+  assert.equal(await channels.delivery.processNext(otherTenant), true);
+  assert.equal(await channels.delivery.sendNext(otherTenant), false);
+  await receive("withdrawn-media", { text: command });
+  assert.equal(await channels.delivery.processNext(tenant), true);
+  await scoped((tx) =>
+    sql`update km.editor_publications set withdrawn_at=now() where id=${publication.id}`.execute(
+      tx,
+    ),
+  );
+  assert.equal(await channels.delivery.sendNext(tenant), true);
+  assert.equal(sentMedia.length, 1);
+  console.log("F09-B2: mídia publicada, isolamento e retirada aprovados");
+  const preference = "/v1/notification-preferences/gap";
+  const authA = "Bearer " + adminToken;
+  const authB = "Bearer " + otherAdminToken;
+  for (const auth of [authA, authB]) {
+    await channels.dispatch(auth, "PUT", preference, {
+      enabled: true,
+      cadence: "daily",
+    });
+  }
+  const schedule = preference + "/schedule";
+  await channels.dispatch(authA, "PUT", schedule, {
+    timezone: "UTC",
+    hour: 3,
+    weekday: 1,
+  });
+  await channels.dispatch(authB, "PUT", schedule, {
+    timezone: "America/Sao_Paulo",
+    hour: 6,
+    weekday: 1,
+  });
+  const notices = async (org, recipient) => {
+    return db.inTenant(org, async (tx) => {
+      await sql`select km.record_channel_notice(${org},${recipient},'window-normal','gap',false,null),
+        km.record_channel_notice(${org},${recipient},'window-critical','gap',true,null)`.execute(
+        tx,
+      );
+      return (
+        await sql`select event_key,available_at from km.channel_notifications
+          where event_key in ('window-normal','window-critical') order by event_key`.execute(
+          tx,
+        )
+      ).rows;
+    });
+  };
+  const aBefore = await notices(tenant, member);
+  const bBefore = await notices(otherTenant, otherMember);
+  assert.ok(aBefore[0].available_at <= new Date());
+  assert.ok(aBefore[1].available_at > new Date());
+  assert.notDeepEqual(aBefore[1], bBefore[1]);
+  await channels.dispatch(authA, "PUT", schedule, {
+    timezone: "UTC",
+    hour: 15,
+    weekday: 1,
+  });
+  const aAfter = await notices(tenant, member);
+  const bAfter = await notices(otherTenant, otherMember);
+  assert.deepEqual(aAfter[0], aBefore[0]);
+  assert.notDeepEqual(aAfter[1], aBefore[1]);
+  assert.deepEqual(bAfter, bBefore);
+  assert.equal(aAfter[1].available_at.getUTCHours(), 15);
+  console.log("F09-B3: reprogramação, prioridade e isolamento aprovados");
+} finally {
+  try {
+    await remove(tenant);
+    await remove(otherTenant);
+  } finally {
+    await db.close();
+  }
+}
+
+async function remove(organization) {
+  await db.inTenant(organization, async (tx) => {
+    const threads =
+      await sql`delete from km.channel_threads where installation_id=${installation}
+      returning conversation_id`.execute(tx);
+    await sql`delete from km.channel_outbox where installation_id=${installation}`.execute(
+      tx,
+    );
+    await sql`delete from km.channel_inbox where installation_id=${installation}`.execute(
+      tx,
+    );
+    for (const { conversation_id } of threads.rows) {
+      await sql`delete from km.conversation_attachments where conversation_id=${conversation_id}`.execute(
+        tx,
+      );
+      await sql`delete from km.conversation_turns where conversation_id=${conversation_id}`.execute(
+        tx,
+      );
+      await sql`delete from km.conversations where id=${conversation_id}`.execute(
+        tx,
+      );
+    }
+    await sql`delete from km.channel_links where id=${link}`.execute(tx);
+    await sql`delete from km.channel_installations where id=${installation}`.execute(
+      tx,
+    );
+  });
+}

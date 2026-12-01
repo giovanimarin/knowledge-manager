@@ -471,3 +471,106 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 | Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final. |
 | Segurança real | Provedores reais e campanhas abrangentes seguem na fila final. |
 | Prontidão produtiva | N2 e homologação integrados continuam necessários para a V1. O PKG-09 pode iniciar em paralelo. |
+
+## PKG-09 — Motor multicanal e notificações
+
+[Contrato e critérios por marco](packages/PKG-09.md). Base `feat/pkg-ux` em `5f9f89d`. O proprietário validou o acesso do PKG-UX N1. A duplicidade de **Gerenciar SSO** ficou no backlog do N2.
+
+| Indicador | Estado |
+|---|---|
+| Implementação | 4/12 subtarefas concluídas neste recorte (33%). A inbox verificada por provedor e o vínculo ainda dependem da integração do motor. |
+| Automação essencial | Verificação da base e da migração pelo CI Foundation. |
+| Homologação funcional | Pendente. |
+| Segurança real | Pendente. |
+| Prontidão produtiva | Pendente. Ativação de instalações externas bloqueada. |
+
+- N1 · Implementados cadastro, visão administrativa, pausa e rotação auditada de instalação, porta de adaptador e persistência deduplicada de eventos antes de ACK. Pendentes outbox, processamento durável, DLQ, estados e métricas de entrega.
+- N2 · Implementadas emissão, prova, expiração e revogação de vínculo. Pendentes entrada C4, continuidade entre canais, confirmações, distribuição e reautorização de destinatários.
+- N3 · Implementadas preferências por categoria, registro e leitura de notificações individuais e evento de acesso. Central web disponível. Pendentes cadência/resumos, fontes restantes, aprovação no canal e multimodal.
+
+Contagem de implementação por subtarefa, com crédito somente para a subtarefa completa:
+
+- N1 · 1/4 (25%). Cadastro e credenciais [x], recebimento integrado [ ], processamento/outbox [ ], operação e recuperação [ ].
+- N2 · 0/4 (0%). Vínculo utilizável pelo canal [ ], continuidade C4 [ ], confirmação [ ], distribuição com reautorização [ ].
+- N3 · 3/4 (75%). Preferências persistidas [x], central web [x], emissão deduplicada de aviso de acesso [x], fontes restantes, despacho agendado e multimodal [ ].
+
+### Retomada após `c9bd8c5`
+
+- N1 · A migração v24 mantém estado e tentativas da inbox e acrescenta outbox transacional com chave de entrega estável, seleção concorrente, backoff, DLQ e distinção de resultado incerto. A API administrativa expõe contagens por estado e reenvio com step-up. O agendamento do consumidor e a ligação ao runtime C4/transporte ainda são necessários para considerar completas as subtarefas N1.
+- N2 · O runtime de entrega verifica instalação, geração da credencial, vínculo, empresa, membro e MFA antes do processamento e novamente antes do envio. Autorização de conteúdo, classificação, grupos, confirmações e continuidade ainda dependem da implementação C4/C6.
+- Próximo ponto de integração: `apps/api/src/channels/delivery.ts` aceita um runtime transacional para processamento e renderização autorizada. O transporte deve usar a chave de entrega estável e sinalizar resultado incerto quando o provedor não garantir repetição segura. Ainda não há runtime registrado em produção.
+
+### Integração C4/C6
+
+- Hook HTTP passa o corpo original ao adaptador registrado e só responde após commit. O consumidor busca trabalho vencido por empresa e chama o runtime C4 instalado pelo controlador; a ativação externa continua bloqueada.
+- Threads privadas verificadas criam turnos C4 com origem persistida. A retomada de conversa exige step-up na sessão web e confirmação de uso único, com vínculo e proprietário ativos. O C4 limita recuperação e renderização externas a evidências públicas autorizadas e revalida o vínculo no envio.
+- Pendente: multimodal, confirmações de ações além da continuidade, destinatários coletivos, notificações agendadas e validação integrada do runtime com os transportes. O pacote continua aberto e o PKG-10 permanece aguardando.
+
+- Anexos privados de canal passam pelo scanner e pela retenção temporária do C4. Documentos são extraídos, imagens podem usar OCR local e WAV pode usar `whisper-cli` no serviço de extração com `KM_CHANNEL_WHISPER_MODEL` apontando para um modelo local. O contexto privado não é despachado externamente.
+- Cadência diária/semanal e resumo web usam janelas UTC. Os eventos de revisão do editor são emitidos na transação e a central reautoriza o documento na leitura. Ainda faltam fontes de aviso restantes, despacho externo, visão e metering multimodal, destinatários coletivos e outras confirmações.
+
+- Confirmação de aprovação ou rejeição usa prova web vinculada ao vínculo ativo, à revisão pendente e à decisão explícita. O consumo no canal reavalia a ACL atual e chama o fluxo de revisão do editor na mesma transação.
+
+- Para instalação com `KM_CHANNEL_PUBLIC_ORIGIN` HTTPS configurado, a entrega sem texto distribuível pode oferecer link temporário à conversa. A resolução exige sessão do proprietário, vínculo ativo e turno dentro da janela; a leitura subsequente continua no C4.
+
+- O despacho de avisos usa opt-in por categoria e vínculo, fila persistente e reautorização antes do envio. O aviso externo é genérico, sem título ou prévia de documento. Ensaios reais de consentimento, templates e janelas continuam associados aos transportes oficiais.
+- O serviço local de mídia também aceita visão por `llama-mtmd-cli` com caminhos absolutos em `KM_CHANNEL_VISION_MODEL` e `KM_CHANNEL_VISION_PROJECTOR`. A contabilização por organização guarda tipo de processamento, bytes e duração, sem guardar os arquivos originais.
+- Grupos só recebem resposta quando o adaptador confirma a lista completa de destinatários, cada integrante tem vínculo ativo e a recuperação e a entrega revalidam cada fonte para todos. Quando a prova falha, a orientação para usar mensagem privada é genérica.
+- As tentativas de envio são reservadas antes do efeito externo; uma interrupção deixa estado incerto auditável em vez de reenvio automático. Recibos verificados atualizam o estado sem regressão. Instalações podem restringir a distribuição a link ou bloqueio.
+- Engatados os eventos de menção, responsabilidade, publicação, acompanhamento, prazo, lacuna, falha de indexação e orçamento. A contribuição confirmada de anexo cria rascunho restrito pelo fluxo Wiki.
+
+### Balanço da integração
+
+No head `e827d36`, a regressão obrigatória aprovou as migrações e o smoke C6 com PostgreSQL, turno C4, deduplicação, retry com chave estável e revogação antes do envio. A confirmação coletiva depende de a API oficial do adaptador comprovar a lista de destinatários no envio.
+
+| Indicador | Estado |
+| --- | --- |
+| Implementação | 10/12 subtarefas, N1 3/4, N2 4/4, N3 3/4. |
+| Automação essencial | Três checks aprovados em `e827d36`. O teste de integração usa transporte descartável. |
+| Homologação funcional | Pendente com provedores e modelos locais em ambiente real. |
+| Segurança real | G4 pendente. Validação oficial de destinatários e eventos depende do adaptador. |
+| Prontidão produtiva | Pendente. Instalações externas desabilitadas. |
+
+Pendências de engenharia para concluir os dois itens restantes: conciliação operacional de estado incerto, circuit breaker e política de retenção da fila; unidades multimodais reais, envio direto de mídias autorizado e janelas de avisos por empresa. Este PR mantém o PKG-10 sem início.
+
+### Fila vertical — decisão #29
+
+A unidade de execução passa a ser uma feature pequena, com aceite funcional ponta a ponta e regressão direcionada. Preservar os cinco indicadores, os gates e o histórico. Não reiniciar PKG-09; conferir o delta do head e fechar apenas lacunas remanescentes. Fila inicial: F09-A1 conciliação incerta; A2 circuit breaker; A3 retenção; B1 unidades multimodais; B2 envio de mídia autorizado; B3 janelas por tenant. Cada item tem sessão independente e aceite observável; o denominador normativo 12 permanece. W01 reprodução/correção de criação de espaço pela UI com persistência após recarga; W02 criar/editar/publicar/pesquisar página; W03 consulta Chat com fonte autorizada. Falha Wiki relatada pelo proprietário, causa ainda não reproduzida. Executar em ambiente descartável, sem intervenção manual do proprietário. Decomposição dos pacotes restantes e critérios na [issue #29](https://github.com/giovanimarin/knowledge-manager/issues/29). Sem alteração de escopo ou liberação produtiva.
+
+### F09-A1 — Conciliação de entrega incerta
+
+Um recibo autenticado de entrega ou leitura encerra a tentativa incerta e cancela um retry já agendado para a mesma chave. O recibo genérico de falha não comprova que a tentativa incerta pode ser reenviada. Instalação, geração e isolamento do tenant continuam obrigatórios. A regressão em `scripts/channel-integration.mjs` cobre falha ambígua, recibo repetido, ordem de entrega/leitura e confirmação recebida antes do retry, usando PostgreSQL real e transporte descartável. Próxima feature na fila: F09-A2, circuit breaker.
+
+Evidência F09-A1: [clean smoke aprovado](https://github.com/giovanimarin/knowledge-manager/actions/runs/46520750131/job/142208537904) no SHA `4dfe2ff6aced7dc0e9e4571764cae0e9308f0532`. O teste confirmou que falha ambígua não autoriza reenvio, leitura não regride após recibo antigo e recibo positivo cancela o retry antes de outro despacho. O check global de formatação permanece pendente. A próxima feature é **F09-A2 — Circuit breaker**.
+
+### F09-A2 — Circuit breaker de canal
+
+O histórico persistido de tentativas controla o circuito por empresa, instalação e geração. Cinco falhas consecutivas pausam envios por um minuto. Após a pausa, o fence da outbox permite uma sonda por instalação. Falha na sonda reinicia a pausa e sucesso fecha o circuito. A regressão PostgreSQL usa duas empresas com o mesmo identificador de instalação e verifica a recuperação após a pausa real, preservando as permissões do usuário de runtime. Próxima feature: F09-A3 — Retenção.
+
+### F09-A3
+
+Limpeza idempotente elimina payloads vencidos e mantém os identificadores de deduplicação. O consumidor também recusa eventos com mais de 24 horas ao reservar a inbox. Regressão PostgreSQL cobre expiração e isolamento. Próximo item: F09-B1.
+
+### F09-B1
+
+Contabilização registra páginas PDF, arquivos, imagens e milissegundos de áudio, com bytes observados. O retorno do extrator de imagem deve representar uma unidade por arquivo. Regressão C6 processa PDF e texto e verifica unidades e RLS. Próximo item: F09-B2.
+
+### F09-B2
+
+Envio de mídia exige publicação elegível, arquivo íntegro, vínculo ativo e época de política estável após adquirir o bloqueio da entrega. Regressão usa um PDF publicado, tenta acesso por outra empresa e retira a publicação após enfileirar. Próximo item: F09-B3.
+
+### F09-B3
+
+Alterações de janela reaplicam dia, horário e fuso a avisos futuros ainda não lidos ou enfileirados. Avisos críticos seguem imediatos. Regressão usa preferências e fusos de duas empresas, verificando reprogramação sem efeitos cruzados. Próximo passo: conferir as quatro evidências e os três checks Foundation no head de fechamento.
+
+### Fechamento de implementação do PKG-09
+
+| Indicador | Evidência |
+| --- | --- |
+| Implementação | **12/12 (100%)**. Os marcos N1, N2 e N3 estão completos para desenvolvimento. |
+| Automação essencial | Três checks Foundation aprovados no SHA de código `48014944157e16d57e3b44f7458322b88f7fe349`. O [clean smoke](https://github.com/giovanimarin/knowledge-manager/actions/runs/46551926309/job/142317194879) executou as regressões PostgreSQL de A3, B1, B2 e B3. |
+| Homologação funcional | Pendente com transportes oficiais e modelos reais no backlog final. |
+| Segurança em ambiente real | Pendente. G4 segue separado da implementação. |
+| Prontidão produtiva | Pendente de aceite. As instalações externas seguem desabilitadas. |
+
+PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.

@@ -322,12 +322,29 @@ export function ChatWeb({ token }: { token: string }) {
     void call<{ id: string; title: string }[]>(token, "/wiki/spaces")
       .then(setSpaces)
       .catch(() => setSpaces([]));
-    const shared = new URLSearchParams(location.search).get("chat");
-    if (shared && /^[a-f0-9-]{36}$/i.test(shared))
+    const params = new URLSearchParams(location.search);
+    const turn = params.get("turno");
+    const shared = params.get("chat");
+    let disposed = false;
+    if (turn && /^[a-f0-9-]{36}$/i.test(turn)) {
+      void call<{ conversationId: string }>(
+        token,
+        "/channels/turn-links/" + turn,
+      )
+        .then(({ conversationId }) => {
+          if (!disposed) return load(conversationId);
+        })
+        .catch(() => {
+          if (!disposed)
+            setAlert("O link da conversa expirou ou está indisponível.");
+        });
+    } else if (shared && /^[a-f0-9-]{36}$/i.test(shared)) {
       void load(shared, true, true).catch(() =>
         setAlert("O compartilhamento não está disponível."),
       );
+    }
     return () => {
+      disposed = true;
       stream.current?.abort();
       current.current = undefined;
     };

@@ -1,7 +1,8 @@
+import { recordNotification } from "../channels/notifications.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
-import { sql } from "@km/foundation";
+import { nativeExtract, sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import {
   IdentityError,
@@ -13,7 +14,7 @@ import {
 import { assess, localMember, requireEnrollment } from "../identity/policy.js";
 import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
-import { importItem, pdf } from "../wiki/conversions.js";
+import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
 import { knowledge } from "../knowledge/retrieval.js";
 import { turnEvents, type Answer, type TurnState } from "./protocol.js";
@@ -32,6 +33,7 @@ type Turn = {
   conversation_id: string;
   parent_id: string | null;
   state: TurnState;
+  origin: string;
   payload: Payload;
   result: Answer | null;
   created_at: string;
@@ -160,6 +162,111 @@ export class Chat {
       : null;
   }
 
+  async attachChannelDocument(
+    store: EditorStore,
+    conversation: string,
+    body: Record<string, unknown>,
+  ) {
+    await this.owner(store, conversation);
+    return this.upload(store, conversation, body, true);
+  }
+
+  async answerChannel(
+    store: EditorStore,
+    question: string,
+    channel: string,
+    fresh: AuthCheck,
+    conversation: string,
+    attachments: string[],
+    audienceAllows?: (page: string) => Promise<boolean>,
+    parent?: string | null,
+  ) {
+    if (!(await fresh())) return null;
+    const privateContext = attachments.length
+      ? await this.attachments(store, conversation, attachments)
+      : "";
+    const previousQuestion =
+      parent && (await this.renderChannel(store, parent, channel, fresh))
+        ? (await this.turn(store, parent)).payload.message.slice(0, 300)
+        : "";
+    return (await knowledge(
+      store,
+      "POST",
+      "/v1/knowledge/answers",
+      { question },
+      new URLSearchParams(),
+      fresh,
+      modelBudget(this.sessions.dependencies, store.tenant),
+      privateContext,
+      false,
+      previousQuestion,
+      channel,
+      audienceAllows,
+    )) as Answer;
+  }
+
+  async renderChannel(
+    store: EditorStore,
+    key: string,
+    channel: string,
+    fresh: AuthCheck,
+    audienceAllows?: (page: string) => Promise<boolean>,
+  ) {
+    let turn: Turn;
+    try {
+      turn = await this.turn(store, key);
+    } catch (error) {
+      if (error instanceof IdentityError && error.status === 404) return null;
+      throw error;
+    }
+    if (
+      turn.origin !== channel ||
+      turn.payload.attachmentIds.length ||
+      !turn.result ||
+      turn.state !== "completed" ||
+      !(await fresh())
+    )
+      return null;
+    const epoch = await this.epoch(store);
+    try {
+      for (const citation of turn.result.citations) {
+        await knowledge(
+          store,
+          "GET",
+          "/v1/knowledge/citations/" +
+            citation.pageId +
+            "/" +
+            citation.publicationId +
+            "/" +
+            citation.id,
+          {},
+          new URLSearchParams(),
+          fresh,
+          modelBudget(this.sessions.dependencies, store.tenant),
+          "",
+          false,
+          "",
+          channel,
+          audienceAllows,
+        );
+      }
+    } catch (error) {
+      if (
+        error instanceof IdentityError &&
+        [401, 403, 404].includes(error.status)
+      )
+        return null;
+      throw error;
+    }
+    if (!epoch || epoch !== (await this.epoch(store)) || !(await fresh()))
+      return null;
+    if (!turn.result.citations.length && turn.result.answer.length) return null;
+    return (
+      turn.result.answer.map(({ text }) => text).join("\n") ||
+      "Não encontrei evidências autorizadas para responder."
+    );
+  }
+
   async dispatch(
     auth: unknown,
     method: string,
@@ -232,6 +339,7 @@ export class Chat {
             turns.push({
               id: turn.id,
               parentId: turn.parent_id,
+              origin: turn.origin,
               message: turn.payload.message,
               feedback: turn.feedback,
               scope: turn.payload.scope,
@@ -413,6 +521,15 @@ export class Chat {
           await sql`update km.conversation_turns set feedback=${body.value} where id=${key}`.execute(
             store.tx,
           );
+          if (body.value === "unhelpful" && store.member)
+            await recordNotification(store.tx, store.tenant, store.member, {
+              key: "knowledge-gap:" + key,
+              category: "gap",
+              critical: false,
+              ...(record.payload.scope
+                ? { resource: record.payload.scope }
+                : {}),
+            });
           return { feedback: body.value };
         }
       }
@@ -870,7 +987,9 @@ export class Chat {
     store: EditorStore,
     conversation: string,
     body: Record<string, unknown>,
+    allowImages = false,
   ) {
+    const started = performance.now();
     const { attachmentInput, scanAttachment } =
       await import("../wiki/attachments.js");
     const { filename, type, bytes } = attachmentInput(body);
@@ -881,21 +1000,35 @@ export class Chat {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           ? "word"
           : null;
+    const image =
+      allowImages && ["image/png", "image/jpeg", "image/webp"].includes(type);
+    const voice = allowImages && type === "audio/wav";
     if (
       (!format &&
+        !image &&
+        !voice &&
         !["text/plain", "text/markdown", "text/csv"].includes(type)) ||
-      bytes.length > 48000
+      bytes.length > (voice ? 1024 * 1024 : 48000)
     )
       throw new IdentityError(400);
     if ((await scanAttachment(bytes)) !== "clean") throw new IdentityError(409);
-    const content = format
-      ? (
-          await importItem(format, {
-            title: filename.slice(0, 160),
-            data: bytes.toString("base64"),
-          })
-        ).content
-      : bytes.toString("utf8");
+    const media =
+      image || voice
+        ? await this.mediaText(bytes, voice ? "transcribe" : "channel-image")
+        : null;
+    const measured =
+      allowImages && format === "pdf" ? await measuredPdf(bytes) : null;
+    const content =
+      media?.text ??
+      measured?.text ??
+      (format
+        ? (
+            await importItem(format, {
+              title: filename.slice(0, 160),
+              data: bytes.toString("base64"),
+            })
+          ).content
+        : bytes.toString("utf8"));
     if (!content.trim()) throw new IdentityError(400);
     const key = randomUUID();
     await sql`delete from km.conversation_attachments where expires_at<=clock_timestamp()`.execute(
@@ -905,7 +1038,42 @@ export class Chat {
       values(${store.tenant},${key},${conversation},${filename},${type},${content.slice(0, 48000)})`.execute(
       store.tx,
     );
+    if (allowImages) {
+      await sql`insert into km.channel_media_usage
+        (tenant_id,attachment_id,operation,input_bytes,output_bytes,duration_ms,units,unit_type)
+        values(${store.tenant},${key},${media?.operation ?? "document"},${bytes.length},
+        ${Buffer.byteLength(content.slice(0, 48000))},${Math.round(performance.now() - started)},
+        ${media?.units ?? measured?.pages ?? 1},${media?.operation === "transcription" ? "milliseconds_audio" : media ? "images" : measured ? "pages" : "files"})`.execute(
+        store.tx,
+      );
+    }
     return { id: key, filename };
+  }
+
+  private async mediaText(
+    bytes: Buffer,
+    operation: "transcribe" | "channel-image",
+  ) {
+    const result = JSON.parse(
+      (await nativeExtract(bytes, operation)).toString("utf8"),
+    ) as { text?: unknown; operation?: unknown; units?: unknown };
+    const allowed =
+      operation === "transcribe" ? ["transcription"] : ["ocr", "vision"];
+    if (
+      typeof result?.text !== "string" ||
+      typeof result.operation !== "string" ||
+      !allowed.includes(result.operation) ||
+      typeof result.units !== "number" ||
+      !Number.isInteger(result.units) ||
+      result.units < 1 ||
+      (operation === "transcribe" ? result.units > 120000 : result.units !== 1)
+    )
+      throw new IdentityError(502);
+    return {
+      text: result.text,
+      operation: result.operation,
+      units: result.units,
+    };
   }
 
   private async attachments(

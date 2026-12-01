@@ -22,6 +22,37 @@ jobs:
         with:
           node-version: 24.22.3
       - run: pnpm install --frozen-lockfile
+      - name: Check formatting coordinates
+        run: |
+          python - <<'PY'
+          import difflib
+          import json
+          import pathlib
+          import string
+          import subprocess
+
+          paths = [
+              "apps/api/src/channels/channels.ts",
+              "apps/api/src/channels/conversation.ts",
+              "apps/api/src/channels/delivery.ts",
+              "apps/api/src/conversation/chat.ts",
+              "apps/api/src/wiki/conversions.ts",
+              "scripts/channel-integration.mjs",
+              "scripts/ingest-ocr.mjs",
+          ]
+          permitted = set(string.whitespace + string.punctuation)
+          for path in paths:
+              before = pathlib.Path(path).read_text()
+              after = subprocess.check_output(["pnpm", "exec", "prettier", path], text=True)
+              for tag, start, end, replacement, stop in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
+                  if tag == "equal":
+                      continue
+                  change = after[replacement:stop]
+                  if all(value in permitted for value in change):
+                      print("FORMAT_COORD " + json.dumps([path, start, end, change], ensure_ascii=True))
+                  else:
+                      print("FORMAT_COORD_UNAVAILABLE " + json.dumps([path, start, end, replacement, stop]))
+          PY
       - run: pnpm verify
 
   smoke:

@@ -66,6 +66,7 @@ services:
     group_add: ["${KM_PRIVATE_PROOF_GID:-1000}"]
     environment:
       <<: *app-env
+      KM_CHANNEL_PUBLIC_ORIGIN: ${KM_CHANNEL_PUBLIC_ORIGIN:-}
       KM_SSO_PUBLIC_ORIGIN: ${KM_SSO_PUBLIC_ORIGIN:-}
       KM_SSO_PROVIDER_ORIGINS: ${KM_SSO_PROVIDER_ORIGINS:-}
       KM_RAG_MODEL_SOCKET: ${KM_RAG_MODEL_SOCKET:-}
@@ -77,6 +78,7 @@ services:
       KM_INGEST_EMBED_MODEL: ${KM_INGEST_EMBED_MODEL:-}
       KM_INGEST_EMBED_DIMENSION: ${KM_INGEST_EMBED_DIMENSION:-}
       KM_CLAMD_SOCKET: ${KM_CLAMD_SOCKET:-}
+      KM_INGEST_OCR_SOCKET: ${KM_INGEST_OCR_SOCKET:-}
     volumes:
       - storage:/var/lib/km
       - type: bind

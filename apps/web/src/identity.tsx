@@ -1,8 +1,9 @@
+import { Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
 import { Wiki } from "./wiki";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type Credentials = {
   accessToken: string;
@@ -47,8 +48,8 @@ async function call<T>(
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<"wiki" | "chat">(() =>
-    new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
+  const [workspace, setWorkspace] = useState<"wiki" | "chat" | "notifications">(
+    () => (new URLSearchParams(location.search).has("chat") ? "chat" : "wiki"),
   );
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
@@ -71,6 +72,12 @@ export function Identity() {
   }, []);
   const [showSso, setShowSso] = useState(false);
   const [credentials, setCredentials] = useState<Credentials>();
+  const notificationToken = credentials?.accessToken;
+  const notificationRequest = useCallback(
+    (path: string, method?: string) =>
+      call(path, method, undefined, notificationToken),
+    [notificationToken],
+  );
   const [profile, setProfile] = useState<Profile>();
   const onboarding = !profile || (profile.mfaRequired && !profile.mfaEnrolled);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -463,8 +470,19 @@ export function Identity() {
                 >
                   Chat web
                 </button>
+                <button
+                  aria-pressed={workspace === "notifications"}
+                  onClick={() => setWorkspace("notifications")}
+                >
+                  Notificações
+                </button>
               </nav>
-              {workspace === "chat" ? (
+              {workspace === "notifications" ? (
+                <Notifications
+                  key={credentials.sessionId}
+                  request={notificationRequest}
+                />
+              ) : workspace === "chat" ? (
                 <ChatWeb
                   key={credentials.sessionId}
                   token={credentials.accessToken}

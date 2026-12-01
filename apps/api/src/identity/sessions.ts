@@ -1,3 +1,4 @@
+import { recordNotification } from "../channels/notifications.js";
 import type { IncomingHttpHeaders } from "node:http";
 import { acceptHook } from "../ingestion/hooks.js";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -111,6 +112,11 @@ async function issue(
     "success",
     sessionId,
   );
+  await recordNotification(tx, tenant, current.id, {
+    key: `session:${sessionId}`,
+    category: "security",
+    critical: false,
+  });
   return { accessToken, refreshToken, sessionId, expiresIn: 600 };
 }
 

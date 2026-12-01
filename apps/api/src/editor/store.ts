@@ -22,6 +22,7 @@ export class EditorStore {
     readonly tx: TenantTransaction,
     readonly tenant: string,
     readonly actor: Actor,
+    private readonly policyChannel = "web",
   ) {}
   get member() {
     return this.actor.kind === "member" ? this.actor.member.id : null;
@@ -35,7 +36,7 @@ export class EditorStore {
     return assess(this.tx, this.tenant, this.actor, {
       action,
       resource,
-      channel: "web",
+      channel: this.policyChannel,
       purpose: "default",
       external: false,
     });
