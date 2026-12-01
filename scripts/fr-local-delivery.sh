@@ -9,7 +9,8 @@ export KM_WEB_PORT=3198
 export KM_BASE_URL="http://127.0.0.1:$KM_WEB_PORT"
 export KM_SCAN_DIR="$scratch/scanner"
 export KM_CLAMD_SOCKET=/km-scan/clamd.sock
-export KM_BUILD_CA=/etc/ssl/certs/ca-certificates.crt
+export KM_BUILD_CA="$PWD/.$source_project-ca.pem"
+cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
 old=1261b0829b6b5222291ab6a829da03fecf1f14d0
 
 compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
@@ -22,6 +23,7 @@ cleanup() {
     COMPOSE_PROJECT_NAME="$project" compose down -v --remove-orphans >/dev/null 2>&1
   done
   bash scripts/wiki-clamd.sh stop "$KM_SCAN_DIR"
+  rm -f "$scratch/old/.km-build-ca.pem" "$KM_BUILD_CA"
   git worktree remove "$scratch/old"
   rm -rf -- "$scratch"
   exit "$status"
@@ -29,10 +31,11 @@ cleanup() {
 trap cleanup EXIT
 git worktree add --detach "$scratch/old" "$old"
 bash scripts/wiki-clamd.sh start "$KM_SCAN_DIR"
-( cd "$scratch/old"; make setup )
+cp "$KM_BUILD_CA" "$scratch/old/.km-build-ca.pem"
+( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make setup )
 node scripts/fr-local-delivery.mjs seed "$scratch"
 old_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
-( cd "$scratch/old"; make backup DIR="$scratch/before" )
+( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make backup DIR="$scratch/before" )
 sha256sum "$KM_ENV_FILE" > "$scratch/env.sha"
 compose config --volumes | sort > "$scratch/volume-names"
 docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort > "$scratch/volumes"

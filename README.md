@@ -43,6 +43,7 @@ mkdir -p "$HOME/km-backups"
 chmod 700 "$HOME/km-backups"
 backup="$HOME/km-backups/$(date +%Y%m%d-%H%M%S)"
 make backup DIR="$backup"
+install -m 600 "${KM_ENV_FILE:-.env}" "$backup.env"
 git fetch origin feat/functional-release
 git switch --detach FETCH_HEAD
 make upgrade DIR="$backup"
@@ -69,7 +70,7 @@ antes do ensaio.
 ```bash
 export COMPOSE_PROJECT_NAME=km-recuperacao
 export KM_WEB_PORT=3300
-export KM_ENV_FILE=/caminho/privado/km-original.env
+export KM_ENV_FILE=/caminho/privado/km-backups/instantaneo.env
 make restore DIR=/caminho/privado/km-backups/instantaneo
 make diagnose
 ```
