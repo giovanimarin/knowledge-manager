@@ -1,3 +1,13 @@
+-- The migration owner executes C7's fixed SQL functions. The runtime role
+-- retains its original tenant policies, including on the same tables.
+CREATE POLICY control_migration_owner ON km.organizations TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.memberships TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.session_families TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.channel_links TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.identity_audit TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.proofs TO km_migrate USING (true) WITH CHECK (true);
+CREATE POLICY control_migration_owner ON km.wiki_attachments TO km_migrate USING (true) WITH CHECK (true);
+
 CREATE FUNCTION km.control_tenants(cursor_id uuid)
 RETURNS TABLE(tenant_id uuid,name text,state text,member_count bigint)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$

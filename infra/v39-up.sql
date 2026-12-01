@@ -11,6 +11,8 @@ ALTER TABLE km.tenant_entitlements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE km.tenant_entitlements FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_scope ON km.tenant_entitlements
  USING (tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid);
+CREATE POLICY control_migration_owner ON km.tenant_entitlements TO km_migrate
+ USING (true) WITH CHECK (true);
 GRANT SELECT ON km.tenant_entitlements TO km_app;
 
 CREATE TABLE km.control_provision_requests (
