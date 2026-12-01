@@ -668,6 +668,17 @@ export class IdentityController {
       const groupPath = pathname.match(
         /^\/v1\/groups\/([a-f0-9-]+)\/members$/i,
       );
+      if (req.method === "GET" && groupPath) {
+        await requirePermission(tx, tenant, actor, "identity.policy.manage");
+        const group = id(groupPath[1]);
+        const { rows } = await sql<{ members: string[] }>`
+          select array(select member_id from km.identity_group_members
+          where tenant_id=${tenant} and group_id=${group} order by member_id)
+          members from km.identity_groups where tenant_id=${tenant} and id=${group}
+        `.execute(tx);
+        if (!rows[0]) throw new IdentityError(404);
+        return rows[0];
+      }
       if (req.method === "PATCH" && groupPath)
         return this.management.replaceGroupMemberships(
           tx,

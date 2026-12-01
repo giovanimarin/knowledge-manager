@@ -22,9 +22,12 @@ type Entitlements = {
   storage_bytes: string;
   credit_cents: number;
 };
+type Group = { id: string; name: string };
+
 type MemberGrant = {
   id: string;
   member_id: string | null;
+  group_id: string | null;
   role_id: string;
   effect: "allow" | "deny";
 };
@@ -453,6 +456,8 @@ export function CompanyAdministration({
   const [brand, setBrand] = useState<Branding>();
   const [security, setSecurity] = useState<SecurityPolicy>();
   const [grants, setGrants] = useState<MemberGrant[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [group, setGroup] = useState<{ id: string; members: string[] }>();
   const [events, setEvents] = useState<Event[]>([]);
   const [proof, setProof] = useState("");
   const [error, setError] = useState("");
@@ -468,6 +473,7 @@ export function CompanyAdministration({
       request<Entitlements | null>("/organization/entitlements"),
       request<SecurityPolicy>("/organization/security").catch(() => undefined),
       request<MemberGrant[]>("/grants").catch(() => []),
+      request<Group[]>("/groups").catch(() => []),
     ]).then(
       ([
         people,
@@ -476,6 +482,7 @@ export function CompanyAdministration({
         limits,
         configuration,
         assignments,
+        teamGroups,
       ]) => {
         if (!current) return;
         setMembers(people);
@@ -484,6 +491,7 @@ export function CompanyAdministration({
         setEntitlements(limits);
         setSecurity(configuration);
         setGrants(assignments);
+        setGroups(teamGroups);
       },
       () => {
         if (current) setError(failure);
@@ -647,12 +655,71 @@ export function CompanyAdministration({
           <input readOnly value={proof} />
         </label>
       )}
+      <h3>Grupos</h3>
+      <form
+        onSubmit={(event) =>
+          submit(event, async (data) => {
+            await request("/groups", "POST", { name: data.get("name") });
+            setGroups(await request<Group[]>("/groups"));
+          })
+        }
+      >
+        <label>
+          Nome do novo grupo
+          <input name="name" required maxLength={160} />
+        </label>
+        <button disabled={busy}>Criar grupo</button>
+      </form>
+      <ul>
+        {groups.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() =>
+                void act(async () => {
+                  const result = await request<{ members: string[] }>(
+                    "/groups/" + item.id + "/members",
+                  );
+                  setGroup({ id: item.id, members: result.members });
+                })
+              }
+            >
+              Editar membros de {item.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {group && (
+        <form
+          key={group.id}
+          onSubmit={(event) =>
+            submit(event, async (data) => {
+              await request("/groups/" + group.id + "/members", "PATCH", {
+                members: data.getAll("members"),
+              });
+              setGroup(undefined);
+            })
+          }
+        >
+          <label>
+            Colaboradores do grupo
+            <select name="members" multiple defaultValue={group.members}>
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>{member.name}</option>
+              ))}
+            </select>
+          </label>
+          <button disabled={busy}>Salvar integrantes do grupo</button>
+        </form>
+      )}
       <h3>Permissões</h3>
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
             await request("/grants", "POST", {
-              memberId: data.get("member"),
+              [String(data.get("subject")).startsWith("group:")
+                ? "groupId"
+                : "memberId"]: String(data.get("subject")).split(":")[1],
               roleId: data.get("role"),
               effect: data.get("effect"),
             });
@@ -661,12 +728,17 @@ export function CompanyAdministration({
         }
       >
         <label>
-          Colaborador{" "}
-          <select name="member" required>
+          Colaborador ou grupo{" "}
+          <select name="subject" required>
             <option value="">Selecione</option>
             {members.map((item) => (
-              <option value={item.id} key={item.id}>
+              <option value={"member:" + item.id} key={item.id}>
                 {item.name}
+              </option>
+            ))}
+            {groups.map((item) => (
+              <option value={"group:" + item.id} key={item.id}>
+                Grupo · {item.name}
               </option>
             ))}
           </select>
@@ -691,13 +763,14 @@ export function CompanyAdministration({
         </label>
         <button disabled={busy}>Salvar permissão</button>
       </form>
-      <ul aria-label="Concessões individuais">
+      <ul aria-label="Concessões a colaboradores e grupos">
         {grants
-          .filter((grant) => grant.member_id)
+          .filter((grant) => grant.member_id || grant.group_id)
           .map((grant) => (
             <li key={grant.id}>
               {members.find((member) => member.id === grant.member_id)?.name ??
-                "Colaborador"}{" "}
+                groups.find((item) => item.id === grant.group_id)?.name ??
+                "Colaborador ou grupo"}{" "}
               ·{" "}
               {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
               · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}

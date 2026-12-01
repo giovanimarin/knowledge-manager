@@ -239,6 +239,27 @@ try {
       headers: { authorization, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  const team = await post("/groups", auth, { name: "Onboarding group" });
+  assert.ok(team.ok);
+  const { id: teamId } = await team.json();
+  const membersUrl = "http://127.0.0.1:3000/v1/groups/" + teamId + "/members";
+  const patchMembers = (authorization) =>
+    fetch(membersUrl, {
+      method: "PATCH",
+      headers: { authorization, "content-type": "application/json" },
+      body: JSON.stringify({ members: [operator] }),
+    });
+  assert.equal((await patchMembers(weak)).status, 403);
+  assert.ok((await patchMembers(auth)).ok);
+  const groupMembers = await fetch(membersUrl, {
+    headers: { authorization: auth },
+  });
+  assert.deepEqual(await groupMembers.json(), { members: [operator] });
+  assert.equal(
+    (await fetch(membersUrl, { headers: { authorization: foreignAuth } }))
+      .status,
+    404,
+  );
   const space = await post("/wiki/spaces", auth, { title: "Onboarding C7" });
   assert.ok(space.ok, "create onboarding space: " + space.status);
   const { id: spaceId } = await space.json();
