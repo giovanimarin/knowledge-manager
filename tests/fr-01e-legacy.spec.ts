@@ -128,7 +128,9 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         await expect(article.getByText(/Publicada: revisão/)).toContainText(
           "Manual de instalação",
         );
-        await page.getByLabel("Buscar documentos").fill("Manual de instalação");
+        await page
+          .getByRole("textbox", { name: "Buscar documentos" })
+          .fill("Manual de instalação");
         await page.getByRole("button", { name: "Buscar", exact: true }).click();
         await expect(
           page.getByRole("button", {
