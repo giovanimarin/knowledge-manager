@@ -6,6 +6,7 @@ on:
       - .github/workflows/fr-local-delivery.yaml
       - scripts/fr-local-delivery.*
       - tests/fr-01e-legacy.spec.ts
+      - tests/fr-v2.spec.ts
       - apps/web/**
       - scripts/local.sh
       - scripts/manifest.mjs
@@ -47,4 +48,10 @@ jobs:
         with:
           name: fr-01e-browser
           path: artifacts/fr-01e/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: fr-01e-v2
+          path: artifacts/fr-01e-v2/
           if-no-files-found: warn

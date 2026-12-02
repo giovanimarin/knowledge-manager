@@ -38,6 +38,7 @@ const index = await readFile(join(distribution, "index.html"));
 const assetTypes = {
   js: "text/javascript; charset=utf-8",
   css: "text/css; charset=utf-8",
+  woff2: "font/woff2",
 };
 
 const server = createServer(async (request, response) => {
@@ -246,6 +247,8 @@ const server = createServer(async (request, response) => {
   }
   const path = request.url?.split("?", 1)[0];
   if (
+    path === "/licenses/inter-OFL.txt" ||
+    path === "/licenses/lucide-ISC.txt" ||
     path === "/licenses/qrcode-MIT.txt" ||
     path === "/licenses/khroma-MIT.txt" ||
     path === "/licenses/DOMPurify-Apache-2.0.txt"
@@ -314,7 +317,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  const asset = /^\/assets\/([A-Za-z0-9][A-Za-z0-9_.-]*\.(js|css))$/.exec(
+  const asset = /^\/assets\/([A-Za-z0-9][A-Za-z0-9_.-]*\.(js|css|woff2))$/.exec(
     path ?? "",
   );
   if (asset) {

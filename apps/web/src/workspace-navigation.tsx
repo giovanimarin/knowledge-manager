@@ -1,63 +1,64 @@
+import {
+  Bell,
+  BookOpen,
+  Cable,
+  Database,
+  MessageCircle,
+  Search,
+  Settings2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { Brand } from "./access-design";
+import { ThemeControl } from "./theme-control";
 
 const entries = [
-  { key: "wiki", label: "Wiki", shortcut: "1" },
-  { key: "chat", label: "Chat web", shortcut: "2" },
-  { key: "notifications", label: "Notificações", shortcut: "3" },
-  { key: "knowledge", label: "Conhecimento", shortcut: "4", admin: true },
-  { key: "company", label: "Administração", shortcut: "5", admin: true },
-  { key: "account", label: "Minha conta", shortcut: "6" },
-  { key: "channels", label: "Canais", shortcut: "7" },
+  { key: "wiki", label: "Wiki", shortcut: "1", Icon: BookOpen },
+  { key: "chat", label: "Chat web", shortcut: "2", Icon: MessageCircle },
+  {
+    key: "knowledge",
+    label: "Conhecimento",
+    shortcut: "4",
+    Icon: Database,
+    admin: true,
+  },
+  { key: "channels", label: "Canais", shortcut: "7", Icon: Cable },
+  {
+    key: "company",
+    label: "Administração",
+    shortcut: "5",
+    Icon: Settings2,
+    admin: true,
+  },
 ] as const;
 
-export type Workspace = (typeof entries)[number]["key"];
-
-const icons: Record<Workspace | "search", string> = {
-  wiki: "M4 4h7a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H4z M14 7a3 3 0 0 1 3-3h3v13h-3a3 3 0 0 0-3 3",
-  chat: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2z",
-  notifications: "M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4",
-  knowledge: "M4 6h16v4H4z M4 14h16v4H4z M8 8h.01 M8 16h.01",
-  company: "M4 5h16 M4 12h16 M4 19h16 M8 3v4 M16 10v4 M10 17v4",
-  account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21a8 6 0 0 1 16 0",
-  channels:
-    "M4 4h6v6H4z M14 14h6v6h-6z M10 7h5a2 2 0 0 1 2 2v5 M7 10v5a2 2 0 0 0 2 2h5",
-  search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M14.5 14.5 21 21",
-};
-
-function NavigationIcon({ name }: { name: keyof typeof icons }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.55"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={icons[name]} />
-    </svg>
-  );
-}
+export type Workspace =
+  (typeof entries)[number]["key"] | "notifications" | "account";
 
 export function WorkspaceNavigation({
   current,
   onChange,
   admin,
+  organization,
+  profile,
 }: {
   current: Workspace;
   onChange: (workspace: Workspace) => void;
   admin: boolean;
+  organization: string;
+  profile: string;
 }) {
   const [search, setSearch] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    if (search && current === "wiki") {
-      document.getElementById("km-wiki-search")?.focus();
-      setSearch(false);
-    }
+    if (!search || current !== "wiki") return;
+    const target = document.getElementById("km-wiki-search");
+    if (target && target.closest("[hidden]")) {
+      target
+        .closest(".km-context")
+        ?.querySelector<HTMLButtonElement>('[aria-expanded="false"]')
+        ?.click();
+      requestAnimationFrame(() => target.focus());
+    } else target?.focus();
+    setSearch(false);
   }, [current, search]);
 
   useEffect(() => {
@@ -75,6 +76,11 @@ export function WorkspaceNavigation({
         onChange("wiki");
         return;
       }
+      if (event.code === "Digit3" || event.code === "Digit6") {
+        event.preventDefault();
+        onChange(event.code === "Digit3" ? "notifications" : "account");
+        return;
+      }
       const entry = entries.find(
         (item) => "Digit" + item.shortcut === event.code,
       );
@@ -87,51 +93,64 @@ export function WorkspaceNavigation({
   }, [admin, onChange]);
 
   return (
-    <nav
-      className="km-sidebar"
-      aria-label="Área de trabalho"
-      data-collapsed={collapsed}
-    >
-      <button
-        type="button"
-        className="km-sidebar-toggle"
-        aria-controls="km-workspace-links"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed(!collapsed)}
-      >
-        {collapsed ? "Mostrar navegação" : "Ocultar navegação"}
-      </button>
-      <div
-        className="km-sidebar-links"
-        id="km-workspace-links"
-        hidden={collapsed}
-      >
+    <nav className="km-global-bar" aria-label="Área de trabalho">
+      <div className="km-global-brand">
+        <Brand />
+        <span title={organization}>{organization}</span>
+      </div>
+      <div className="km-module-tabs">
+        {entries
+          .filter((item) => admin || !("admin" in item))
+          .map(({ key, label, shortcut, Icon }) => (
+            <button
+              type="button"
+              key={key}
+              aria-label={label}
+              aria-pressed={current === key}
+              aria-keyshortcuts={"Alt+Shift+" + shortcut}
+              title={label}
+              onClick={() => onChange(key)}
+            >
+              <Icon size={16} aria-hidden="true" />
+              <span>{key === "chat" ? "Chat" : label}</span>
+            </button>
+          ))}
+      </div>
+      <div className="km-global-utilities">
         <button
+          className="km-icon-button"
           type="button"
+          aria-label="Buscar documentos"
+          title="Buscar documentos"
           aria-keyshortcuts="Alt+Shift+F"
           onClick={() => {
             setSearch(true);
             onChange("wiki");
           }}
         >
-          <NavigationIcon name="search" />
-          <span>Buscar documentos</span>
-          <kbd aria-hidden="true">⇧ F</kbd>
+          <Search size={17} aria-hidden="true" />
         </button>
-        {entries
-          .filter((item) => admin || !("admin" in item))
-          .map(({ key, label, shortcut }) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={current === key}
-              aria-keyshortcuts={"Alt+Shift+" + shortcut}
-              onClick={() => onChange(key)}
-            >
-              <NavigationIcon name={key} />
-              <span>{label}</span>
-            </button>
-          ))}
+        <button
+          className="km-icon-button"
+          type="button"
+          aria-label="Notificações"
+          title="Notificações"
+          aria-pressed={current === "notifications"}
+          onClick={() => onChange("notifications")}
+        >
+          <Bell size={17} aria-hidden="true" />
+        </button>
+        <ThemeControl />
+        <button
+          className="km-profile-button"
+          type="button"
+          aria-label="Minha conta"
+          title={profile}
+          aria-pressed={current === "account"}
+          onClick={() => onChange("account")}
+        >
+          {profile.trim().slice(0, 1).toUpperCase() || "•"}
+        </button>
       </div>
     </nav>
   );

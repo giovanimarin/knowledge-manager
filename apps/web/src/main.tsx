@@ -5,6 +5,8 @@ import "./design-system.css";
 import "./workspace-layout.css";
 import "./access-layout.css";
 import "./spatial-glass.css";
+import "@fontsource-variable/inter";
+import "./workspace-v2.css";
 import { ThemeControl } from "./theme-control";
 import { Identity } from "./identity";
 import { Brand } from "./access-design";
@@ -73,7 +75,13 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
 createRoot(root).render(
   <>
-    <ThemeControl />
-    {location.pathname === "/diagnostico" ? <Diagnostics /> : <Identity />}
+    {location.pathname === "/diagnostico" ? (
+      <>
+        <ThemeControl />
+        <Diagnostics />
+      </>
+    ) : (
+      <Identity />
+    )}
   </>,
 );

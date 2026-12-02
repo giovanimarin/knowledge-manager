@@ -3,9 +3,11 @@
 Baseline: PR #4 integrado em 63a0a98d; PKG-01 integrado via PR #5 em f6fcf69715ebf26a81d4e51961c0c28aecb639e4. Escopo integral mantido. Definição funcional 60/60; especificação baseline aceita; implementação 4/18 pacotes aceitos. PKG-01, PKG-02, PKG-03 e PKG-04 concluídos; PKG-05 é o próximo pacote.
 
 ## Método
+
 Atualizar em cada PR: pacote, marco, tarefa/subtarefa, estado (pendente, em execução, bloqueado, em validação, concluído), evidência por commit/teste, pendências e próximo passo. Não inferir progresso de código escrito. Concluído exige evidência e aceite aplicável. Percentual do pacote ponderado por marcos e fração de subtarefas verificadas; pesos iniciais PKG-01 22/28/28/22, revisáveis explicitamente. Percentual global de pacotes aceitos separado de esforço ponderado e de prontidão comercial. Gates sandbox/produção pendentes não contam como comprovados. Registrar tempo real quando disponível, sem inventar horas. Manter roadmap e escopo normativo intactos.
 
 ## Pacotes
+
 PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 concluído e integrado; PKG-03 concluído e integrado; PKG-04 concluído e integrado; PKG-05 autorizado para planejamento e implementação; PKG-06 autorizado pelo gate parcial; PKG-07,08,09,10,11,11S,12,12B,13,13S,14,15 pendentes.
 
 ## PKG-01 — acompanhamento de implementação
@@ -13,6 +15,7 @@ PKG-00 e 00B aceitos documentalmente. PKG-01 concluído e integrado; PKG-02 conc
 Contratos publicados antes do código. O percentual global de pacotes aceitos é 1/18 após revisão e prova dos gates obrigatórios. A decomposição e os pesos originais foram mantidos.
 
 ### M01 — Estrutura (22%)
+
 - [x] M01.01 Contratos instalação/smoke/readiness/restore — **concluído**. Contrato C10 publicado inicialmente em `b6a7fd2`, reaplicado em `0f4a4de` sobre main. OpenAPI e exemplos aprovados pelo teste local.
 - [x] M01.02 Monorepo pnpm — **concluído**. Lockfile congelado instalado em worktree limpo em 10,3 s.
 - [x] M01.03 Versões e dependências — **concluído**. Node 24.22.3, pnpm 11.25.0, versões fixas e 308 entradas verificadas da lockfile.
@@ -25,6 +28,7 @@ Contratos publicados antes do código. O percentual global de pacotes aceitos é
 - [x] M01.10 Regras imports — **concluído**. Teste de fronteiras AST passou em `pnpm verify`.
 
 ### M02 — Infraestrutura (28%)
+
 - [x] M02.01 Dockerfiles/imagens — **concluído**. Worktree limpo compilou imagens pinadas e extensão pgvector com tarball SHA-256.
 - [x] M02.02 Compose — **concluído**. Compose iniciou o projeto limpo e topologias separadas de restore; rede interna e ingress web sem NAT confirmados.
 - [x] M02.03 PostgreSQL — **concluído**. PostgreSQL 17.10 saudável, indisponibilidade real e recuperação observadas.
@@ -37,6 +41,7 @@ Contratos publicados antes do código. O percentual global de pacotes aceitos é
 - [x] M02.10 Comunicação — **concluído**. Smoke via web → API → dependências e worker → fila/DB. Só web exposta em loopback.
 
 ### M03 — CI e qualidade (28%)
+
 - [x] M03.01 Actions — **concluído**. Três jobs nomeados no GitHub Actions. [Execução do head 36674ce](https://github.com/giovanimarin/knowledge-manager/actions/runs/45907172008).
 - [x] M03.02 Checks obrigatórios/permissões — **concluído**. A API listou os três checks obrigatórios do ruleset Main Protection (28200918) em `main`. O PR descartável #6 teve uma reprovação intencional e dois checks aprovados. O GitHub informou `mergeable_state: blocked` com `mergeable: true` e o PR fora de rascunho. [Evidência da API](https://github.com/giovanimarin/knowledge-manager/actions/runs/45913390185/job/140227491293).
 - [x] M03.03 Build/lint/tipos — **concluído**. Build, lint, format e tipos passaram localmente.
@@ -49,6 +54,7 @@ Contratos publicados antes do código. O percentual global de pacotes aceitos é
 - [x] M03.10 Relatórios/evidências — **concluído**. Esta trilha registra evidências locais e o resultado por commit. [Workflow e artefatos](https://github.com/giovanimarin/knowledge-manager/actions/runs/45907172008).
 
 ### M04 — Operação (22%)
+
 - [x] M04.01 Setup/start — **concluído**. Setup limpo, subida, smoke e reinício de dependências verificados com Compose real.
 - [x] M04.02 Stop/migrations — **concluído**. Stop e up/down/up da migração comprovados no projeto descartável.
 - [x] M04.03 Backup consistente — **concluído**. Pausa dos escritores e snapshot DB/storage verificados. Backup com retomada em 10 s.
@@ -82,32 +88,30 @@ Validação ponderada **100%** (M01 10/10, M02 10/10, M03 10/10, M04 10/10). Ess
 
 Estimativa de 128–208 h, conforme roadmap. Os pesos totalizam 100%. A fração validada de subtarefas de cada linha pondera o progresso do pacote. A revisão e os gates continuam obrigatórios. Inicialmente nenhuma subtarefa de implementação está comprovada.
 
-| Marco | Peso | Estimativa | Tarefas e subtarefas | Aceite |
-| --- | --- | --- | --- | --- |
-| I1 Contratos e isolamento | 25% | 32–52 h | I1.1 contratos C1/U2 e negativos; I1.2 migração versionada, papéis e FKs; I1.3 contexto RLS transacional; I1.4 auditoria e revogação duráveis | A/B no mesmo banco e C dedicado. Ausência de contexto nega, escrita transversal falha, auditoria não se altera em runtime. |
-| I2 Identidade e sessão | 30% | 38–62 h | I2.1 bootstrap e convites/membership; I2.2 local/Argon2id, limites e recuperação; I2.3 TOTP, códigos e step-up; I2.4 rotação, expiração, logout, revogação | Provar uso único, replay, política de senha, isolamento por organização e troca explícita. |
-| I3 Autorização e serviços | 25% | 32–52 h | I3.1 papéis/grupos e administração; I3.2 RBAC/ABAC, herança e grants temporários; I3.3 API keys e client credentials; I3.4 delegação e introspecção | Default deny, deny prioritário, tenant admin sem leitura implícita, delegação por interseção. |
-| I4 Topologias e qualidade | 20% | 26–42 h | I4.1 C dedicado e shared A/B; I4.2 escala API/worker com leases e quotas; I4.3 testes HTTP/DB/UI e regressão PKG-01; I4.4 auditorias, runbook e aceite | Evidência de ambientes reais locais, três checks, negativas entre stacks e teste concorrente. |
+| Marco                     | Peso | Estimativa | Tarefas e subtarefas                                                                                                                                       | Aceite                                                                                                                     |
+| ------------------------- | ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| I1 Contratos e isolamento | 25%  | 32–52 h    | I1.1 contratos C1/U2 e negativos; I1.2 migração versionada, papéis e FKs; I1.3 contexto RLS transacional; I1.4 auditoria e revogação duráveis              | A/B no mesmo banco e C dedicado. Ausência de contexto nega, escrita transversal falha, auditoria não se altera em runtime. |
+| I2 Identidade e sessão    | 30%  | 38–62 h    | I2.1 bootstrap e convites/membership; I2.2 local/Argon2id, limites e recuperação; I2.3 TOTP, códigos e step-up; I2.4 rotação, expiração, logout, revogação | Provar uso único, replay, política de senha, isolamento por organização e troca explícita.                                 |
+| I3 Autorização e serviços | 25%  | 32–52 h    | I3.1 papéis/grupos e administração; I3.2 RBAC/ABAC, herança e grants temporários; I3.3 API keys e client credentials; I3.4 delegação e introspecção        | Default deny, deny prioritário, tenant admin sem leitura implícita, delegação por interseção.                              |
+| I4 Topologias e qualidade | 20%  | 26–42 h    | I4.1 C dedicado e shared A/B; I4.2 escala API/worker com leases e quotas; I4.3 testes HTTP/DB/UI e regressão PKG-01; I4.4 auditorias, runbook e aceite     | Evidência de ambientes reais locais, três checks, negativas entre stacks e teste concorrente.                              |
 
 Federação externa, vínculos de canal, aplicação das ACLs aos dados de cada domínio, console de control plane completo e migração operacional permanecem nas fronteiras aprovadas dos pacotes responsáveis. [Mapa de decisão](specification/traceability.md) · [Contratos PKG-02](packages/PKG-02-contracts.md).
-
 
 ## PKG-02 — execução e evidências
 
 O plano foi registrado no commit `636adc5`, antes da implementação. O [PR #8](https://github.com/giovanimarin/knowledge-manager/pull/8) inclui o commit `cd51164` do PR #7, que foi fechado sem merge. O conteúdo do encerramento formal do PKG-01 foi preservado. Os três checks do PR #7 passaram na [execução 45924055966](https://github.com/giovanimarin/knowledge-manager/actions/runs/45924055966). O aceite do PKG-02 é separado do aceite já registrado do PKG-01.
 
-| Marco | Subtarefas verificadas | Evidência e pendências |
-| --- | --- | --- |
-| I1 | I1.1–I1.4 | Contratos OpenAPI e Problem Details, RLS/DDL com papel de runtime, FKs compostas, auditoria e revogação. Implementação `f83a8f9`; suspensão de identidade após restauro e rollback independente `1cbb5ec`. |
-| I2 | I2.1–I2.4 | Bootstrap, convites, senhas Argon2id, limites, MFA e códigos de recuperação, rotatividade e reuso, revogação ativa e troca de empresa. [Roteiro de operação](packages/PKG-02-runbook.md). |
-| I3 | I3.1–I3.4 | Papéis e grupos, herança, negação prioritária, administração sem privilégio implícito de conteúdo, chaves de API e delegação testadas com tokens e banco reais. Reforços `7f2d251`. |
-| I4 | I4.1 e I4.3 | Shared A/B e dedicado C, bloqueio entre stacks, regressão de inicialização limpa, falhas do banco e Redis, backup, restore e migrações; instalação dedicada de organização única em `62e9fea` e saída estruturada em `e11db06`. |
-| I4 | I4.2 e I4.4 concluídas | `0bf5f46` aplica limites e leases no worker. O Actions comprovou duas réplicas, dois tenants simultâneos, isolamento de quotas, pico global, renovação, expiração, recuperação, retry e nenhum efeito duplicado. Os três checks do commit passaram, incluindo regressão do PKG-01 e isolamento shared/dedicated. Revisão final realizada, PR #8 integrado no commit `bbe7d08f2a05dca3fe5a42fd2d33cdd6747cd7a0`. |
+| Marco | Subtarefas verificadas | Evidência e pendências                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I1    | I1.1–I1.4              | Contratos OpenAPI e Problem Details, RLS/DDL com papel de runtime, FKs compostas, auditoria e revogação. Implementação `f83a8f9`; suspensão de identidade após restauro e rollback independente `1cbb5ec`.                                                                                                                                                                                                      |
+| I2    | I2.1–I2.4              | Bootstrap, convites, senhas Argon2id, limites, MFA e códigos de recuperação, rotatividade e reuso, revogação ativa e troca de empresa. [Roteiro de operação](packages/PKG-02-runbook.md).                                                                                                                                                                                                                       |
+| I3    | I3.1–I3.4              | Papéis e grupos, herança, negação prioritária, administração sem privilégio implícito de conteúdo, chaves de API e delegação testadas com tokens e banco reais. Reforços `7f2d251`.                                                                                                                                                                                                                             |
+| I4    | I4.1 e I4.3            | Shared A/B e dedicado C, bloqueio entre stacks, regressão de inicialização limpa, falhas do banco e Redis, backup, restore e migrações; instalação dedicada de organização única em `62e9fea` e saída estruturada em `e11db06`.                                                                                                                                                                                 |
+| I4    | I4.2 e I4.4 concluídas | `0bf5f46` aplica limites e leases no worker. O Actions comprovou duas réplicas, dois tenants simultâneos, isolamento de quotas, pico global, renovação, expiração, recuperação, retry e nenhum efeito duplicado. Os três checks do commit passaram, incluindo regressão do PKG-01 e isolamento shared/dedicated. Revisão final realizada, PR #8 integrado no commit `bbe7d08f2a05dca3fe5a42fd2d33cdd6747cd7a0`. |
 
 Validação ponderada registrada **100%** (I1 4/4, I2 4/4, I3 4/4, I4 4/4). Pacotes aceitos **2/18 (11,1%)**. A primeira rodada integrada passou pelos três checks em `f83a8f9`. O replay de prova de MFA, o bloqueio após restore e o provisionamento dedicado foram refinados nas rodadas seguintes. [Primeira execução](https://github.com/giovanimarin/knowledge-manager/actions/runs/45925880256) · [Execução do código após os refinamentos](https://github.com/giovanimarin/knowledge-manager/actions/runs/45926503444).
 
 A tentativa de repetir toda a instalação no runner local foi interrompida por falta de espaço no armazenamento Docker. A validação Compose completa segue no GitHub Actions, em instalações descartáveis. Gates de sandbox e rollout continuam vinculados aos pacotes definidos no roadmap.
-
 
 ### Evidência da revisão técnica I4.2 e I4.4
 
@@ -126,12 +130,12 @@ A tentativa de repetir toda a instalação no runner local foi interrompida por 
 
 Estimativa de 128–216 h do roadmap. O peso de cada marco é distribuído igualmente entre suas quatro subtarefas. Validação inicial 0/16. Aceite do pacote depende de revisão e dos gates aplicáveis.
 
-| Marco e peso | Estimativa | Subtarefas e critérios verificáveis |
-| --- | --- | --- |
-| W1 Espaços, acl e árvore · 30% | 38–64 h | W1.1 espaços e participação múltipla com negação padrão; W1.2 documentos e navegação multinível com IDs estáveis; W1.3 mover/duplicar sem ciclos nem mutação parcial e com verificação de origem/destino; W1.4 revogação ativa e isolamento A/B/C, inclusive em resultados derivados. |
-| W2 Interação e recuperação de conteúdo · 25% | 32–54 h | W2.1 threads ancoradas/gerais com histórico, resolução e menções autorizadas; W2.2 metadados por espaço, responsáveis, classificação e filtros; W2.3 backlinks, tipos, links quebrados e exploração autorizada; W2.4 busca textual com filtros e sem snippets ou contagens de documentos negados. |
-| W3 Arquivos e ciclo de vida · 30% | 38–66 h | W3.1 anexos e limites por empresa com validação, scan, visualização e download autorizado; W3.2 importação/exportação no escopo C3 com fixtures de fidelidade e manifesto de perdas; W3.3 templates com revisões independentes; W3.4 exclusão e restauração da subárvore/espaço, retenção e purga auditada. |
-| W4 Experiência e evidência · 15% | 20–32 h | W4.1 interface U3/U4 acessível e sem metadados negados; W4.2 contrato e integração reais com negativos por operação; W4.3 regressão 01/02 e três checks; W4.4 relatório com artefatos e medições G1/G2/G3 aplicáveis. |
+| Marco e peso                                 | Estimativa | Subtarefas e critérios verificáveis                                                                                                                                                                                                                                                                         |
+| -------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1 Espaços, acl e árvore · 30%               | 38–64 h    | W1.1 espaços e participação múltipla com negação padrão; W1.2 documentos e navegação multinível com IDs estáveis; W1.3 mover/duplicar sem ciclos nem mutação parcial e com verificação de origem/destino; W1.4 revogação ativa e isolamento A/B/C, inclusive em resultados derivados.                       |
+| W2 Interação e recuperação de conteúdo · 25% | 32–54 h    | W2.1 threads ancoradas/gerais com histórico, resolução e menções autorizadas; W2.2 metadados por espaço, responsáveis, classificação e filtros; W2.3 backlinks, tipos, links quebrados e exploração autorizada; W2.4 busca textual com filtros e sem snippets ou contagens de documentos negados.           |
+| W3 Arquivos e ciclo de vida · 30%            | 38–66 h    | W3.1 anexos e limites por empresa com validação, scan, visualização e download autorizado; W3.2 importação/exportação no escopo C3 com fixtures de fidelidade e manifesto de perdas; W3.3 templates com revisões independentes; W3.4 exclusão e restauração da subárvore/espaço, retenção e purga auditada. |
+| W4 Experiência e evidência · 15%             | 20–32 h    | W4.1 interface U3/U4 acessível e sem metadados negados; W4.2 contrato e integração reais com negativos por operação; W4.3 regressão 01/02 e três checks; W4.4 relatório com artefatos e medições G1/G2/G3 aplicáveis.                                                                                       |
 
 [Contratos e fixtures](packages/PKG-03-contracts.md) · [Matriz normativa](specification/traceability.md)
 
@@ -139,12 +143,12 @@ Estimativa de 128–216 h do roadmap. O peso de cada marco é distribuído igual
 
 O PR #9 foi integrado em `25d1614` após os três checks do head aprovado passarem. O plano e as fixtures da wiki foram publicados em `d0ecfd3`, antes de `9e53159`. O [PR #10](https://github.com/giovanimarin/knowledge-manager/pull/10) concentra a implementação e suas validações. [Checks do PR #9](https://github.com/giovanimarin/knowledge-manager/actions/runs/45936011199)
 
-| Marco | Subtarefas com aceite comprovado | Evidências e pendências |
-| --- | --- | --- |
-| W1 | W1.1–W1.3 | Integração de espaços, múltiplos escopos, árvore, negação sem grant, ciclo e duplicação/movimento. W1.4 aguardava a prova C dedicada na rodada de referência. |
-| W2 | W2.3–W2.4 | Backlinks, links quebrados e ocultos, busca pt/en e negativos por autorização. Menções autorizadas e configuração de esquema foram acrescentadas posteriormente. Faltam testes de âncora órfã com blocos e evidência de cobertura de todos os filtros. |
-| W3 | W3.3 | Template versionado confirmado em REST, com páginas antigas preservadas. Quarentena passou, mas W3.1/W3.2 aguardam scan real, armazenamento privado e conversões/fidelidade. W3.4 tem restauração comprovada; a cobertura de purga e retenção requer a rodada posterior. |
-| W4 | W4.3 | Três checks, quatro cenários Playwright, regressões PKG-01/02 e auditoria/SBOM na rodada de referência. A cobertura de U3/U4, contratos e relatório G3 integral permanece aberta. |
+| Marco | Subtarefas com aceite comprovado | Evidências e pendências                                                                                                                                                                                                                                                  |
+| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| W1    | W1.1–W1.3                        | Integração de espaços, múltiplos escopos, árvore, negação sem grant, ciclo e duplicação/movimento. W1.4 aguardava a prova C dedicada na rodada de referência.                                                                                                            |
+| W2    | W2.3–W2.4                        | Backlinks, links quebrados e ocultos, busca pt/en e negativos por autorização. Menções autorizadas e configuração de esquema foram acrescentadas posteriormente. Faltam testes de âncora órfã com blocos e evidência de cobertura de todos os filtros.                   |
+| W3    | W3.3                             | Template versionado confirmado em REST, com páginas antigas preservadas. Quarentena passou, mas W3.1/W3.2 aguardam scan real, armazenamento privado e conversões/fidelidade. W3.4 tem restauração comprovada; a cobertura de purga e retenção requer a rodada posterior. |
+| W4    | W4.3                             | Três checks, quatro cenários Playwright, regressões PKG-01/02 e auditoria/SBOM na rodada de referência. A cobertura de U3/U4, contratos e relatório G3 integral permanece aberta.                                                                                        |
 
 Validação ponderada na rodada de referência **46,25%** (W1 3/4, W2 2/4, W3 1/4, W4 1/4). Pacotes aceitos **2/18**. A aprovação técnica do pacote foi concluída no head `6d5c293` e PR #10 integrado em `d11dadf`.
 
@@ -162,13 +166,13 @@ Validação ponderada na rodada de referência **46,25%** (W1 3/4, W2 2/4, W3 1/
 
 **Gates locais verificados 16/16 · 100% ponderado.** O aceite do mantenedor e os gates de sandbox permanecem distintos. Pacotes formalmente aceitos **3/18** após revisão e integração do PKG-03.
 
-| Subtarefa | Evidência de conclusão |
-| --- | --- |
-| W2.1 | `b090083`, `ab12516`, `01dc1e9`. IDs de bloco sobrevivem à reordenação, a remoção deixa a âncora identificável, e o teste cobre histórico, resolução, menções e revogação. O browser exercita a seleção da âncora e o histórico. |
-| W3.1 | `b090083`, `6c00cfc`, `5b2474a`. ClamAV **1.5.4** no runner descartável. Falha do daemon mantém quarentena, reanálise libera o arquivo limpo, a assinatura local bloqueia a amostra sintética, e ACL, checksum, quota e replay são exercitados. A v5 move novos bytes para o volume privado e a v6 vincula o upload ao principal. |
-| W3.2 | `0064c28`, `fb51d45`, `6be9535`, `5b2474a`. Round trips Word/PDF/ZIP, HTML sanitizado, Markdown, referências e anexos de pacote Notion, pacote Confluence e manifestos de perdas. A fixture local não comprova interoperabilidade com os serviços externos. |
-| W3.4 | `a0aaf52`, `6be9535`. Restauração da subárvore e bytes, expiração da janela, auditoria da purga, tombstones e remoção física. Backup e restore passaram, com reconciliação de exclusões definitivas entre snapshots no PKG-14. |
-| W4.1/W4.2/W4.4 | `5b2474a`. Cinco cenários Playwright, incluindo U3 e U4 com negativa autenticada em outro espaço. Operações C2/C3 verificadas no contrato, integração e unitários. O relatório G3 registra filtros, busca, scan, ACL, formatos e retenção. |
+| Subtarefa      | Evidência de conclusão                                                                                                                                                                                                                                                                                                            |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W2.1           | `b090083`, `ab12516`, `01dc1e9`. IDs de bloco sobrevivem à reordenação, a remoção deixa a âncora identificável, e o teste cobre histórico, resolução, menções e revogação. O browser exercita a seleção da âncora e o histórico.                                                                                                  |
+| W3.1           | `b090083`, `6c00cfc`, `5b2474a`. ClamAV **1.5.4** no runner descartável. Falha do daemon mantém quarentena, reanálise libera o arquivo limpo, a assinatura local bloqueia a amostra sintética, e ACL, checksum, quota e replay são exercitados. A v5 move novos bytes para o volume privado e a v6 vincula o upload ao principal. |
+| W3.2           | `0064c28`, `fb51d45`, `6be9535`, `5b2474a`. Round trips Word/PDF/ZIP, HTML sanitizado, Markdown, referências e anexos de pacote Notion, pacote Confluence e manifestos de perdas. A fixture local não comprova interoperabilidade com os serviços externos.                                                                       |
+| W3.4           | `a0aaf52`, `6be9535`. Restauração da subárvore e bytes, expiração da janela, auditoria da purga, tombstones e remoção física. Backup e restore passaram, com reconciliação de exclusões definitivas entre snapshots no PKG-14.                                                                                                    |
+| W4.1/W4.2/W4.4 | `5b2474a`. Cinco cenários Playwright, incluindo U3 e U4 com negativa autenticada em outro espaço. Operações C2/C3 verificadas no contrato, integração e unitários. O relatório G3 registra filtros, busca, scan, ACL, formatos e retenção.                                                                                        |
 
 Em `5b2474a`, os três checks passaram com as regressões 01/02 e isolamento shared/dedicated. O Playwright passou **5/5 em 4,1 s**. Backup em **10 s**, restauração em **15 s**. Com 15 requisições por cenário, busca filtrada p50 **18,06 ms** / p95 **22,80 ms** e sem filtro p50 **48,56 ms** / p95 **55,95 ms**. São medições em fixtures descartáveis. `pnpm verify` local executou 15 testes em **4,99 s**, sem omissões. [Run](https://github.com/giovanimarin/knowledge-manager/actions/runs/46002610298) · [Relatórios, G3 e ClamAV](https://github.com/giovanimarin/knowledge-manager/actions/runs/46002610298/artifacts/15198533115)
 
@@ -186,12 +190,12 @@ Rodadas intermediárias expuseram problemas de licença transitiva, advisories e
 
 Estimativa de 120–192 h conforme roadmap. Cada marco distribui igualmente o peso entre quatro subtarefas. Baseline 0/16 antes do código.
 
-| Marco e peso | Estimativa | Subtarefas e critérios verificáveis |
-| --- | --- | --- |
-| E1 Editor e blocos · 25% | 30–48 h | E1.1 validar tipos/IDs de blocos e round-trip; E1.2 formatação, listas/checklists e tabelas; E1.3 links, imagens, Mermaid, código e callouts seguros; E1.4 atalhos Markdown/slash, autosave e UI acessível. |
-| E2 Sessão e persistência · 35% | 42–67 h | E2.1 WebSocket autenticado com sync/update/ACK durável; E2.2 CRDT converge com clientes concorrentes, reconexão e reinício; E2.3 presença/cursores efêmeros; E2.4 negar revogação ativa e acessos shared/dedicated antes de leitura ou gravação. |
-| E3 Versões e publicação · 30% | 36–58 h | E3.1 histórico com autor/data, diff e retenção; E3.2 restauração como revisão nova; E3.3 revisão de snapshot, responsável, revisores e aprovação conforme política do espaço; E3.4 publicação imutável, validade, arquivamento e evento durável sem expor rascunho. |
-| E4 Evidência · 10% | 12–19 h | E4.1 contratos e negativos; E4.2 browser e WS multi-cliente; E4.3 regressões 01–03 e três checks; E4.4 relatório G1/G3 e runbook com limites comprovados. |
+| Marco e peso                   | Estimativa | Subtarefas e critérios verificáveis                                                                                                                                                                                                                                 |
+| ------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 Editor e blocos · 25%       | 30–48 h    | E1.1 validar tipos/IDs de blocos e round-trip; E1.2 formatação, listas/checklists e tabelas; E1.3 links, imagens, Mermaid, código e callouts seguros; E1.4 atalhos Markdown/slash, autosave e UI acessível.                                                         |
+| E2 Sessão e persistência · 35% | 42–67 h    | E2.1 WebSocket autenticado com sync/update/ACK durável; E2.2 CRDT converge com clientes concorrentes, reconexão e reinício; E2.3 presença/cursores efêmeros; E2.4 negar revogação ativa e acessos shared/dedicated antes de leitura ou gravação.                    |
+| E3 Versões e publicação · 30%  | 36–58 h    | E3.1 histórico com autor/data, diff e retenção; E3.2 restauração como revisão nova; E3.3 revisão de snapshot, responsável, revisores e aprovação conforme política do espaço; E3.4 publicação imutável, validade, arquivamento e evento durável sem expor rascunho. |
+| E4 Evidência · 10%             | 12–19 h    | E4.1 contratos e negativos; E4.2 browser e WS multi-cliente; E4.3 regressões 01–03 e três checks; E4.4 relatório G1/G3 e runbook com limites comprovados.                                                                                                           |
 
 [Contratos e fixtures do PKG-04](packages/PKG-04-contracts.md)
 
@@ -199,12 +203,12 @@ Estimativa de 120–192 h conforme roadmap. Cada marco distribui igualmente o pe
 
 **Validação ponderada local e CI 100%, 16/16 subtarefas.** O PKG-04 foi aceito tecnicamente e integrado via PR #12. Pacotes formalmente aceitos: **4/18 (22,2%)**.
 
-| Marco | Subtarefas | Evidência |
-| --- | --- | --- |
-| E1 · 25% | E1.1–E1.4 verificadas | Fixtures de 10 tipos de bloco com IDs estáveis e negativos de tipo/URL. Chromium renderizou Mermaid, e duas sessões Playwright exerceram título, checklist, atalhos Markdown, sugestões slash, edição e autosave. `e6cae23`, `a50d409`, `013ee99`. |
-| E2 · 35% | E2.1–E2.4 verificadas | Dois usuários WebSocket convergiram em texto concorrente. PostgreSQL guarda snapshot, revisão e recibo antes do ACK. Presença/cursor, replay, reconexão, reinício real da API e revogação com sessão ativa exercitados. A/B shared e C dedicated tiveram negativas. `cdb6a4e`, `97daff3`. |
+| Marco    | Subtarefas            | Evidência                                                                                                                                                                                                                                                                                             |
+| -------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 · 25% | E1.1–E1.4 verificadas | Fixtures de 10 tipos de bloco com IDs estáveis e negativos de tipo/URL. Chromium renderizou Mermaid, e duas sessões Playwright exerceram título, checklist, atalhos Markdown, sugestões slash, edição e autosave. `e6cae23`, `a50d409`, `013ee99`.                                                    |
+| E2 · 35% | E2.1–E2.4 verificadas | Dois usuários WebSocket convergiram em texto concorrente. PostgreSQL guarda snapshot, revisão e recibo antes do ACK. Presença/cursor, replay, reconexão, reinício real da API e revogação com sessão ativa exercitados. A/B shared e C dedicated tiveram negativas. `cdb6a4e`, `97daff3`.             |
 | E3 · 30% | E3.1–E3.4 verificadas | Histórico, diff, restauração como revisão nova, retenção após 30 dias e preservação da revisão aprovada. Espaço restrito exigiu aprovação, outro ator não aprovou, snapshot publicado permaneceu imutável, e expiração retirada/aviso ficaram registrados no outbox. `cdb6a4e`, `9ceb67e`, `1fe5db5`. |
-| E4 · 10% | E4.1–E4.4 verificadas | Contrato JSON e fixtures, 17 testes locais sem omissões, seis cenários Playwright, regressões PKG-01/02/03 e três checks verdes no head de código. Relatório G3 e runbook publicados. |
+| E4 · 10% | E4.1–E4.4 verificadas | Contrato JSON e fixtures, 17 testes locais sem omissões, seis cenários Playwright, regressões PKG-01/02/03 e três checks verdes no head de código. Relatório G3 e runbook publicados.                                                                                                                 |
 
 No commit `65270fc`, os seis cenários Playwright passaram em **7,1 s**. O smoke mediu **41 ms** para confirmar os dois updates, **43 ms** na reconexão, **7 ms** até a negação observada na tentativa após revogação e **3.607 ms** para reiniciar a API e recuperar o documento. Backup em **10 s** e restore em **15 s**. O `pnpm verify` local executou 17 testes em **5,29 s**. As latências são de um ensaio sintético. [Três checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46044892310) · [Smoke, Playwright e G3](https://github.com/giovanimarin/knowledge-manager/actions/runs/46044892310/artifacts/15221459518)
 
@@ -221,12 +225,12 @@ Rodadas anteriores detectaram importação dupla de Yjs no unitário, licenças 
 
 Estimativa de 184–320 h do roadmap. Cada marco distribui seu peso igualmente entre quatro subtarefas. Estado inicial 0/16. A branch foi atualizada com o encerramento do PKG-04 integrado no commit `9864958f`.
 
-| Marco e peso | Estimativa | Subtarefas e critérios verificáveis |
-| --- | --- | --- |
-| N1 Fila e geração · 30% | 55–96 h | N1.1 capturar publicação/retirada com recibos; N1.2 ativar com CAS sob concorrência; N1.3 retry e reprocessamento seguro, incluindo crash; N1.4 remover derivados e negar leituras após revogação. |
-| N2 Conteúdo e vetores · 30% | 55–96 h | N2.1 extrair conteúdo limpo conforme política de formato; N2.2 normalizar e segmentar blocos/listas/tabelas/código com offsets e hierarquia; N2.3 deduplicar por hash dentro do tenant mantendo referências; N2.4 gerar embeddings com perfil e verificar pgvector. |
-| N3 Conectores e sincronização · 30% | 55–96 h | N3.1 conexões locais wiki/uploads/crawler/REST; N3.2 adaptadores GitHub/GitLab/Bitbucket; N3.3 adaptadores Drive/SharePoint/OneDrive/Confluence/Notion; N3.4 S3/GCS, cursor incremental, exclusões, limites e ACL de origem. |
-| N4 Evidência · 10% | 19–32 h | N4.1 contratos/fixtures positivas e negativas; N4.2 integração local e isolamento A/B/C; N4.3 regressões 01–04 e três checks; N4.4 evidências G1/G3 e status G4 por provedor. |
+| Marco e peso                        | Estimativa | Subtarefas e critérios verificáveis                                                                                                                                                                                                                                 |
+| ----------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1 Fila e geração · 30%             | 55–96 h    | N1.1 capturar publicação/retirada com recibos; N1.2 ativar com CAS sob concorrência; N1.3 retry e reprocessamento seguro, incluindo crash; N1.4 remover derivados e negar leituras após revogação.                                                                  |
+| N2 Conteúdo e vetores · 30%         | 55–96 h    | N2.1 extrair conteúdo limpo conforme política de formato; N2.2 normalizar e segmentar blocos/listas/tabelas/código com offsets e hierarquia; N2.3 deduplicar por hash dentro do tenant mantendo referências; N2.4 gerar embeddings com perfil e verificar pgvector. |
+| N3 Conectores e sincronização · 30% | 55–96 h    | N3.1 conexões locais wiki/uploads/crawler/REST; N3.2 adaptadores GitHub/GitLab/Bitbucket; N3.3 adaptadores Drive/SharePoint/OneDrive/Confluence/Notion; N3.4 S3/GCS, cursor incremental, exclusões, limites e ACL de origem.                                        |
+| N4 Evidência · 10%                  | 19–32 h    | N4.1 contratos/fixtures positivas e negativas; N4.2 integração local e isolamento A/B/C; N4.3 regressões 01–04 e três checks; N4.4 evidências G1/G3 e status G4 por provedor.                                                                                       |
 
 [Contratos e plano de testes](packages/PKG-05-contracts.md)
 
@@ -249,12 +253,12 @@ O ensaio anterior expôs uma fixture de lixeira ambígua e uma dependência nati
 
 **85% ponderado e 14/16 subtarefas com evidência de aceite local.** N1 30/30, N2 30/30, N3 15/30, N4 10/10. O PR permanece em rascunho com N3.3 e N3.4 abertas. O registro de fechamento do PKG-04 vem da main em `9864958f`, integrado à branch do PR por `e745b15`.
 
-| Subtarefa | Estado | Implementação e evidência |
-| --- | --- | --- |
-| N2.1 | Aceite local comprovado | `ebc299d` e `6f33edb`. O smoke conferiu OCR em PDF de imagem e texto/células/slides de DOC/XLS/PPT gerados a partir de fixtures sintéticas. Conversor e OCR ficam em processo separado. Arquivos malformados foram recusados. `599fa14` acrescentou OCR por página e fixture mista. |
-| N2.4 | Aceite local comprovado | `11ff0f2`, `5ab9528`, `6f33edb`. BGE-M3 no Ollama em CPU, 1.024 dimensões, vetores gravados em pgvector. Concorrência da configuração, troca atômica e preservação do perfil anterior após incompatibilidade foram exercitadas. Os provedores autenticados aprovados permanecem na matriz normativa. |
-| N3.3 | Em validação | `1e3c627` e `e25e072`. Rotação e revogação de credenciais cifradas vinculadas a um agente C1. Drive e Graph têm adaptadores de ACL com interseção no servidor. A cobertura equivalente de ACL dos demais provedores e os ensaios G4 continuam abertos. |
-| N3.4 | Em validação | `8bee6d7`, `5ab9528`, `adbb854`, `599fa14`. Checkpoints nativos do Drive e do Graph, exclusão prioritária, confirmação de sinais e webhooks de GitHub/GitLab/Bitbucket. Permanecem abertos os webhooks nativos fora do Git e os fluxos nativos específicos dos outros provedores. |
+| Subtarefa | Estado                  | Implementação e evidência                                                                                                                                                                                                                                                                            |
+| --------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N2.1      | Aceite local comprovado | `ebc299d` e `6f33edb`. O smoke conferiu OCR em PDF de imagem e texto/células/slides de DOC/XLS/PPT gerados a partir de fixtures sintéticas. Conversor e OCR ficam em processo separado. Arquivos malformados foram recusados. `599fa14` acrescentou OCR por página e fixture mista.                  |
+| N2.4      | Aceite local comprovado | `11ff0f2`, `5ab9528`, `6f33edb`. BGE-M3 no Ollama em CPU, 1.024 dimensões, vetores gravados em pgvector. Concorrência da configuração, troca atômica e preservação do perfil anterior após incompatibilidade foram exercitadas. Os provedores autenticados aprovados permanecem na matriz normativa. |
+| N3.3      | Em validação            | `1e3c627` e `e25e072`. Rotação e revogação de credenciais cifradas vinculadas a um agente C1. Drive e Graph têm adaptadores de ACL com interseção no servidor. A cobertura equivalente de ACL dos demais provedores e os ensaios G4 continuam abertos.                                               |
+| N3.4      | Em validação            | `8bee6d7`, `5ab9528`, `adbb854`, `599fa14`. Checkpoints nativos do Drive e do Graph, exclusão prioritária, confirmação de sinais e webhooks de GitHub/GitLab/Bitbucket. Permanecem abertos os webhooks nativos fora do Git e os fluxos nativos específicos dos outros provedores.                    |
 
 **G1/G3 comprovados na rodada `6f33edb`.** Os três checks passaram. O smoke aprovou seis cenários Playwright em **5,7 s** e rodou as regressões PKG-01 a PKG-04. Recuperação da ingestão em **6.541 ms**, **19 segmentos** e **quatro pedidos concorrentes**. Backup em **9 s**, restauração em **13 s**. O BGE-M3 (digest `7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab`) produziu similaridade **0,8681** para a paráfrase pt/en e **0,2950** para o texto distinto em **1.920 ms**. Valores medidos em fixtures descartáveis. [Checks](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259) · [Smoke, G3 e modelo](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259/artifacts/15226450347) · [Auditoria/SBOM](https://github.com/giovanimarin/knowledge-manager/actions/runs/46053774259/artifacts/15224439965)
 
@@ -266,18 +270,18 @@ A rodada `8bee6d7` detectou descarte dos cabeçalhos de assinatura pelo proxy. A
 
 A nova rodada preserva o aceite local de N2.1/N2.4. N3.3 e N3.4 seguem em validação. A última linha de base aceita permanece **85% ponderado (14/16)** até a conclusão da nova rodada e dos critérios abertos.
 
-| Provedor | Prova local positiva e negativa adicionada |
-| --- | --- |
-| GitHub | Checkpoint da árvore, permissão efetiva da conta e recusa após perda de leitura. Teste HTTP em `tests/ingestion-git.test.mjs`. |
-| GitLab | Commit pinado, páginas da árvore e associação ativa com papel suficiente. Guest e associação ausente não autorizam importação. |
-| Bitbucket | Commit e permissões vinculados ao repositório e à conta. Inventário incompleto e continuação fora da origem são recusados. |
-| Drive | Changes API, token do canal e replay por número da mensagem. Quarentena de derivados com cursor e geração da credencial. |
-| SharePoint | Graph delta, ID repetido seguido de tombstone e verificação de ACL mesmo sem URL de download. Validação da inscrição e do clientState no smoke. |
-| OneDrive | Graph delta e negação de ACL ou continuação fora da origem. Validação da inscrição e do clientState no smoke. |
-| Confluence | Polling CQL e prova de leitura para cada conta mapeada. Negativa ou resposta ambígua bloqueiam a importação. |
-| Notion | Polling paginado, confirmação direta da ausência e HMAC. Acesso à integração não autoriza pessoas locais. |
-| S3 | HEAD público para a versão listada, GET condicional, retry e evento SNS assinado. Versão divergente e acesso privado impedem a disponibilização. |
-| GCS | HEAD público para a geração listada, retry e Pub/Sub autenticado. Geração divergente, audiência inválida e acesso privado seguem em quarentena. |
+| Provedor   | Prova local positiva e negativa adicionada                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitHub     | Checkpoint da árvore, permissão efetiva da conta e recusa após perda de leitura. Teste HTTP em `tests/ingestion-git.test.mjs`.                   |
+| GitLab     | Commit pinado, páginas da árvore e associação ativa com papel suficiente. Guest e associação ausente não autorizam importação.                   |
+| Bitbucket  | Commit e permissões vinculados ao repositório e à conta. Inventário incompleto e continuação fora da origem são recusados.                       |
+| Drive      | Changes API, token do canal e replay por número da mensagem. Quarentena de derivados com cursor e geração da credencial.                         |
+| SharePoint | Graph delta, ID repetido seguido de tombstone e verificação de ACL mesmo sem URL de download. Validação da inscrição e do clientState no smoke.  |
+| OneDrive   | Graph delta e negação de ACL ou continuação fora da origem. Validação da inscrição e do clientState no smoke.                                    |
+| Confluence | Polling CQL e prova de leitura para cada conta mapeada. Negativa ou resposta ambígua bloqueiam a importação.                                     |
+| Notion     | Polling paginado, confirmação direta da ausência e HMAC. Acesso à integração não autoriza pessoas locais.                                        |
+| S3         | HEAD público para a versão listada, GET condicional, retry e evento SNS assinado. Versão divergente e acesso privado impedem a disponibilização. |
+| GCS        | HEAD público para a geração listada, retry e Pub/Sub autenticado. Geração divergente, audiência inválida e acesso privado seguem em quarentena.  |
 
 `4b98be4`, `803910c`, `14a408b`, `f4a5f62`, `f6fd7f3` e `8ed2a77` registram a implementação. O primeiro smoke encontrou uma sessão C ausente na fase compartilhada. A fixture passou a validar os IDs de fontes de A na fase dedicada, usando a sessão real de C. Os testes de rotação e revogação usam credenciais sintéticas para cada provedor. [Falha intermediária](https://github.com/giovanimarin/knowledge-manager/actions/runs/46161600837) · [Contrato](packages/PKG-05-contracts.md) · [Matriz operacional](packages/PKG-05-runbook.md#cobertura-por-provedor)
 
@@ -291,11 +295,11 @@ Os commits `8ed2a77`, `f8332a3` e `40c40d1` reforçam reconciliação Graph/Noti
 
 **N3.3 e N3.4 permanecem abertas. A linha de base aceita é 85% (14/16).** A [proposta de decisão arquitetural](decisions/pkg-05-private-authorization-proposal.md) documenta a prova por identidade na origem e a alternativa de cópia administrada explícita. A custódia de credenciais por pessoa ou papel, a política de confiança e a transferência para gestão local aguardam decisão. G4 autenticado segue pendente para todos os provedores.
 
-| Provedor | Cobertura reforçada no smoke | Critério ainda aberto |
-| --- | --- | --- |
-| Notion | Agente com credencial e pessoa mapeada não consegue promover a página privada, inclusive com marcador público incompatível. | Vincular e revalidar uma credencial da própria pessoa, quando disponível no plano autorizado. |
-| S3 | Evidência pública vinculada ao ETag, leitura pelo membro mapeado, negativa ao outro usuário com papel local, retirada de derivados e replay concorrente. | Provar leitura privada da versão com principal ou papel federado, sob delegação aprovada. |
-| GCS | Evidência pública vinculada à geração, interseção com ACL local, negação por versão ambígua, retirada de derivados e replay concorrente. | Provar leitura privada da geração com OAuth da identidade vinculada. |
+| Provedor | Cobertura reforçada no smoke                                                                                                                             | Critério ainda aberto                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Notion   | Agente com credencial e pessoa mapeada não consegue promover a página privada, inclusive com marcador público incompatível.                              | Vincular e revalidar uma credencial da própria pessoa, quando disponível no plano autorizado. |
+| S3       | Evidência pública vinculada ao ETag, leitura pelo membro mapeado, negativa ao outro usuário com papel local, retirada de derivados e replay concorrente. | Provar leitura privada da versão com principal ou papel federado, sob delegação aprovada.     |
+| GCS      | Evidência pública vinculada à geração, interseção com ACL local, negação por versão ambígua, retirada de derivados e replay concorrente.                 | Provar leitura privada da geração com OAuth da identidade vinculada.                          |
 
 O CI anterior aprovou A/B/C no head `15d8c0b`. Esta rodada acrescenta `2dd2056` e `3edd842`. O aceite dos novos cenários depende da execução no head revisado. [Linha de base do CI](https://github.com/giovanimarin/knowledge-manager/actions/runs/46162393378)
 
@@ -335,13 +339,13 @@ A auditoria também fechou a perda mascarada por 404 no ref Git configurado. O r
 
 ### Implementação primeiro — estado do PKG-05
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria. |
+| Indicador                        | Estado                                                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação                    | **100% do checklist de código (16/16)**. O broker e o runner internos completam as dependências identificadas na auditoria.              |
 | Validação automatizada essencial | Evidência no verify e nos checks obrigatórios do head, com testes de escopo, replay, revogação, credenciais temporárias e reconciliação. |
-| Homologação funcional | Três fluxos públicos exercitados (Sites, REST e GitHub). Ensaios autenticados restantes em H2. |
-| Segurança real | Negativas e isolamento comprovados no KM descartável; revogação e rotação nativas e revisão G4 por provedor pendentes. |
-| Prontidão produtiva externa | **0/12 conectores externos liberados**. G4 e rollout seguem bloqueantes. |
+| Homologação funcional            | Três fluxos públicos exercitados (Sites, REST e GitHub). Ensaios autenticados restantes em H2.                                           |
+| Segurança real                   | Negativas e isolamento comprovados no KM descartável; revogação e rotação nativas e revisão G4 por provedor pendentes.                   |
+| Prontidão produtiva externa      | **0/12 conectores externos liberados**. G4 e rollout seguem bloqueantes.                                                                 |
 
 A linha histórica de **85% de aceite integral e 91,19% granular** permanece acima. Esses valores usam critérios mistos antigos e não são substituídos pelo indicador de código. [Auditoria de implementação](packages/PKG-05-implementation.md) · [Método global](specification/delivery.md) · [Fila final e MVP](FINAL-HOMOLOGATION.md).
 
@@ -351,11 +355,11 @@ A linha histórica de **85% de aceite integral e 91,19% granular** permanece aci
 
 No gate histórico sobre `cb54049`, Produto autorizou o desenvolvimento. Naquele ponto, PKG-05 registrava **85% ponderado (14/16)**, N3.3/N3.4 abertas e G4 pendente por provedor. [Decisão, dependências e critérios](decisions/pkg-05-pkg-06-partial-gate.md) · [Plano PKG-06](packages/PKG-06.md).
 
-| Marco | Delta e evidência |
-| --- | --- |
-| Gate parcial | Lista produtiva vazia por provedor, bloqueio em conexão, credencial, sync, webhook, C1 e ingestão. A integração de conectores sintéticos usa sobreposição descartável. |
-| N1 | Busca híbrida, rerank, contexto adjacente, citações versionadas e checagem de epoch. A/B em Compose padrão: 11 gates de conector (inclui crawler legado), dois casos positivos pt/en, três negativos, 100% recall@10, citações válidas e abstenção nessa amostra. Citação negada após revogação. C dedicado recusou tokens de A e vice-versa em busca e geração. |
-| N2/N3 | Geração extrativa local e porta Ollama via socket, perfis e instruções versionados, avaliação sintética, aprovação para promoção. C5 em Compose com stub Unix validou conexão, contabilização retornada, bloqueio antes de aprovação, ativação e restauração de instruções. `pnpm verify`: 50 aprovados, sem omissões. Os números do benchmark são de uma amostra pequena e não comprovam RNF-06 em corpus representativo. |
+| Marco        | Delta e evidência                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gate parcial | Lista produtiva vazia por provedor, bloqueio em conexão, credencial, sync, webhook, C1 e ingestão. A integração de conectores sintéticos usa sobreposição descartável.                                                                                                                                                                                                                                                     |
+| N1           | Busca híbrida, rerank, contexto adjacente, citações versionadas e checagem de epoch. A/B em Compose padrão: 11 gates de conector (inclui crawler legado), dois casos positivos pt/en, três negativos, 100% recall@10, citações válidas e abstenção nessa amostra. Citação negada após revogação. C dedicado recusou tokens de A e vice-versa em busca e geração.                                                           |
+| N2/N3        | Geração extrativa local e porta Ollama via socket, perfis e instruções versionados, avaliação sintética, aprovação para promoção. C5 em Compose com stub Unix validou conexão, contabilização retornada, bloqueio antes de aprovação, ativação e restauração de instruções. `pnpm verify`: 50 aprovados, sem omissões. Os números do benchmark são de uma amostra pequena e não comprovam RNF-06 em corpus representativo. |
 
 Pendentes de aceite integral: ensaio do modelo local real e G4 de modelos, políticas/adaptadores remotos, hierarquia completa de instruções, metering integrado de produção, matriz de avaliação ampliada e regressão integral A/B/C. O clean smoke local completo parou na dependência `clamd` ausente. PKG-06 segue em desenvolvimento e requer revisão do PR empilhado. O escopo normativo permanece na matriz V1 e nos critérios do plano.
 
@@ -378,49 +382,48 @@ Cache local de seleção de evidências ligado a tenant, principal, epoch, revis
 
 Contagem operacional desta revisão, com peso igual por subtarefa e sem substituir os gates normativos. **8 de 12 subtarefas entregues localmente (66,7%)**. Naquela revisão, PKG-05 registrava **85% (14/16)** com N3.3/N3.4 e G4 pendentes.
 
-| Marco | Entregue | Falta para aceite |
-| --- | --- | --- |
-| N1 · 3/4 | Recuperação híbrida e rerank; ACL/cache/epoch; citações e retirada | Campanha RNF-02 na topologia e carga normativas |
+| Marco    | Entregue                                                                                       | Falta para aceite                                                             |
+| -------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| N1 · 3/4 | Recuperação híbrida e rerank; ACL/cache/epoch; citações e retirada                             | Campanha RNF-02 na topologia e carga normativas                               |
 | N2 · 3/5 | Instruções e revisão; perfil local e aprovação isolada por origem; metering e revogação em voo | Geração com pesos atestados; política e homologação G4 dos modelos aplicáveis |
-| N3 · 2/3 | Regressões sintéticas pt-BR/en; coleta, holdout e relatório reproduzíveis | Campanha RNF-06 independente com corpus/ACLs revisados e modelo real |
+| N3 · 2/3 | Regressões sintéticas pt-BR/en; coleta, holdout e relatório reproduzíveis                      | Campanha RNF-06 independente com corpus/ACLs revisados e modelo real          |
 
 A última linha de base executada no produto foi `0492d11`: 52 testes, 3/3 checks, 16/16 recuperações, 21/21 citações resolvíveis, 16/21 relevantes e 4/4 abstenções. A nova ferramenta reaproveita o harness e o holdout propostos no PR #20 e acrescenta coleta C1 de busca/resposta/citações e verificação offline de licença e pesos. [Reprodução](packages/PKG-06-evidence.md) · [CI do PR](https://github.com/giovanimarin/knowledge-manager/pull/15/checks).
 
 **Intervenções de aceite** — disponibilizar arquivo ou mirror autorizado com manifesto independente, licença e SHA-256; disponibilizar ou validar o inventário da topologia RNF-02 e o corpus/ACLs independentes para RNF-06; reservar revisão independente de evidências e autorizações formais de G4. [Fila do gate](https://github.com/giovanimarin/knowledge-manager/issues/16).
 
-
 ### PKG-06 — reconciliação sobre `007a53d`
 
 A contagem anterior de 8/12 reúne entregas locais e campanhas de aceite. A tabela separa esses resultados para seguir a metodologia global.
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | Parcial. Busca lexical, semântica e híbrida com ACL, rerank, geração extrativa, adaptador Ollama local, citações, abstenção, cache e agregados por tenant implementados. Faltam adaptador remoto e política de despacho por provedor e classe, revisão completa das operações C5 e cobertura de integração da revogação de credencial de serviço durante a inferência. |
-| Validação automatizada essencial | `pnpm verify` no código reconciliado. Os três checks Foundation e os artefatos de regressão ficam vinculados ao head do PR. |
-| Homologação funcional | Baseline lexical e inferência simulada disponíveis. Ensaio com pesos atestados, RNF-02 e RNF-06 permanecem em H3. |
-| Homologação de segurança real | Pendente para provedores de modelos. A regressão descartável verifica interrupção da chamada ao socket e supressão de citações após revogação de ACL ou sessão. |
-| Prontidão produtiva | G4 pendente. Aprovar avaliação C5 não libera perfil de geração fora do laboratório. Wiki nativa elegível continua disponível no fluxo extrativo. Conectores externos permanecem bloqueados. |
+| Indicador                        | Estado                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação                    | Parcial. Busca lexical, semântica e híbrida com ACL, rerank, geração extrativa, adaptador Ollama local, citações, abstenção, cache e agregados por tenant implementados. Faltam adaptador remoto e política de despacho por provedor e classe, revisão completa das operações C5 e cobertura de integração da revogação de credencial de serviço durante a inferência. |
+| Validação automatizada essencial | `pnpm verify` no código reconciliado. Os três checks Foundation e os artefatos de regressão ficam vinculados ao head do PR.                                                                                                                                                                                                                                            |
+| Homologação funcional            | Baseline lexical e inferência simulada disponíveis. Ensaio com pesos atestados, RNF-02 e RNF-06 permanecem em H3.                                                                                                                                                                                                                                                      |
+| Homologação de segurança real    | Pendente para provedores de modelos. A regressão descartável verifica interrupção da chamada ao socket e supressão de citações após revogação de ACL ou sessão.                                                                                                                                                                                                        |
+| Prontidão produtiva              | G4 pendente. Aprovar avaliação C5 não libera perfil de geração fora do laboratório. Wiki nativa elegível continua disponível no fluxo extrativo. Conectores externos permanecem bloqueados.                                                                                                                                                                            |
 
 PKG-07 é o próximo pacote do roadmap. O trabalho de chat pode usar a base de recuperação e citações do C4. O encerramento de desenvolvimento do PKG-06 ainda depende das lacunas de engenharia acima. Pesos e campanhas externas seguem na [fila H3](FINAL-HOMOLOGATION.md).
 
 ### PKG-06 — fechamento das lacunas sobre `3194621`
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | 6/6 blocos cobertos na auditoria de implementação abaixo. |
-| Automação essencial | Build, lint, types e testes essenciais via `pnpm verify`; regressões, migrações 17–18 e artefatos vinculados aos três checks Foundation do head do PR. |
-| Homologação funcional | Adaptadores testados nas fronteiras HTTP/Unix com dados sintéticos. Pesos reais, provas por provedor e campanhas RNF-02/RNF-06 continuam em H3. |
-| Segurança real | Evidência automatizada de revogação de ACL, sessão e credencial de serviço no laboratório. Permissões, escopos e rotação nativos de provedores em H3. |
-| Prontidão produtiva | Modelos e conectores externos continuam sob G4. Wiki nativa autorizada permanece disponível. |
+| Indicador             | Estado                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Implementação         | 6/6 blocos cobertos na auditoria de implementação abaixo.                                                                                              |
+| Automação essencial   | Build, lint, types e testes essenciais via `pnpm verify`; regressões, migrações 17–18 e artefatos vinculados aos três checks Foundation do head do PR. |
+| Homologação funcional | Adaptadores testados nas fronteiras HTTP/Unix com dados sintéticos. Pesos reais, provas por provedor e campanhas RNF-02/RNF-06 continuam em H3.        |
+| Segurança real        | Evidência automatizada de revogação de ACL, sessão e credencial de serviço no laboratório. Permissões, escopos e rotação nativos de provedores em H3.  |
+| Prontidão produtiva   | Modelos e conectores externos continuam sob G4. Wiki nativa autorizada permanece disponível.                                                           |
 
-| Bloco auditado | Estado |
-| --- | --- |
-| N1 · Recuperação, rerank, relações, contexto e citações | Implementado. ACL e época antes de leituras derivadas, rerank e emissão; relações respeitam escopo de página/espaço e orçamento. |
-| N2 · Portas de geração e política de despacho | Implementado. Ollama e seis protocolos remotos, destinos controlados, saídas validadas, limites e cancelamento; bloqueio produtivo preservado. |
-| N2 · Governança C5 de perfis, credenciais e instruções | Implementado. Revisões e opções de modelo por escopo, segredo cifrado/redigido, teste antes de ativação, restauração e aposentadoria auditáveis. Complemento geral local e identificado. |
-| N2 · Cache, métricas e revogação | Implementado. Regressões no cache e nos limites A/B; corte de inferência por ACL, sessão e token de serviço. |
-| N2 · Controles completos de orçamento e priorização | Implementado. Limites por chamada e orçamento remoto durável por tenant/dia. Lotes sintéticos usam vaga própria, preservando a capacidade interativa. |
-| N3 · Avaliação versionada e aprovação | Implementado. Avaliação pt/en, approval vinculada a revisão e modo de evidência, coleta e relatórios offline. Campanhas de aceite em H3. |
+| Bloco auditado                                          | Estado                                                                                                                                                                                   |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1 · Recuperação, rerank, relações, contexto e citações | Implementado. ACL e época antes de leituras derivadas, rerank e emissão; relações respeitam escopo de página/espaço e orçamento.                                                         |
+| N2 · Portas de geração e política de despacho           | Implementado. Ollama e seis protocolos remotos, destinos controlados, saídas validadas, limites e cancelamento; bloqueio produtivo preservado.                                           |
+| N2 · Governança C5 de perfis, credenciais e instruções  | Implementado. Revisões e opções de modelo por escopo, segredo cifrado/redigido, teste antes de ativação, restauração e aposentadoria auditáveis. Complemento geral local e identificado. |
+| N2 · Cache, métricas e revogação                        | Implementado. Regressões no cache e nos limites A/B; corte de inferência por ACL, sessão e token de serviço.                                                                             |
+| N2 · Controles completos de orçamento e priorização     | Implementado. Limites por chamada e orçamento remoto durável por tenant/dia. Lotes sintéticos usam vaga própria, preservando a capacidade interativa.                                    |
+| N3 · Avaliação versionada e aprovação                   | Implementado. Avaliação pt/en, approval vinculada a revisão e modo de evidência, coleta e relatórios offline. Campanhas de aceite em H3.                                                 |
 
 O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Histórico, turnos, SSE, replay, compartilhamento e anexos conversacionais seguem no contrato do PKG-07. [Contrato e operações](packages/PKG-06.md) · [Fila H3](FINAL-HOMOLOGATION.md).
 
@@ -428,20 +431,20 @@ O PKG-07 consome C4 para busca, citações e inferência reautorizadas. Históri
 
 [Contrato com marcos e critérios](packages/PKG-07.md). Dependência direta em `feat/pkg-06` e nos serviços C4/C5 de busca, inferência e resolução de citações. O PR fica empilhado e em rascunho.
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | Dez capacidades auditadas no contrato do PKG-07. N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
-| Automação essencial | Build, lint, tipos, testes de protocolo e regressões de C4 no clean smoke. Evidências publicadas nos checks do PR. |
-| Homologação funcional | Exercícios automatizados em laboratório. Jornadas manuais integradas seguem em H4. |
-| Segurança real | Homologação final pendente. Os testes essenciais cobrem isolamento, retirada de ACL, replay e distribuição. |
-| Prontidão produtiva | Revisão de rollout pendente. Proteções G4 de modelos e conectores preservadas. |
+| Indicador             | Estado                                                                                                                                                                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Implementação         | Dez capacidades auditadas no contrato do PKG-07. N1 e N2 com conversas, turnos, cancelamento, SSE, replay e vínculos de ramo. N3 entrega UI, compartilhamento, exportação Markdown/PDF assíncrona, feedback, proposta de rascunho e anexos TXT/Markdown/CSV/PDF/DOCX com scan. |
+| Automação essencial   | Build, lint, tipos, testes de protocolo e regressões de C4 no clean smoke. Evidências publicadas nos checks do PR.                                                                                                                                                             |
+| Homologação funcional | Exercícios automatizados em laboratório. Jornadas manuais integradas seguem em H4.                                                                                                                                                                                             |
+| Segurança real        | Homologação final pendente. Os testes essenciais cobrem isolamento, retirada de ACL, replay e distribuição.                                                                                                                                                                    |
+| Prontidão produtiva   | Revisão de rollout pendente. Proteções G4 de modelos e conectores preservadas.                                                                                                                                                                                                 |
 
-| Marco | Tarefas e subtarefas |
-| --- | --- |
-| N1 | Criação, busca, paginação, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional. |
-| N2 | C4/C5 reutilizado com seleção elegível por escopo e complemento geral separado; sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução. |
-| N3 | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação assíncrona cifrada, com recibo e reautorização no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown, CSV, PDF textual e DOCX com scan e vínculo privado. Confirmação de rascunho sob fonte única, com ACL herdada. |
-| N4 | Migrações 19–20, regressão Foundation e provas a registrar. |
+| Marco | Tarefas e subtarefas                                                                                                                                                                                                                                                                                                            |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1    | Criação, busca, paginação, favoritos, arquivo, renomeação e exclusão. Persistência, idempotência, vínculo de ramo, cancelamento com atualização condicional.                                                                                                                                                                    |
+| N2    | C4/C5 reutilizado com seleção elegível por escopo e complemento geral separado; sequência determinística, reconexão, revalidação de sessão e fonte antes de eventos e resolução.                                                                                                                                                |
+| N3    | Composição responsiva, retry por novo ramo, citações abertas sob ACL, exportação assíncrona cifrada, com recibo e reautorização no resgate, compartilhamento interno dirigido e feedback. Arquivos TXT, Markdown, CSV, PDF textual e DOCX com scan e vínculo privado. Confirmação de rascunho sob fonte única, com ACL herdada. |
+| N4    | Migrações 19–20, regressão Foundation e provas a registrar.                                                                                                                                                                                                                                                                     |
 
 A retomada de turnos ou exportações após perda do processo exige uma nova sessão do titular que reabra o turno ou consulte o recibo. Propostas com múltiplas fontes ficam em revisão e não são gravadas em um destino com autorização mais ampla. OCR/visão e voz seguem em H4 e no pacote de canais, conforme o escopo V1. A homologação H4 cobre navegadores/dispositivos, revogação real e cenário MVP integrado.
 
@@ -449,13 +452,13 @@ A retomada de turnos ou exportações após perda do processo exige uma nova ses
 
 [Contrato e marcos](packages/PKG-08.md). A branch parte de PKG-07 e reutiliza as famílias de sessão, MFA e política C1.
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | 10 capacidades funcionais auditadas. N1/N2/N3 executáveis via OIDC/SAML com configuração por empresa, vínculo próprio ou assistido, consolidação protegida, JIT, grupos efetivos, painel, imposição e logout. |
-| Automação essencial | Protocolos assinados/negativas, regressão de identidade e migrações 21–22 no `verify` e nos três checks Foundation do PR. |
-| Homologação funcional | Integração de protocolo com dados sintéticos, sem contas ou serviços externos. |
-| Segurança real | Ensaio por provedor, rotação, logout e medição de propagação na fila H1. |
-| Prontidão produtiva | Depende de revisão G4, HTTPS, política de saída e configuração homologada por ambiente. |
+| Indicador             | Estado                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação         | 10 capacidades funcionais auditadas. N1/N2/N3 executáveis via OIDC/SAML com configuração por empresa, vínculo próprio ou assistido, consolidação protegida, JIT, grupos efetivos, painel, imposição e logout. |
+| Automação essencial   | Protocolos assinados/negativas, regressão de identidade e migrações 21–22 no `verify` e nos três checks Foundation do PR.                                                                                     |
+| Homologação funcional | Integração de protocolo com dados sintéticos, sem contas ou serviços externos.                                                                                                                                |
+| Segurança real        | Ensaio por provedor, rotação, logout e medição de propagação na fila H1.                                                                                                                                      |
+| Prontidão produtiva   | Depende de revisão G4, HTTPS, política de saída e configuração homologada por ambiente.                                                                                                                       |
 
 N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação e consumo único. N2 · Identidade estável, JIT opcional, mapa de grupos e revogação de concessões derivadas. N3 · Sessões existentes, MFA local, administração em step-up, conta de emergência protegida e logout federado com revogação local. N4 · Regressões essenciais e homologação final em H1.
 
@@ -463,26 +466,26 @@ N1 · Code PKCE e asserção SAML com audiência, destino, janela, correlação 
 
 [Issue #25](https://github.com/giovanimarin/knowledge-manager/issues/25) · [Contrato, aceite e atualização local](packages/PKG-UX.md).
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação N1 | 100% das capacidades de código. Login e contexto local, convite/SSO, onboarding MFA, QR e chave manual, diagnóstico separado e identidade visual implementados. Aceite condicionado aos checks do head. |
-| Implementação N2 | 10% estimados. Base de tokens e marca iniciada. Navegação, Wiki, editor, chat, administração e revisão integral continuam abertas. |
-| Automação essencial | Verify, clean smoke, migrações, testes de login/MFA e auditoria/SBOM no PR. |
-| Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final. |
-| Segurança real | Provedores reais e campanhas abrangentes seguem na fila final. |
-| Prontidão produtiva | N2 e homologação integrados continuam necessários para a V1. O PKG-09 pode iniciar em paralelo. |
+| Indicador             | Estado                                                                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação N1      | 100% das capacidades de código. Login e contexto local, convite/SSO, onboarding MFA, QR e chave manual, diagnóstico separado e identidade visual implementados. Aceite condicionado aos checks do head. |
+| Implementação N2      | 10% estimados. Base de tokens e marca iniciada. Navegação, Wiki, editor, chat, administração e revisão integral continuam abertas.                                                                      |
+| Automação essencial   | Verify, clean smoke, migrações, testes de login/MFA e auditoria/SBOM no PR.                                                                                                                             |
+| Homologação funcional | Teste manual do ambiente já instalado após a revisão do N1; jornadas integradas no backlog final.                                                                                                       |
+| Segurança real        | Provedores reais e campanhas abrangentes seguem na fila final.                                                                                                                                          |
+| Prontidão produtiva   | N2 e homologação integrados continuam necessários para a V1. O PKG-09 pode iniciar em paralelo.                                                                                                         |
 
 ## PKG-09 — Motor multicanal e notificações
 
 [Contrato e critérios por marco](packages/PKG-09.md). Base `feat/pkg-ux` em `5f9f89d`. O proprietário validou o acesso do PKG-UX N1. A duplicidade de **Gerenciar SSO** ficou no backlog do N2.
 
-| Indicador | Estado |
-|---|---|
-| Implementação | 4/12 subtarefas concluídas neste recorte (33%). A inbox verificada por provedor e o vínculo ainda dependem da integração do motor. |
-| Automação essencial | Verificação da base e da migração pelo CI Foundation. |
-| Homologação funcional | Pendente. |
-| Segurança real | Pendente. |
-| Prontidão produtiva | Pendente. Ativação de instalações externas bloqueada. |
+| Indicador             | Estado                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação         | 4/12 subtarefas concluídas neste recorte (33%). A inbox verificada por provedor e o vínculo ainda dependem da integração do motor. |
+| Automação essencial   | Verificação da base e da migração pelo CI Foundation.                                                                              |
+| Homologação funcional | Pendente.                                                                                                                          |
+| Segurança real        | Pendente.                                                                                                                          |
+| Prontidão produtiva   | Pendente. Ativação de instalações externas bloqueada.                                                                              |
 
 - N1 · Implementados cadastro, visão administrativa, pausa e rotação auditada de instalação, porta de adaptador e persistência deduplicada de eventos antes de ACK. Pendentes outbox, processamento durável, DLQ, estados e métricas de entrega.
 - N2 · Implementadas emissão, prova, expiração e revogação de vínculo. Pendentes entrada C4, continuidade entre canais, confirmações, distribuição e reautorização de destinatários.
@@ -523,13 +526,13 @@ Contagem de implementação por subtarefa, com crédito somente para a subtarefa
 
 No head `e827d36`, a regressão obrigatória aprovou as migrações e o smoke C6 com PostgreSQL, turno C4, deduplicação, retry com chave estável e revogação antes do envio. A confirmação coletiva depende de a API oficial do adaptador comprovar a lista de destinatários no envio.
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | 10/12 subtarefas, N1 3/4, N2 4/4, N3 3/4. |
-| Automação essencial | Três checks aprovados em `e827d36`. O teste de integração usa transporte descartável. |
-| Homologação funcional | Pendente com provedores e modelos locais em ambiente real. |
-| Segurança real | G4 pendente. Validação oficial de destinatários e eventos depende do adaptador. |
-| Prontidão produtiva | Pendente. Instalações externas desabilitadas. |
+| Indicador             | Estado                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| Implementação         | 10/12 subtarefas, N1 3/4, N2 4/4, N3 3/4.                                             |
+| Automação essencial   | Três checks aprovados em `e827d36`. O teste de integração usa transporte descartável. |
+| Homologação funcional | Pendente com provedores e modelos locais em ambiente real.                            |
+| Segurança real        | G4 pendente. Validação oficial de destinatários e eventos depende do adaptador.       |
+| Prontidão produtiva   | Pendente. Instalações externas desabilitadas.                                         |
 
 Pendências de engenharia para concluir os dois itens restantes: conciliação operacional de estado incerto, circuit breaker e política de retenção da fila; unidades multimodais reais, envio direto de mídias autorizado e janelas de avisos por empresa. Este PR mantém o PKG-10 sem início.
 
@@ -565,13 +568,13 @@ Alterações de janela reaplicam dia, horário e fuso a avisos futuros ainda nã
 
 ### Fechamento de implementação do PKG-09
 
-| Indicador | Evidência |
-| --- | --- |
-| Implementação | **12/12 (100%)**. Os marcos N1, N2 e N3 estão completos para desenvolvimento. |
-| Automação essencial | Três checks Foundation aprovados no SHA de código `48014944157e16d57e3b44f7458322b88f7fe349`. O [clean smoke](https://github.com/giovanimarin/knowledge-manager/actions/runs/46551926309/job/142317194879) executou as regressões PostgreSQL de A3, B1, B2 e B3. |
-| Homologação funcional | Pendente com transportes oficiais e modelos reais no backlog final. |
-| Segurança em ambiente real | Pendente. G4 segue separado da implementação. |
-| Prontidão produtiva | Pendente de aceite. As instalações externas seguem desabilitadas. |
+| Indicador                  | Evidência                                                                                                                                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação              | **12/12 (100%)**. Os marcos N1, N2 e N3 estão completos para desenvolvimento.                                                                                                                                                                                    |
+| Automação essencial        | Três checks Foundation aprovados no SHA de código `48014944157e16d57e3b44f7458322b88f7fe349`. O [clean smoke](https://github.com/giovanimarin/knowledge-manager/actions/runs/46551926309/job/142317194879) executou as regressões PostgreSQL de A3, B1, B2 e B3. |
+| Homologação funcional      | Pendente com transportes oficiais e modelos reais no backlog final.                                                                                                                                                                                              |
+| Segurança em ambiente real | Pendente. G4 segue separado da implementação.                                                                                                                                                                                                                    |
+| Prontidão produtiva        | Pendente de aceite. As instalações externas seguem desabilitadas.                                                                                                                                                                                                |
 
 PR #28 em rascunho. PKG-10 tecnicamente apto, ainda não iniciado.
 
@@ -603,13 +606,13 @@ Base PKG-09, C4/C6 e [contrato de integrações](specification/integrations.md).
 
 ### Fechamento do PKG-10
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | **7/7 (100%)**. Configuração, webhook, vínculo, recebimento, conversação/envio, mídia e estados/recuperação integrados ao C4/C6. |
-| Automação essencial | Três checks Foundation aprovados no SHA de código `5e49a17c1b32a35e078e01670f02944c3fe84b7b`. Seis regressões Meta de contrato e [smoke PostgreSQL com transporte descartável](https://github.com/giovanimarin/knowledge-manager/actions/runs/46558477651/job/142339492222). |
-| Homologação funcional | Pendente com conta, número e credenciais Meta reais em H4. |
-| Segurança real | G4 pendente, inclusive egress, assinatura, revogação e confirmação oficial de recibos. |
-| Prontidão produtiva | Aguardando aceite. Listas de ativação e templates vazias por padrão. |
+| Indicador             | Estado                                                                                                                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação         | **7/7 (100%)**. Configuração, webhook, vínculo, recebimento, conversação/envio, mídia e estados/recuperação integrados ao C4/C6.                                                                                                                                             |
+| Automação essencial   | Três checks Foundation aprovados no SHA de código `5e49a17c1b32a35e078e01670f02944c3fe84b7b`. Seis regressões Meta de contrato e [smoke PostgreSQL com transporte descartável](https://github.com/giovanimarin/knowledge-manager/actions/runs/46558477651/job/142339492222). |
+| Homologação funcional | Pendente com conta, número e credenciais Meta reais em H4.                                                                                                                                                                                                                   |
+| Segurança real        | G4 pendente, inclusive egress, assinatura, revogação e confirmação oficial de recibos.                                                                                                                                                                                       |
+| Prontidão produtiva   | Aguardando aceite. Listas de ativação e templates vazias por padrão.                                                                                                                                                                                                         |
 
 PR #30 em rascunho sobre `feat/pkg-09`. PKG-11 tecnicamente apto, ainda não iniciado.
 
@@ -631,13 +634,13 @@ Base PKG-10, motor C4/C6 e contrato Teams. Verticais: credenciais → autentica�
 
 ### Fechamento do PKG-11
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | **8/8 (100%)**. Instalação/credenciais, autenticação de eventos, vínculo, mensagens, conversação/envio, anexos, distribuição e estados/recuperação sobre C4/C6. |
-| Automação essencial | Três checks Foundation aprovados no SHA de código `361747e141c0774e6e25f2f91c677074d4a59744`. Cinco regressões focadas no protocolo e [smoke PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46568879889/job/142374719689), com transporte descartável. |
-| Homologação funcional | Pendente em tenant Teams real em H4. |
-| Segurança real | G4 pendente, inclusive emissão real de JWT, políticas Microsoft e audiência. |
-| Prontidão produtiva | Aguardando aceite. `KM_TEAMS_G4_INSTALLATIONS` é vazio por padrão. |
+| Indicador             | Estado                                                                                                                                                                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação         | **8/8 (100%)**. Instalação/credenciais, autenticação de eventos, vínculo, mensagens, conversação/envio, anexos, distribuição e estados/recuperação sobre C4/C6.                                                                                                                    |
+| Automação essencial   | Três checks Foundation aprovados no SHA de código `361747e141c0774e6e25f2f91c677074d4a59744`. Cinco regressões focadas no protocolo e [smoke PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46568879889/job/142374719689), com transporte descartável. |
+| Homologação funcional | Pendente em tenant Teams real em H4.                                                                                                                                                                                                                                               |
+| Segurança real        | G4 pendente, inclusive emissão real de JWT, políticas Microsoft e audiência.                                                                                                                                                                                                       |
+| Prontidão produtiva   | Aguardando aceite. `KM_TEAMS_G4_INSTALLATIONS` é vazio por padrão.                                                                                                                                                                                                                 |
 
 SDK oficial `@microsoft/agents-activity@1.10.2` fixado. PR #31 em rascunho sobre `feat/pkg-10`. PKG-11S ainda não iniciado.
 
@@ -667,13 +670,13 @@ Base PKG-11. PKG-11S permanece adiado por decisão do proprietário. C7 separa o
 
 - O console da empresa permite alterar política de acesso e revogar concessões individuais pelo C1. A trilha do operador é separada da exposição de eventos de cada empresa. O guia opcional abre convites e permissões, SSO, Wiki e Chat. O console global controla a exibição do guia por empresa e audita a mudança.
 
-| Indicador | Estado |
-| --- | --- |
-| Implementação | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto. |
-| Automação essencial | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46655688328) para C7, conversão e flag de onboarding. Evidências do head no PR #32. |
-| Homologação funcional | Pendente para jornada integral e controles operacionais. |
-| Segurança real | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação. |
-| Prontidão produtiva | Pendente de conclusão técnica e aceite. |
+| Indicador             | Estado                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Implementação         | Parcial em sete frentes. Há código para consoles, gestão básica, convite/provisionamento assistido, trial, demo, quotas e branding/auditoria. O escopo integral ainda está em aberto.                                                                                                                                                       |
+| Automação essencial   | Regressão PostgreSQL incorporada ao clean smoke para C7, step-up, isolamento, provisionamento idempotente, titular, limite de colaboradores e demonstração. [Regressão isolada aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46655688328) para C7, conversão e flag de onboarding. Evidências do head no PR #32. |
+| Homologação funcional | Pendente para jornada integral e controles operacionais.                                                                                                                                                                                                                                                                                    |
+| Segurança real        | Pendente para verificação de e-mail, isolamento dos operadores e cenários reais de revogação.                                                                                                                                                                                                                                               |
+| Prontidão produtiva   | Pendente de conclusão técnica e aceite.                                                                                                                                                                                                                                                                                                     |
 
 PKG-12B mantém a monetização completa. PKG-14 mantém a execução da infraestrutura.
 
@@ -685,14 +688,14 @@ PKG-12B mantém a monetização completa. PKG-14 mantém a execução da infraes
 
 Nesta retomada, as seis lacunas receberam código. O ingresso, o percurso de configuração U1 e o registro administrativo de implantação/restauração cobrem o escopo de desenvolvimento desta rodada. Exportação ampla, cobertura comercial dos demais medidores e cobertura administrativa integral continuam em aberto.
 
-| Lacuna | Estado |
-| --- | --- |
-| Ingresso público | Formulário, confirmação por e-mail, limites de emissão, aceite de termos e provisionamento atômico. A homologação depende do relay HTTPS configurado pelo ambiente. |
-| Guia inicial | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Inclui conexão e mapeamento de fontes, validação/avaliação de modelos e testes/ativação de canais pelos endpoints com seus gates. |
-| Exportação | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes. |
-| Crédito | Reserva atômica e baixa pelo uso retornado no C4 remoto. Saldo e bloqueio no trial. Demais medidores ainda precisam do vínculo comercial. |
-| Administração | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. A cobertura administrativa ampliada, incluindo demais flags e versões, continua aberta. |
-| Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14. |
+| Lacuna                  | Estado                                                                                                                                                                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ingresso público        | Formulário, confirmação por e-mail, limites de emissão, aceite de termos e provisionamento atômico. A homologação depende do relay HTTPS configurado pelo ambiente.                                                                 |
+| Guia inicial            | Cadastra recursos C3/C5/C6 pelos serviços autorizados. Inclui conexão e mapeamento de fontes, validação/avaliação de modelos e testes/ativação de canais pelos endpoints com seus gates.                                            |
+| Exportação              | ZIP Wiki por espaço, com autorização comprovada no download. Demais dados e portabilidade de ACL pendentes.                                                                                                                         |
+| Crédito                 | Reserva atômica e baixa pelo uso retornado no C4 remoto. Saldo e bloqueio no trial. Demais medidores ainda precisam do vínculo comercial.                                                                                           |
+| Administração           | Grupos, integrantes e concessões adicionados. Criação de papéis usa o catálogo C1. Credenciais de serviço têm emissão, rotação e revogação. A cobertura administrativa ampliada, incluindo demais flags e versões, continua aberta. |
+| Implantação/restauração | Registro C7, acompanhamento e cancelamento de solicitações pendentes prontos para integração. Execução, smoke e cutover dependem do PKG-14.                                                                                         |
 
 [Regressão dirigida com PostgreSQL](https://github.com/giovanimarin/knowledge-manager/actions/runs/46663813988) comprova cadastros do guia, grupos, ZIP com isolamento e registro/cancelamento C7. PR #32 mantém os resultados do head. Homologação, segurança em ambiente real e prontidão produtiva permanecem pendentes.
 
@@ -706,12 +709,12 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 
 ## FR-01 — Candidato funcional
 
-| Etapa | Escopo |
-| --- | --- |
+| Etapa  | Escopo                                                |
+| ------ | ----------------------------------------------------- |
 | FR-01A | Consolidar o produto existente, instalação e W01–W03. |
-| FR-01B | Aplicar a interface definitiva do PKG-UX N2. |
-| FR-01C | Validar as jornadas ponta a ponta. |
-| FR-01D | Entregar um candidato funcional instalável. |
+| FR-01B | Aplicar a interface definitiva do PKG-UX N2.          |
+| FR-01C | Validar as jornadas ponta a ponta.                    |
+| FR-01D | Entregar um candidato funcional instalável.           |
 
 ### FR-01A
 
@@ -722,52 +725,52 @@ Por decisão do proprietário, pausar ampliação de PKG-12 e manter PKG-12B, PK
 
 ### Inventário de telas para FR-01B
 
-| Área | Funcionalidades disponíveis |
-| --- | --- |
-| Acesso e onboarding | Login local, MFA, recuperação, convites, SSO, seleção de empresa, demonstração e guia inicial. |
-| Wiki e colaboração | Espaços, busca, documentos, editor colaborativo, versões, revisão/publicação, anexos, comentários, importação/exportação e lixeira. |
-| Conhecimento e chat | Fontes e conexões, perfis e avaliação, chat, citações, histórico, ramificação e exportação. |
-| Canais | Instalação, validação, ativação condicionada, notificações e preferências. |
-| Administração | Colaboradores, grupos, papéis, credenciais de serviço, SSO, branding, auditoria e console de plataforma. |
+| Área                | Funcionalidades disponíveis                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Acesso e onboarding | Login local, MFA, recuperação, convites, SSO, seleção de empresa, demonstração e guia inicial.                                      |
+| Wiki e colaboração  | Espaços, busca, documentos, editor colaborativo, versões, revisão/publicação, anexos, comentários, importação/exportação e lixeira. |
+| Conhecimento e chat | Fontes e conexões, perfis e avaliação, chat, citações, histórico, ramificação e exportação.                                         |
+| Canais              | Instalação, validação, ativação condicionada, notificações e preferências.                                                          |
+| Administração       | Colaboradores, grupos, papéis, credenciais de serviço, SSO, branding, auditoria e console de plataforma.                            |
 
-| Indicador | Evidência ou estado |
-| --- | --- |
-| Implementação | Consolidação e recuperação de acesso W01, W02 integrado e W03 pelo contrato existente. |
-| Automação essencial | Browser Wiki, smoke de instalação/autorização e três checks Foundation no PR #33. |
-| Homologação funcional | Cobertura descartável. Jornada de ambiente real reservada ao FR-01C. |
-| Segurança real | Gates e credenciais reais pendentes. |
-| Prontidão produtiva | Aceite e entrega instalável reservados a FR-01C e FR-01D. |
+| Indicador             | Evidência ou estado                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| Implementação         | Consolidação e recuperação de acesso W01, W02 integrado e W03 pelo contrato existente. |
+| Automação essencial   | Browser Wiki, smoke de instalação/autorização e três checks Foundation no PR #33.      |
+| Homologação funcional | Cobertura descartável. Jornada de ambiente real reservada ao FR-01C.                   |
+| Segurança real        | Gates e credenciais reais pendentes.                                                   |
+| Prontidão produtiva   | Aceite e entrega instalável reservados a FR-01C e FR-01D.                              |
 
 PKG-12 comercial, PKG-11S, PKG-12B, PKG-13, PKG-13S, PKG-14 e PKG-15 permanecem em stand-by.
 
 ### FR-01B — Interface definitiva (PKG-UX N2)
 
-| Frente | Entrega |
-| --- | --- |
-| Fundamentos | Tokens semânticos, componentes, monograma aprovado e tema claro/escuro com preferência local. |
-| Estrutura | Sidebar responsiva, atalhos, foco de busca, navegação e áreas separadas de conta, empresa, conhecimento e canais. |
-| Wiki/editor | Árvore, pesquisa, leitura e reorganização por teclado. Fluxos existentes de colaboração, publicação e portabilidade preservados. |
-| Chat | Histórico, mensagens, composer e fontes com hierarquia visual. Streaming, cancelamento e operações usam o C4 existente. |
-| Conhecimento | Fontes e modelos em área própria, com os fluxos existentes de conexão, avaliação e ativação. |
-| Canais | Instalações, testes e vínculo pessoal pelo C6. Notificações e preferências permanecem acessíveis. |
-| Administração | Índice do console, conta separada e correção da duplicidade do botão SSO. |
-| Acesso | Identidade aprovada e temas reaplicados ao login, onboarding e demonstração. |
-| Consistência | Estados e foco compartilhados. Playwright registra Wiki e Chat em desktop/mobile e nos dois temas. |
+| Frente        | Entrega                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Fundamentos   | Tokens semânticos, componentes, monograma aprovado e tema claro/escuro com preferência local.                                    |
+| Estrutura     | Sidebar responsiva, atalhos, foco de busca, navegação e áreas separadas de conta, empresa, conhecimento e canais.                |
+| Wiki/editor   | Árvore, pesquisa, leitura e reorganização por teclado. Fluxos existentes de colaboração, publicação e portabilidade preservados. |
+| Chat          | Histórico, mensagens, composer e fontes com hierarquia visual. Streaming, cancelamento e operações usam o C4 existente.          |
+| Conhecimento  | Fontes e modelos em área própria, com os fluxos existentes de conexão, avaliação e ativação.                                     |
+| Canais        | Instalações, testes e vínculo pessoal pelo C6. Notificações e preferências permanecem acessíveis.                                |
+| Administração | Índice do console, conta separada e correção da duplicidade do botão SSO.                                                        |
+| Acesso        | Identidade aprovada e temas reaplicados ao login, onboarding e demonstração.                                                     |
+| Consistência  | Estados e foco compartilhados. Playwright registra Wiki e Chat em desktop/mobile e nos dois temas.                               |
 
 Implementação e evidências automatizadas acompanhadas no PR #33. As capturas ficam no artefato `foundation-smoke`, diretório `artifacts/fr-01b`. Homologação funcional real, segurança em ambiente real e prontidão produtiva permanecem reservadas ao FR-01C/FR-01D. G4 e os pacotes em stand-by seguem conforme FR-01A.
 
 ### FR-01C — Validação funcional
 
-| Jornada | Resultado e tipo de evidência |
-| --- | --- |
-| Instalação e identidade | Software real em Compose descartável com PostgreSQL. Bootstrap, MFA, usuários, papéis, permissões e isolamento A/B. |
-| Wiki e colaboração | Software real em navegador e PostgreSQL. Espaços, edição, CRDT, publicação, anexos, importação/exportação. A publicação e a citação real foram reabertas após reinício. |
-| Fontes | Pipeline real de publicação, extração, indexação, reprocessamento e retirada. BGE-M3 local com digest fixo; pesquisa semântica encontrou o trecho publicado do runbook. A homologação dos conectores externos permanece bloqueada por ambientes e credenciais autorizados. |
-| IA local | Qwen2.5 1.5B Apache-2.0, manifesto `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b` e contagem de tokens do Ollama. Gate C5 aprovado, perfil ativado no laboratório e C4 respondeu com citação do trecho real do runbook. |
-| Chat | Ollama real para resposta fundamentada, SSE, ramificação, exportação Markdown e anexo do README. Conversa e publicação persistiram após reinício. Cancelamento com latência induzida foi validado separadamente com transporte descartável. |
-| Segurança funcional | PostgreSQL real, tenants distintos e permissões distintas. Citação e SSE recusados ao outro tenant; após retirada, SSE emitiu revogação e omitiu trechos e citações. |
-| Interface | Playwright no produto final, em desktop/mobile e nos temas claro/escuro. A prova de inferência real é da API; os cenários visuais usam o ambiente descartável do Foundation. |
-| SSO, WhatsApp e Teams | Protocolos e transportes descartáveis aprovados. Validação externa bloqueada pela falta de IdP, conta/aplicativo Meta e tenant/aplicativo Teams com credenciais e instalações autorizadas. |
+| Jornada                 | Resultado e tipo de evidência                                                                                                                                                                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instalação e identidade | Software real em Compose descartável com PostgreSQL. Bootstrap, MFA, usuários, papéis, permissões e isolamento A/B.                                                                                                                                                        |
+| Wiki e colaboração      | Software real em navegador e PostgreSQL. Espaços, edição, CRDT, publicação, anexos, importação/exportação. A publicação e a citação real foram reabertas após reinício.                                                                                                    |
+| Fontes                  | Pipeline real de publicação, extração, indexação, reprocessamento e retirada. BGE-M3 local com digest fixo; pesquisa semântica encontrou o trecho publicado do runbook. A homologação dos conectores externos permanece bloqueada por ambientes e credenciais autorizados. |
+| IA local                | Qwen2.5 1.5B Apache-2.0, manifesto `65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b` e contagem de tokens do Ollama. Gate C5 aprovado, perfil ativado no laboratório e C4 respondeu com citação do trecho real do runbook.                                |
+| Chat                    | Ollama real para resposta fundamentada, SSE, ramificação, exportação Markdown e anexo do README. Conversa e publicação persistiram após reinício. Cancelamento com latência induzida foi validado separadamente com transporte descartável.                                |
+| Segurança funcional     | PostgreSQL real, tenants distintos e permissões distintas. Citação e SSE recusados ao outro tenant; após retirada, SSE emitiu revogação e omitiu trechos e citações.                                                                                                       |
+| Interface               | Playwright no produto final, em desktop/mobile e nos temas claro/escuro. A prova de inferência real é da API; os cenários visuais usam o ambiente descartável do Foundation.                                                                                               |
+| SSO, WhatsApp e Teams   | Protocolos e transportes descartáveis aprovados. Validação externa bloqueada pela falta de IdP, conta/aplicativo Meta e tenant/aplicativo Teams com credenciais e instalações autorizadas.                                                                                 |
 
 O primeiro Qwen abstinha-se em positivos do C5. A instrução passou a explicar `partial` com exemplos, preservando os critérios do gate. A regressão trata classificação interna antes de exportar e retomada SSE com `Last-Event-ID` em operações que atravessam uma janela de streaming.
 
@@ -777,8 +780,8 @@ O primeiro Qwen abstinha-se em positivos do C5. A instrução passou a explicar 
 
 Atualização com backup verificado, proteção da chave de identidade, pausa da aplicação durante migração e diagnóstico no README. Regressão direcionada prepara instalação limpa em versão anterior, grava dados pelas APIs, atualiza no mesmo projeto e compara a recuperação num projeto isolado.
 
-| Implementação | Automação essencial | Homologação funcional | Segurança real | Prontidão produtiva |
-| --- | --- | --- | --- | --- |
+| Implementação                                  | Automação essencial                                       | Homologação funcional                                        | Segurança real        | Prontidão produtiva                                                                                        |
+| ---------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ | --------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Atualização, diagnóstico e runbook disponíveis | Regressão FR-01D aprovada; Foundation acompanhado por SHA | Instalação prévia, upgrade e recuperação isolada comprovados | G4 permanece pendente | Atualização local verificada. Restauração suspende empresas e revoga sessões até reconciliação autorizada. |
 
 Evidências por SHA no [PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33/checks) e no [workflow de atualização e restauração](https://github.com/giovanimarin/knowledge-manager/actions/workflows/fr-local-delivery.yaml). Os arquivos de ambiente do proprietário permanecem locais. O procedimento conserva Redis durante o upgrade; a restauração recompõe PostgreSQL e objetos.
@@ -789,8 +792,8 @@ A [regressão FR-01D aprovada](https://github.com/giovanimarin/knowledge-manager
 
 O proprietário reabriu a avaliação visual do FR-01B e reproduziu W01 em instalação legada. FR-01E preserva os contratos e mantém o aceite visual com o proprietário. A interface consulta a permissão efetiva para criação de espaços, encaminha para gestão explícita de papéis e mantém as restrições de delegação. A inicialização foi consolidada para setup, upgrade e start. A direção visual usa superfícies Spatial Glass, navegação compacta, profundidade ambiental, transições e preferência por movimento reduzido. Tailwind e shadcn/ui (MIT), Radix (MIT), Motion (MIT) e Lucide (ISC) foram avaliados; esta implementação usa CSS e componentes nativos para preservar a árvore de controles e o lockfile. Inter e Geist servem como preferências locais, com fallback do sistema.
 
-| Implementação | Automação essencial | Homologação funcional | Segurança real | Prontidão produtiva |
-| --- | --- | --- | --- | --- |
+| Implementação                                                                     | Automação essencial                                             | Homologação funcional                                                       | Segurança real   | Prontidão produtiva                                     |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------- |
 | Fluxo de inicialização compartilhado, visibilidade W01 e composição Spatial Glass | Regressão descartável aprovada; Foundation acompanhado pelo SHA | Login, MFA, W01 e Wiki no navegador; aceite visual do proprietário pendente | Conserva C1 e G4 | Sujeita à aprovação funcional e visual do proprietário. |
 
 A [regressão FR-01E](https://github.com/giovanimarin/knowledge-manager/actions/runs/46779525528) atualizou PostgreSQL de v40 para v43. O administrador legado preservou o acesso sem receber concessões na inicialização. No navegador, a Wiki ocultou a criação de espaços e a Administração recusou a delegação indisponível. Após autorização explícita do operador da instalação descartável, o navegador confirmou criação, edição, publicação e pesquisa. A regressão também verificou inicializações consecutivas, exclusão mútua e retomada após liberação do bloqueio, chave preservada e recuperação isolada. As capturas incluem desktop e mobile nos dois temas. O operador local continua sendo o caminho excepcional quando a empresa não possui nenhum usuário autorizado a delegar.
@@ -798,3 +801,16 @@ A [regressão FR-01E](https://github.com/giovanimarin/knowledge-manager/actions/
 #### Autenticação local
 
 Configuração explícita do desafio MFA no login local por senha, preservação de TOTP e do step-up, renovação no navegador com cookie seguro e validade absoluta de até 30 dias. A migração v44 acrescenta a marca de persistência à família de sessão; sessões antigas conservam a política anterior. O avanço e a prova de navegador ficam nos checks do PR #33.
+
+#### FR-01E V2 — Etapa 1, prova de experiência
+
+| Frente    | Entrega                                                                                                                                                                                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estrutura | Barra global fixa com organização, módulos, busca, notificações, tema e conta. Wiki e Chat têm painéis contextuais independentes, recolhíveis e redimensionáveis no desktop.                                                                                                  |
+| Wiki      | Biblioteca e árvore por espaço, favoritos e recentes no perfil deste navegador, leitura e editor, ações auxiliares em painéis modais. As listas usam documentos autorizados pela API atual.                                                                                   |
+| Chat      | Histórico e pesquisa no painel contextual, área de conversa separada e composer. Turnos e referências continuam usando C4.                                                                                                                                                    |
+| Design    | Spatial Glass, Inter variável (OFL-1.1) e Lucide (ISC). Componentes nativos com foco e teclado e CSS para o layout e as transições. Tailwind, shadcn/ui, Radix e Motion foram avaliados para a etapa; React, CSS e dialog nativo atendem aos controles e efeitos desta prova. |
+
+A prova usa as APIs reais do Compose descartável. A execução de navegador registra Biblioteca, Editor e Chat, com estados vazios e preenchidos, em 1440×900, 1920×1080 e celular, nos temas claro e escuro. Capturas e gravação são publicadas no artefato `fr-01e-v2` dos [checks do PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33/checks).
+
+A etapa 2 aguarda o aceite visual explícito do proprietário. Os módulos restantes permanecem acessíveis pela barra global com as interfaces existentes. G4 e os pacotes em stand-by seguem conforme FR-01.

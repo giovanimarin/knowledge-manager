@@ -24,6 +24,10 @@ const unknown = Object.entries(licenses)
         packages.every(({ name }) => mplReviewed.test(name))
       ) &&
       !(
+        license === "OFL-1.1" &&
+        packages.every(({ name }) => name === "@fontsource-variable/inter")
+      ) &&
+      !(
         license === "(MIT AND Zlib)" &&
         packages.every(({ name }) => name === "pako")
       ) &&

@@ -79,8 +79,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         ).toBeDisabled();
       } else {
         await page
-          .locator("summary")
-          .filter({ hasText: /^Criar espaço$/ })
+          .getByRole("button", { name: "Novo espaço", exact: true })
           .click();
         const title = "Espaço FR-01E " + appearanceName;
         await page.getByLabel("Nome do espaço").fill(title);

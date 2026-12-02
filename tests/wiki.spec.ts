@@ -51,13 +51,15 @@ test("U3 opens an authorized document, adds a comment and previews a clean attac
   await expect(
     wiki.getByRole("heading", { name: "Política de acesso" }),
   ).toBeVisible();
-  await wiki.getByLabel("Arquivos").setInputFiles({
+  await wiki.getByRole("button", { name: "Anexos", exact: true }).click();
+  const attachments = page.getByRole("dialog", { name: "Anexos" });
+  await attachments.getByLabel("Arquivos").setInputFiles({
     name: "navegador.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Prévia segura"),
   });
-  await wiki.getByRole("button", { name: "Enviar anexos" }).click();
-  const attachment = wiki
+  await attachments.getByRole("button", { name: "Enviar anexos" }).click();
+  const attachment = attachments
     .getByRole("listitem")
     .filter({ hasText: "navegador.txt" });
   await expect(
@@ -65,15 +67,22 @@ test("U3 opens an authorized document, adds a comment and previews a clean attac
   ).toBeVisible();
   await attachment.getByRole("button", { name: "Prévia de texto" }).click();
   await expect(
-    wiki.getByRole("region", { name: "Prévia do anexo" }),
+    attachments.getByRole("region", { name: "Prévia do anexo" }),
   ).toContainText("Prévia segura");
-  await wiki.getByLabel("Novo comentário").fill("Comentário pelo navegador");
-  await wiki.getByLabel("Bloco do comentário").selectOption({ index: 1 });
-  await wiki.getByRole("button", { name: "Comentar", exact: true }).click();
+  await attachments
+    .getByRole("button", { name: "Fechar painel de ações" })
+    .click();
+  await wiki.getByRole("button", { name: "Comentários", exact: true }).click();
+  const comments = page.getByRole("dialog", { name: "Comentários" });
+  await comments
+    .getByLabel("Novo comentário")
+    .fill("Comentário pelo navegador");
+  await comments.getByLabel("Bloco do comentário").selectOption({ index: 1 });
+  await comments.getByRole("button", { name: "Comentar", exact: true }).click();
   await expect(
-    wiki.getByText("Comentário pelo navegador", { exact: true }),
+    comments.getByText("Comentário pelo navegador", { exact: true }),
   ).toBeVisible();
-  const thread = wiki
+  const thread = comments
     .getByRole("listitem")
     .filter({ hasText: "Comentário pelo navegador" });
   await expect(thread).toContainText("Comentário no bloco");
@@ -192,7 +201,7 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
   expect(rejected.status()).toBe(404);
   const { wiki } = await login(page, true);
   const title = "Espaço consolidação FR";
-  await wiki.getByText("Criar espaço", { exact: true }).first().click();
+  await wiki.getByRole("button", { name: "Novo espaço", exact: true }).click();
   await wiki.getByLabel("Nome do espaço").fill(title);
   const creation = page.waitForResponse(
     (response) =>
@@ -246,11 +255,12 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
   await theme.selectOption("dark");
   await login(page);
   await expect(theme).toHaveValue("dark");
-  await page.getByRole("button", { name: "Ocultar navegação" }).click();
+  await page.getByRole("button", { name: "Recolher painel" }).click();
+  await expect(wiki.getByLabel("Buscar documentos")).toBeHidden();
   await expect(
     page.getByRole("button", { name: "Wiki", exact: true }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Mostrar navegação" }).click();
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Expandir painel" }).click();
   await page.getByRole("button", { name: "Canais", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Vínculos pessoais" }),

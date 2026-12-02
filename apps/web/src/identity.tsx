@@ -1,3 +1,4 @@
+import { ThemeControl } from "./theme-control";
 import { WorkspaceNavigation, type Workspace } from "./workspace-navigation";
 import { ChannelLinks } from "./channel-links";
 import { Demo } from "./demo";
@@ -279,17 +280,14 @@ export function Identity() {
       className="km-access"
       id="km-workspace-content"
       tabIndex={-1}
-      aria-labelledby="identity-title"
+      aria-labelledby={onboarding ? "identity-title" : undefined}
     >
-      <h1
-        id="identity-title"
-        className={onboarding ? undefined : "km-workspace-title"}
-      >
+      <h1 id="identity-title" hidden={!onboarding}>
         {onboarding
           ? profile || challenge
             ? "Verificação de acesso"
             : "Entrar"
-          : "Área de trabalho"}
+          : null}
       </h1>
       {message && (
         <p className="km-alert" role="alert">
@@ -612,7 +610,7 @@ export function Identity() {
             </section>
           )}
           {!onboarding &&
-            workspace === "wiki" &&
+            workspace === "account" &&
             profile.ssoAdmin &&
             guideSession === credentials.sessionId && (
               <details>
@@ -672,6 +670,7 @@ export function Identity() {
               <Wiki
                 key={credentials.sessionId}
                 token={credentials.accessToken}
+                shelfKey={"km.wiki." + profile.tenant + "." + profile.id}
                 {...(profile.ssoAdmin
                   ? { onPermissions: () => setWorkspace("company") }
                   : {})}
@@ -738,7 +737,13 @@ export function Identity() {
     </section>
   );
 
-  if (new URLSearchParams(location.search).has("demo")) return <Demo />;
+  if (new URLSearchParams(location.search).has("demo"))
+    return (
+      <>
+        <ThemeControl />
+        <Demo />
+      </>
+    );
   return (
     <main className={onboarding ? "km-entry" : "km-workspace"}>
       {credentials &&
@@ -749,21 +754,14 @@ export function Identity() {
             key={credentials.sessionId}
           />
         )}
-      <header className="km-header">
-        <Brand />
-        {!onboarding && branding && branding.session === brandingSession && (
-          <span
-            style={{
-              borderInlineStart: "3px solid " + branding.accent,
-              paddingInlineStart: "0.75rem",
-            }}
-          >
-            {branding.label}
-          </span>
-        )}
-      </header>
+      {onboarding && (
+        <header className="km-header">
+          <ThemeControl />
+          <Brand />
+        </header>
+      )}
       {!onboarding && profile ? (
-        <div className="km-shell">
+        <div className="km-shell km-v2-shell">
           <a className="km-skip" href="#km-workspace-content">
             Ir para o conteúdo
           </a>
@@ -771,8 +769,14 @@ export function Identity() {
             current={workspace}
             onChange={setWorkspace}
             admin={profile.ssoAdmin}
+            organization={
+              branding && branding.session === brandingSession
+                ? branding.label
+                : "Organização"
+            }
+            profile={profile.name}
           />
-          <div className="km-stage" key={workspace}>
+          <div className="km-stage" data-module={workspace} key={workspace}>
             {content}
           </div>
         </div>

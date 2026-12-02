@@ -1,3 +1,5 @@
+import { MessageCircle, Plus, Search } from "lucide-react";
+import { ContextRail } from "./context-rail";
 import "./chat-layout.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -475,9 +477,11 @@ export function ChatWeb({ token }: { token: string }) {
 
   return (
     <section aria-labelledby="chat-title" className="chat">
-      <h2 id="chat-title">Chat com o conhecimento</h2>
+      <h2 id="chat-title" className="km-visually-hidden">
+        Chat com o conhecimento
+      </h2>
       <div className="chat-grid">
-        <aside aria-label="Histórico de conversas">
+        <ContextRail title="Histórico de conversas">
           <button
             disabled={busy}
             onClick={() =>
@@ -493,10 +497,12 @@ export function ChatWeb({ token }: { token: string }) {
               })
             }
           >
-            Nova conversa
+            <Plus size={16} aria-hidden="true" /> Nova conversa
           </button>
           <label>
-            Buscar conversas{" "}
+            <span className="km-search-label">
+              <Search size={14} aria-hidden="true" /> Buscar conversas
+            </span>{" "}
             <input
               value={filter}
               onChange={(event) => setFilter(event.currentTarget.value)}
@@ -524,8 +530,17 @@ export function ChatWeb({ token }: { token: string }) {
               </li>
             ))}
           </ul>
-        </aside>
+        </ContextRail>
         <div className="chat-content">
+          <nav className="km-breadcrumb" aria-label="Localização">
+            <span>Chat</span>
+            {selected && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">{selected.title}</span>
+              </>
+            )}
+          </nav>
           {alert && <p role="alert">{alert}</p>}
           <p
             role="status"
@@ -535,7 +550,8 @@ export function ChatWeb({ token }: { token: string }) {
             {status || (busy || active ? "Processando…" : "")}
           </p>
           {!selected ? (
-            <div className="km-empty">
+            <div className="km-module-empty">
+              <MessageCircle size={26} aria-hidden="true" />
               <strong>Inicie uma conversa</strong>
               <p>Crie uma conversa ou retome uma anterior no histórico.</p>
             </div>

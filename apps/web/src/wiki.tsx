@@ -1,3 +1,14 @@
+import { ActionDrawer } from "./action-drawer";
+import {
+  BookOpen,
+  FileText,
+  Folder,
+  Search,
+  Star,
+  Clock3,
+  Plus,
+} from "lucide-react";
+import { ContextRail } from "./context-rail";
 import "./wiki-layout.css";
 import { CollaborativeEditor } from "./collaborative-editor";
 import { WikiTransfer } from "./wiki-transfer";
@@ -100,15 +111,46 @@ function useWikiEditPermission(token: string, scope: string) {
     : "loading";
 }
 
+function readShelf(key: string): string[] {
+  try {
+    const values: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(values)
+      ? values.filter((id): id is string => typeof id === "string").slice(0, 40)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveShelf(key: string, ids: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(ids));
+  } catch {
+    // The current view still works if browser storage is disabled.
+  }
+}
+
 export function Wiki({
   token,
   onPermissions,
+  shelfKey,
 }: {
   token: string;
   onPermissions?: () => void;
+  shelfKey: string;
 }) {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [pages, setPages] = useState<Summary[]>([]);
+  const [shelf, setShelf] = useState<"library" | "favorites" | "recent">(
+    "library",
+  );
+  const [favorites, setFavorites] = useState(() =>
+    readShelf(shelfKey + ".favorites"),
+  );
+  const [recent, setRecent] = useState(() => readShelf(shelfKey + ".recent"));
+  const [loadingLibrary, setLoadingLibrary] = useState(true);
+  const opened = useRef(0);
+
   const [current, setCurrent] = useState<Page>();
   const [comments, setComments] = useState<Comment[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -123,6 +165,9 @@ export function Wiki({
     { id: string; kind: string; deleted_at: string }[]
   >([]);
   const [showTrash, setShowTrash] = useState(false);
+  const [creatingSpace, setCreatingSpace] = useState(false);
+  const [drawer, setDrawer] = useState<"Comentários" | "Anexos" | "Relações">();
+
   const [preview, setPreview] = useState<string>();
   const dragged = useRef<string | null>(null);
 
@@ -161,11 +206,15 @@ export function Wiki({
     setPages(await call<Summary[]>("/pages?" + params));
   }
   async function open(id: string) {
-    setCurrent(undefined);
-    setPreview(undefined);
-    setComments([]);
-    setAttachments([]);
-    setRelations([]);
+    const request = ++opened.current;
+    if (current?.id !== id) {
+      setCurrent(undefined);
+      setDrawer(undefined);
+      setPreview(undefined);
+      setComments([]);
+      setAttachments([]);
+      setRelations([]);
+    }
     const base = "/pages/" + id;
     const [page, comments, attachments, relations] = await Promise.all([
       call<Page>(base),
@@ -173,7 +222,14 @@ export function Wiki({
       call<Attachment[]>(base + "/attachments"),
       call<Relation[]>(base + "/relations"),
     ]);
+    if (opened.current !== request) return;
     setCurrent(page);
+    const visited = [id, ...recent.filter((entry) => entry !== id)].slice(
+      0,
+      40,
+    );
+    setRecent(visited);
+    saveShelf(shelfKey + ".recent", visited);
     setComments(comments);
     setAttachments(attachments);
     setRelations(relations);
@@ -206,6 +262,9 @@ export function Wiki({
       })
       .catch(() => {
         if (!abort.signal.aborted) setError("Não foi possível abrir a wiki.");
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoadingLibrary(false);
       });
     return () => abort.abort();
   }, [token]);
@@ -249,7 +308,8 @@ export function Wiki({
                 }}
                 onClick={() => attempt(() => open(page.id))}
               >
-                {page.title}
+                <FileText size={15} aria-hidden="true" />
+                <span>{page.title}</span>
               </button>
               {page.snippet && <p>{page.snippet}</p>}
               {tree(page.id)}
@@ -259,13 +319,60 @@ export function Wiki({
     ) : null;
   }
 
+  function changeShelf(view: typeof shelf, scope = "") {
+    opened.current++;
+    setCurrent(undefined);
+    setDrawer(undefined);
+    setShelf(view);
+    setSpace(scope);
+    setQuery("");
+    attempt(() => browse(scope, ""));
+  }
+
+  const scopeName = spaces.find((item) => item.id === space)?.title;
+  const libraryTitle =
+    shelf === "favorites"
+      ? "Favoritos"
+      : shelf === "recent"
+        ? "Recentes"
+        : (scopeName ?? "Biblioteca");
+  const rows =
+    shelf === "library"
+      ? pages.filter(
+          (page) =>
+            query ||
+            !page.parent_id ||
+            !pages.some((entry) => entry.id === page.parent_id),
+        )
+      : (shelf === "favorites" ? favorites : recent)
+          .map((id) => pages.find((page) => page.id === id))
+          .filter((page): page is Summary => Boolean(page));
+
   return (
     <section className="km-wiki" aria-labelledby="wiki-title">
-      <h2 id="wiki-title">Wiki</h2>
+      <h2 id="wiki-title" className="km-visually-hidden">
+        Wiki
+      </h2>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <div className="km-wiki-layout">
-        <aside className="km-wiki-tree" aria-label="Espaços e documentos">
+        <ContextRail title="Biblioteca">
+          <div className="km-rail-actions">
+            <button
+              type="button"
+              aria-pressed={shelf === "favorites"}
+              onClick={() => changeShelf("favorites")}
+            >
+              <Star size={15} aria-hidden="true" /> Favoritos
+            </button>
+            <button
+              type="button"
+              aria-pressed={shelf === "recent"}
+              onClick={() => changeShelf("recent")}
+            >
+              <Clock3 size={15} aria-hidden="true" /> Recentes
+            </button>
+          </div>
           <form onSubmit={(event) => submit(event, async () => browse())}>
             <label>
               Espaço{" "}
@@ -273,8 +380,7 @@ export function Wiki({
                 aria-label="Espaço"
                 value={space}
                 onChange={(event) => {
-                  setSpace(event.target.value);
-                  attempt(() => browse(event.target.value));
+                  changeShelf("library", event.target.value);
                 }}
               >
                 <option value="">Todos os espaços</option>
@@ -293,21 +399,95 @@ export function Wiki({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <button>Buscar</button>
+            <button className="km-inline-search">
+              <Search size={15} aria-hidden="true" /> Buscar
+            </button>
           </form>
-          {pages.length ? tree(null) : <p>Nenhum documento encontrado.</p>}
-        </aside>
+          <p className="km-rail-label">Espaços</p>
+          <ul className="km-space-list">
+            <li>
+              <button
+                type="button"
+                aria-pressed={!space && shelf === "library"}
+                onClick={() => changeShelf("library")}
+              >
+                <BookOpen size={15} aria-hidden="true" /> Todos os espaços
+              </button>
+            </li>
+            {spaces.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-pressed={space === item.id}
+                  onClick={() => changeShelf("library", item.id)}
+                >
+                  <Folder size={15} aria-hidden="true" />
+                  <span>{item.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {pages.length > 0 && shelf === "library" && (
+            <div className="km-document-tree">{tree(null)}</div>
+          )}
+          {spaceAccess === "allowed" && (
+            <button
+              type="button"
+              className="km-rail-create"
+              aria-haspopup="dialog"
+              onClick={() => setCreatingSpace(true)}
+            >
+              <Plus size={15} aria-hidden="true" /> Novo espaço
+            </button>
+          )}
+        </ContextRail>
         <div className="km-wiki-document">
-          <button
-            onClick={() =>
-              attempt(async () => {
-                setTrash(await call("/trash"));
-                setShowTrash(true);
-              })
-            }
-          >
-            Abrir lixeira
-          </button>
+          <nav className="km-breadcrumb" aria-label="Localização">
+            <button
+              type="button"
+              aria-label="Voltar à biblioteca"
+              onClick={() => changeShelf("library")}
+            >
+              Wiki
+            </button>
+            <span aria-hidden="true">/</span>
+            <span>
+              {current
+                ? (spaces.find((item) => item.id === current.space_id)?.title ??
+                  "Biblioteca")
+                : libraryTitle}
+            </span>
+            {current && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">{current.title}</span>
+              </>
+            )}
+          </nav>
+          <header className="km-view-header">
+            <div>
+              {!current && <h3>{libraryTitle}</h3>}
+              {!current && (
+                <p>
+                  {shelf === "library"
+                    ? "Biblioteca de conhecimento"
+                    : shelf === "favorites"
+                      ? "Documentos salvos neste navegador"
+                      : "Documentos abertos neste navegador"}
+                </p>
+              )}
+            </div>
+            <button
+              onClick={() =>
+                attempt(async () => {
+                  setTrash(await call("/trash"));
+                  setShowTrash(true);
+                })
+              }
+            >
+              Abrir lixeira
+            </button>
+          </header>
           {showTrash && (
             <section aria-label="Lixeira">
               <h3>Lixeira</h3>
@@ -377,23 +557,26 @@ export function Wiki({
               Verificando permissões da Wiki…
             </p>
           )}
-          {spaceAccess === "allowed" && (
-            <details className="km-wiki-create">
-              <summary>Criar espaço</summary>
+          {creatingSpace && spaceAccess === "allowed" && (
+            <ActionDrawer
+              title="Novo espaço"
+              onClose={() => setCreatingSpace(false)}
+            >
               <form
                 onSubmit={(event) => {
-                  const disclosure = event.currentTarget.closest("details");
                   submit(event, async (form) => {
                     const created = await call<{ id: string }>(
                       "/spaces",
                       "POST",
                       { title: form.get("title") },
                     );
-                    if (disclosure) disclosure.open = false;
+                    setCreatingSpace(false);
                     setNotice("Espaço criado.");
                     setSpaces(await call<Space[]>("/spaces"));
+                    setShelf("library");
                     setSpace(created.id);
-                    await browse(created.id);
+                    setQuery("");
+                    await browse(created.id, "");
                   });
                 }}
               >
@@ -402,7 +585,7 @@ export function Wiki({
                 </label>
                 <button>Criar espaço</button>
               </form>
-            </details>
+            </ActionDrawer>
           )}
           {space && documentAccess === "allowed" && (
             <details>
@@ -434,12 +617,68 @@ export function Wiki({
               </form>
             </details>
           )}
-          {!current && (
-            <p>Abra um documento na árvore ou crie um no espaço selecionado.</p>
-          )}
+          {!current &&
+            (loadingLibrary ? (
+              <div className="km-loading-library" role="status">
+                Carregando biblioteca…
+              </div>
+            ) : rows.length ? (
+              <ul className="km-library-rows" aria-label={libraryTitle}>
+                {rows.map((page) => (
+                  <li key={page.id}>
+                    <button
+                      type="button"
+                      aria-label={"Abrir " + page.title}
+                      onClick={() => attempt(() => open(page.id))}
+                    >
+                      <FileText size={17} aria-hidden="true" />
+                      <span>
+                        <strong>{page.title}</strong>
+                        {page.snippet && <small>{page.snippet}</small>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="km-module-empty">
+                <BookOpen size={26} aria-hidden="true" />
+                <strong>
+                  {shelf === "favorites"
+                    ? "Nenhum favorito ainda"
+                    : shelf === "recent"
+                      ? "Nenhum documento recente"
+                      : "Nenhum documento encontrado"}
+                </strong>
+                <p>
+                  {shelf === "favorites"
+                    ? "Use a estrela no documento para guardá-lo aqui."
+                    : shelf === "recent"
+                      ? "Os documentos abertos aparecem aqui."
+                      : "Escolha outro espaço, ajuste a busca ou crie um documento."}
+                </p>
+              </div>
+            ))}
           {current && (
             <article key={current.id}>
-              <h3>{current.title}</h3>
+              <div className="km-document-heading">
+                <h3>{current.title}</h3>
+                <button
+                  type="button"
+                  className="km-icon-button"
+                  aria-label="Favoritar documento"
+                  aria-pressed={favorites.includes(current.id)}
+                  onClick={() => {
+                    const next = favorites.includes(current.id)
+                      ? favorites.filter((id) => id !== current.id)
+                      : [current.id, ...favorites].slice(0, 40);
+                    setFavorites(next);
+                    saveShelf(shelfKey + ".favorites", next);
+                  }}
+                >
+                  <Star size={17} aria-hidden="true" />
+                </button>
+              </div>
               <p style={{ whiteSpace: "pre-wrap" }}>{current.content}</p>
               <details>
                 <summary>Editar documento</summary>
@@ -538,86 +777,6 @@ export function Wiki({
                   token={token}
                 />
               </details>
-              <h4>Comentários</h4>
-              <ul>
-                {comments.map((comment) => (
-                  <li key={comment.id}>
-                    <span>{comment.body}</span>
-                    {comment.resolved ? " · Resolvido" : ""}
-                    {comment.orphaned
-                      ? " · Bloco removido"
-                      : comment.anchor
-                        ? " · Comentário no bloco"
-                        : ""}
-                    {comment.editable && !comment.root_id && (
-                      <button
-                        onClick={() =>
-                          attempt(async () => {
-                            await call(
-                              "/pages/" +
-                                current.id +
-                                "/comments/" +
-                                comment.id,
-                              "PATCH",
-                              { resolved: !comment.resolved },
-                            );
-                            await open(current.id);
-                          })
-                        }
-                      >
-                        {comment.resolved
-                          ? "Reabrir comentário"
-                          : "Resolver comentário"}
-                      </button>
-                    )}
-                    {comment.history.length > 0 && (
-                      <details>
-                        <summary>Histórico do comentário</summary>
-                        <ul>
-                          {comment.history.map((entry, index) => (
-                            <li key={entry.at + index}>
-                              {entry.body} ·{" "}
-                              {entry.resolved ? "Resolvido" : "Aberto"}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <form
-                onSubmit={(event) =>
-                  submit(event, async (form) => {
-                    await call("/pages/" + current.id + "/comments", "POST", {
-                      text: form.get("text"),
-                      ...(form.get("anchor")
-                        ? { anchor: form.get("anchor") }
-                        : {}),
-                    });
-                    await open(current.id);
-                  })
-                }
-              >
-                <label>
-                  Novo comentário{" "}
-                  <input name="text" required maxLength={4000} />
-                </label>
-                {!!current.blocks.length && (
-                  <label>
-                    Bloco do comentário{" "}
-                    <select name="anchor">
-                      <option value="">Comentário geral</option>
-                      {current.blocks.map((block) => (
-                        <option key={block.id} value={block.id}>
-                          {block.text.slice(0, 120) || "Bloco vazio"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <button>Comentar</button>
-              </form>
               <details>
                 <summary>Mover ou duplicar documento</summary>
                 <form
@@ -663,192 +822,330 @@ export function Wiki({
                   <button>Aplicar alteração</button>
                 </form>
               </details>
-              <h4>Anexos</h4>
-              <ul>
-                {attachments.map((file) => (
-                  <li key={file.id}>
-                    {file.filename} ·{" "}
-                    {file.scan_state === "pending"
-                      ? "Em quarentena"
-                      : file.scan_state === "clean"
-                        ? "Verificado"
-                        : "Rejeitado"}
-                    {file.scan_state === "clean" &&
-                      file.content_type.startsWith("text/") && (
-                        <button
-                          onClick={() =>
-                            attempt(async () => {
-                              const fileData = await call<{ data: string }>(
-                                "/pages/" +
-                                  current.id +
-                                  "/attachments/" +
-                                  file.id,
-                              );
-                              setPreview(
-                                new TextDecoder().decode(
-                                  Uint8Array.from(atob(fileData.data), (char) =>
-                                    char.charCodeAt(0),
-                                  ),
-                                ),
-                              );
-                            })
-                          }
-                        >
-                          Prévia de texto
-                        </button>
-                      )}
-                    {file.scan_state === "clean" && (
-                      <button
-                        onClick={() =>
-                          attempt(async () => {
-                            const result = await call<{
-                              filename: string;
-                              data: string;
-                            }>(
-                              "/pages/" +
-                                current.id +
-                                "/attachments/" +
-                                file.id,
+              <div
+                className="km-document-tools"
+                aria-label="Detalhes do documento"
+              >
+                {(["Comentários", "Anexos", "Relações"] as const).map(
+                  (name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setDrawer(name)}
+                    >
+                      {name}
+                    </button>
+                  ),
+                )}
+              </div>
+              {drawer && (
+                <ActionDrawer
+                  title={drawer}
+                  onClose={() => setDrawer(undefined)}
+                >
+                  {drawer === "Comentários" && (
+                    <>
+                      <ul>
+                        {comments.map((comment) => (
+                          <li key={comment.id}>
+                            <span>{comment.body}</span>
+                            {comment.resolved ? " · Resolvido" : ""}
+                            {comment.orphaned
+                              ? " · Bloco removido"
+                              : comment.anchor
+                                ? " · Comentário no bloco"
+                                : ""}
+                            {comment.editable && !comment.root_id && (
+                              <button
+                                onClick={() =>
+                                  attempt(async () => {
+                                    await call(
+                                      "/pages/" +
+                                        current.id +
+                                        "/comments/" +
+                                        comment.id,
+                                      "PATCH",
+                                      { resolved: !comment.resolved },
+                                    );
+                                    await open(current.id);
+                                  })
+                                }
+                              >
+                                {comment.resolved
+                                  ? "Reabrir comentário"
+                                  : "Resolver comentário"}
+                              </button>
+                            )}
+                            {comment.history.length > 0 && (
+                              <details>
+                                <summary>Histórico do comentário</summary>
+                                <ul>
+                                  {comment.history.map((entry, index) => (
+                                    <li key={entry.at + index}>
+                                      {entry.body} ·{" "}
+                                      {entry.resolved ? "Resolvido" : "Aberto"}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <form
+                        onSubmit={(event) =>
+                          submit(event, async (form) => {
+                            await call(
+                              "/pages/" + current.id + "/comments",
+                              "POST",
+                              {
+                                text: form.get("text"),
+                                ...(form.get("anchor")
+                                  ? { anchor: form.get("anchor") }
+                                  : {}),
+                              },
                             );
-                            const bytes = Uint8Array.from(
-                              atob(result.data),
-                              (char) => char.charCodeAt(0),
-                            );
-                            const url = URL.createObjectURL(
-                              new Blob([bytes], {
-                                type: "application/octet-stream",
-                              }),
-                            );
-                            const link = document.createElement("a");
-                            link.href = url;
-                            link.download = result.filename;
-                            link.click();
-                            setTimeout(() => URL.revokeObjectURL(url), 1000);
+                            await open(current.id);
                           })
                         }
                       >
-                        Baixar
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <form
-                onSubmit={(event) =>
-                  submit(event, async (form) => {
-                    const files = form.getAll("files");
-                    for (const file of files) {
-                      if (
-                        typeof file === "string" ||
-                        file.size === 0 ||
-                        file.size > 8 * 1024 * 1024
-                      )
-                        throw new Error(
-                          "Selecione arquivos de até 8 MiB cada.",
-                        );
-                      const bytes = new Uint8Array(await file.arrayBuffer());
-                      const segments = [];
-                      for (let i = 0; i < bytes.length; i += 8192)
-                        segments.push(
-                          String.fromCharCode(...bytes.subarray(i, i + 8192)),
-                        );
-                      const checksum = Array.from(
-                        new Uint8Array(
-                          await crypto.subtle.digest("SHA-256", bytes),
-                        ),
-                        (byte) => byte.toString(16).padStart(2, "0"),
-                      ).join("");
-                      const path = "/pages/" + current.id + "/uploads";
-                      const upload = await call<{ id: string }>(path, "POST", {
-                        filename: file.name,
-                        mediaType: file.type,
-                        size: bytes.length,
-                        checksum,
-                      });
-                      const result = await call<{ scanState: string }>(
-                        path + "/" + upload.id,
-                        "PUT",
-                        { data: btoa(segments.join("")) },
-                      );
-                      if (result.scanState === "rejected")
-                        throw new Error("Anexo rejeitado pelo scanner.");
-                    }
-                    await open(current.id);
-                  })
-                }
-              >
-                <label>
-                  Arquivos <input name="files" type="file" multiple required />
-                </label>
-                <button>Enviar anexos</button>
-              </form>
-              {preview !== undefined && (
-                <section aria-label="Prévia do anexo">
-                  <button onClick={() => setPreview(undefined)}>
-                    Fechar prévia
-                  </button>
-                  <pre>{preview}</pre>
-                </section>
-              )}
-              <h4>Relações</h4>
-              <ul>
-                {relations.map((relation) => (
-                  <li key={relation.id}>
-                    {relation.broken ? (
-                      "Link indisponível"
-                    ) : (
-                      <button
-                        onClick={() =>
-                          attempt(() =>
-                            open(
-                              relation.source_id === current.id
-                                ? relation.target_id
-                                : relation.source_id,
-                            ),
-                          )
+                        <label>
+                          Novo comentário{" "}
+                          <input name="text" required maxLength={4000} />
+                        </label>
+                        {!!current.blocks.length && (
+                          <label>
+                            Bloco do comentário{" "}
+                            <select name="anchor">
+                              <option value="">Comentário geral</option>
+                              {current.blocks.map((block) => (
+                                <option key={block.id} value={block.id}>
+                                  {block.text.slice(0, 120) || "Bloco vazio"}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <button>Comentar</button>
+                      </form>
+                    </>
+                  )}
+                  {drawer === "Anexos" && (
+                    <>
+                      <ul>
+                        {attachments.map((file) => (
+                          <li key={file.id}>
+                            {file.filename} ·{" "}
+                            {file.scan_state === "pending"
+                              ? "Em quarentena"
+                              : file.scan_state === "clean"
+                                ? "Verificado"
+                                : "Rejeitado"}
+                            {file.scan_state === "clean" &&
+                              file.content_type.startsWith("text/") && (
+                                <button
+                                  onClick={() =>
+                                    attempt(async () => {
+                                      const fileData = await call<{
+                                        data: string;
+                                      }>(
+                                        "/pages/" +
+                                          current.id +
+                                          "/attachments/" +
+                                          file.id,
+                                      );
+                                      setPreview(
+                                        new TextDecoder().decode(
+                                          Uint8Array.from(
+                                            atob(fileData.data),
+                                            (char) => char.charCodeAt(0),
+                                          ),
+                                        ),
+                                      );
+                                    })
+                                  }
+                                >
+                                  Prévia de texto
+                                </button>
+                              )}
+                            {file.scan_state === "clean" && (
+                              <button
+                                onClick={() =>
+                                  attempt(async () => {
+                                    const result = await call<{
+                                      filename: string;
+                                      data: string;
+                                    }>(
+                                      "/pages/" +
+                                        current.id +
+                                        "/attachments/" +
+                                        file.id,
+                                    );
+                                    const bytes = Uint8Array.from(
+                                      atob(result.data),
+                                      (char) => char.charCodeAt(0),
+                                    );
+                                    const url = URL.createObjectURL(
+                                      new Blob([bytes], {
+                                        type: "application/octet-stream",
+                                      }),
+                                    );
+                                    const link = document.createElement("a");
+                                    link.href = url;
+                                    link.download = result.filename;
+                                    link.click();
+                                    setTimeout(
+                                      () => URL.revokeObjectURL(url),
+                                      1000,
+                                    );
+                                  })
+                                }
+                              >
+                                Baixar
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <form
+                        onSubmit={(event) =>
+                          submit(event, async (form) => {
+                            const files = form.getAll("files");
+                            for (const file of files) {
+                              if (
+                                typeof file === "string" ||
+                                file.size === 0 ||
+                                file.size > 8 * 1024 * 1024
+                              )
+                                throw new Error(
+                                  "Selecione arquivos de até 8 MiB cada.",
+                                );
+                              const bytes = new Uint8Array(
+                                await file.arrayBuffer(),
+                              );
+                              const segments = [];
+                              for (let i = 0; i < bytes.length; i += 8192)
+                                segments.push(
+                                  String.fromCharCode(
+                                    ...bytes.subarray(i, i + 8192),
+                                  ),
+                                );
+                              const checksum = Array.from(
+                                new Uint8Array(
+                                  await crypto.subtle.digest("SHA-256", bytes),
+                                ),
+                                (byte) => byte.toString(16).padStart(2, "0"),
+                              ).join("");
+                              const path = "/pages/" + current.id + "/uploads";
+                              const upload = await call<{ id: string }>(
+                                path,
+                                "POST",
+                                {
+                                  filename: file.name,
+                                  mediaType: file.type,
+                                  size: bytes.length,
+                                  checksum,
+                                },
+                              );
+                              const result = await call<{ scanState: string }>(
+                                path + "/" + upload.id,
+                                "PUT",
+                                { data: btoa(segments.join("")) },
+                              );
+                              if (result.scanState === "rejected")
+                                throw new Error(
+                                  "Anexo rejeitado pelo scanner.",
+                                );
+                            }
+                            await open(current.id);
+                          })
                         }
                       >
-                        {relation.kind}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <form
-                onSubmit={(event) =>
-                  submit(event, async (form) => {
-                    await call("/pages/" + current.id + "/relations", "POST", {
-                      targetId: form.get("targetId"),
-                      type: form.get("type"),
-                    });
-                    await open(current.id);
-                  })
-                }
-              >
-                <label>
-                  Documento relacionado{" "}
-                  <select name="targetId" required>
-                    <option value="">Selecionar</option>
-                    {pages
-                      .filter((item) => item.id !== current.id)
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.title}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <label>
-                  Tipo de relação{" "}
-                  <select name="type">
-                    <option value="reference">Referência</option>
-                    <option value="dependency">Dependência</option>
-                    <option value="complement">Complemento</option>
-                    <option value="replacement">Substituição</option>
-                  </select>
-                </label>
-                <button>Adicionar relação</button>
-              </form>
+                        <label>
+                          Arquivos{" "}
+                          <input name="files" type="file" multiple required />
+                        </label>
+                        <button>Enviar anexos</button>
+                      </form>
+                      {preview !== undefined && (
+                        <section aria-label="Prévia do anexo">
+                          <button onClick={() => setPreview(undefined)}>
+                            Fechar prévia
+                          </button>
+                          <pre>{preview}</pre>
+                        </section>
+                      )}
+                    </>
+                  )}
+                  {drawer === "Relações" && (
+                    <>
+                      <ul>
+                        {relations.map((relation) => (
+                          <li key={relation.id}>
+                            {relation.broken ? (
+                              "Link indisponível"
+                            ) : (
+                              <button
+                                onClick={() =>
+                                  attempt(() =>
+                                    open(
+                                      relation.source_id === current.id
+                                        ? relation.target_id
+                                        : relation.source_id,
+                                    ),
+                                  )
+                                }
+                              >
+                                {relation.kind}
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <form
+                        onSubmit={(event) =>
+                          submit(event, async (form) => {
+                            await call(
+                              "/pages/" + current.id + "/relations",
+                              "POST",
+                              {
+                                targetId: form.get("targetId"),
+                                type: form.get("type"),
+                              },
+                            );
+                            await open(current.id);
+                          })
+                        }
+                      >
+                        <label>
+                          Documento relacionado{" "}
+                          <select name="targetId" required>
+                            <option value="">Selecionar</option>
+                            {pages
+                              .filter((item) => item.id !== current.id)
+                              .map((item) => (
+                                <option key={item.id} value={item.id}>
+                                  {item.title}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label>
+                          Tipo de relação{" "}
+                          <select name="type">
+                            <option value="reference">Referência</option>
+                            <option value="dependency">Dependência</option>
+                            <option value="complement">Complemento</option>
+                            <option value="replacement">Substituição</option>
+                          </select>
+                        </label>
+                        <button>Adicionar relação</button>
+                      </form>
+                    </>
+                  )}
+                </ActionDrawer>
+              )}
             </article>
           )}
           {(space || current) && (
