@@ -123,6 +123,7 @@ export KM_AUTH_LOCAL_DEVELOPMENT=true KM_AUTH_MFA_REQUIRED=false
 export KM_AUTH_SESSION_DAYS=7
 make start
 export KM_AUTH_BROWSER_FIXTURE="$scratch/legacy.json"
-pnpm exec playwright test tests/fr-local-auth.spec.ts tests/fr-v2.spec.ts
+pnpm exec playwright test tests/fr-local-auth.spec.ts
+pnpm exec playwright test tests/fr-v2.spec.ts
 NODE_ENV=production make start
 KM_AUTH_BROWSER_PRODUCTION=1 pnpm exec playwright test tests/fr-local-auth.spec.ts
