@@ -116,3 +116,24 @@ diff -u "$scratch/expected" "$scratch/actual"
 [[ "$(db -c "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
 make diagnose
 echo 'Restore: dados e objetos íntegros; sessões revogadas e empresa suspensa conforme a política de segurança'
+
+make stop
+export COMPOSE_PROJECT_NAME="$source_project"
+export KM_AUTH_LOCAL_DEVELOPMENT=true KM_AUTH_MFA_REQUIRED=false
+export KM_AUTH_SESSION_DAYS=7
+make start
+password="$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("base64url"))')"
+account="$(printf '%s\n' "$password" | bash scripts/local.sh bootstrap \
+  "FR Local Auth" auth-local@example.invalid "Operador local")"
+export KM_AUTH_BROWSER_FIXTURE="$scratch/auth-browser.json"
+printf '%s\n%s\n' "$account" "$password" | node -e '
+  const fs = require("node:fs");
+  const [account, password] = fs.readFileSync(0, "utf8").split("\n");
+  fs.writeFileSync(process.env.KM_AUTH_BROWSER_FIXTURE, JSON.stringify({
+    ...JSON.parse(account), email: "auth-local@example.invalid", password
+  }), { mode: 0o600 });
+'
+unset password account
+pnpm exec playwright test tests/fr-local-auth.spec.ts
+NODE_ENV=production make start
+KM_AUTH_BROWSER_PRODUCTION=1 pnpm exec playwright test tests/fr-local-auth.spec.ts

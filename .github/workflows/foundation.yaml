@@ -44,6 +44,7 @@ jobs:
               "apps/web/src/identity.tsx",
               "apps/api/src/identity/sessions.ts",
               "apps/api/src/identity/auth-config.ts",
+              "tests/fr-local-auth.spec.ts",
           ]
           permitted = set(string.whitespace + string.punctuation)
           for path in paths:
