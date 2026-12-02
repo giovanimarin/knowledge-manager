@@ -1,6 +1,6 @@
 export const localAuth =
   process.env.KM_AUTH_LOCAL_DEVELOPMENT === "true" &&
-  process.env.NODE_ENV !== "production";
+  process.env.NODE_ENV === "development";
 
 export function requiresMfa(member: { admin: boolean; require_mfa: boolean }) {
   return (
@@ -12,7 +12,5 @@ export function requiresMfa(member: { admin: boolean; require_mfa: boolean }) {
 export function rememberedDays() {
   if (!localAuth) return 0;
   const configured = process.env.KM_AUTH_SESSION_DAYS ?? "30";
-  return /^(?:[1-9]|[12][0-9]|30)$/.test(configured)
-    ? Number(configured)
-    : 30;
+  return /^(?:[1-9]|[12][0-9]|30)$/.test(configured) ? Number(configured) : 30;
 }

@@ -491,7 +491,9 @@ export class Sessions {
         from km.session_families
         where tenant_id=${t.tenant} and id=${initial.id} and revoked_at is null and expires_at>now()
           and (not browser_persistent or ${localAuth})
-          and (browser_persistent or last_seen>now()-interval '30 minutes') for update`.execute(tx)
+          and (browser_persistent or last_seen>now()-interval '30 minutes') for update`.execute(
+          tx,
+        )
       ).rows[0];
       if (
         !currentSession ||
@@ -539,6 +541,32 @@ export class Sessions {
     });
     if (!result) throw denied();
     return result;
+  }
+
+  async revokeBrowserSession(value: unknown) {
+    if (!localAuth) throw denied();
+    const t = parseToken(value, ["r"]);
+    await this.limit(t.tenant, `logout:${t.digest}`, 12);
+    return this.dependencies.inTenant(t.tenant, async (tx) => {
+      const result = await sql<{ id: string; member_id: string }>`
+        update km.session_families set revoked_at=clock_timestamp()
+        where tenant_id=${t.tenant} and revoked_at is null and
+          (refresh_digest=${t.digest} or id=(select session_id from km.spent_refresh
+            where tenant_id=${t.tenant} and digest=${t.digest}))
+        returning id,member_id
+      `.execute(tx);
+      const session = result.rows[0];
+      if (session)
+        await audit(
+          tx,
+          t.tenant,
+          session.member_id,
+          "identity.browser-logout",
+          "success",
+          session.id,
+        );
+      return { ok: true };
+    });
   }
 
   async enroll(tx: TenantTransaction, tenant: string, current: Identity) {

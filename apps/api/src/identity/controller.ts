@@ -269,6 +269,7 @@ export class IdentityController {
 
     const publicProof = {
       "POST /v1/sessions/refresh": ["r", body.refreshToken],
+      "POST /v1/sessions/browser-logout": ["r", body.refreshToken],
       "POST /v1/mfa/challenge": ["m", body.challenge],
       "POST /v1/invitations/accept": ["i", body.proof],
       "POST /v1/recovery/complete": ["p", body.proof],
@@ -283,6 +284,8 @@ export class IdentityController {
         return this.sessions.login(body, address);
       case "POST /v1/sessions/refresh":
         return this.sessions.refresh(body.refreshToken);
+      case "POST /v1/sessions/browser-logout":
+        return this.sessions.revokeBrowserSession(body.refreshToken);
       case "POST /v1/mfa/challenge":
         return this.sessions.challenge(body);
       case "POST /v1/invitations/accept":

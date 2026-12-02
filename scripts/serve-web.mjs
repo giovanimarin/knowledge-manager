@@ -10,12 +10,12 @@ const defaultWorkspace = /^[a-f0-9-]{36}$/.test(configuredWorkspace)
 const cookieName = "__Host-km-local-session";
 const localAuth =
   process.env.KM_AUTH_LOCAL_DEVELOPMENT === "true" &&
-  process.env.NODE_ENV !== "production";
+  process.env.NODE_ENV === "development";
 const authPaths = new Set([
   "/v1/sessions",
   "/v1/mfa/challenge",
   "/v1/sessions/refresh",
-  "/v1/sso-logout",
+  "/v1/sessions/browser-logout",
 ]);
 
 function loopback(host) {
@@ -136,10 +136,23 @@ const server = createServer(async (request, response) => {
           // Forward malformed input to the existing API validation.
         }
       }
-      if (browserAuth && upstreamPath.pathname === "/v1/sessions/refresh") {
+      const browserLogout =
+        browserAuth && upstreamPath.pathname === "/v1/sessions/browser-logout";
+      if (
+        browserAuth &&
+        (browserLogout || upstreamPath.pathname === "/v1/sessions/refresh")
+      ) {
         const refreshToken = sessionCookie(request);
         if (!refreshToken) {
-          response.writeHead(401, { "Cache-Control": "no-store" }).end();
+          if (browserLogout)
+            response
+              .writeHead(200, {
+                "Cache-Control": "no-store",
+                "Content-Type": "application/json",
+                "Set-Cookie": setSessionCookie("", 0),
+              })
+              .end('{"ok":true}');
+          else response.writeHead(401, { "Cache-Control": "no-store" }).end();
           return;
         }
         headers["content-type"] = "application/json";
@@ -174,8 +187,11 @@ const server = createServer(async (request, response) => {
           const result = await upstream.json();
           const { refreshToken, persistFor, ...publicResult } = result;
           if (typeof refreshToken === "string")
-            forwarded["set-cookie"] = setSessionCookie(refreshToken, persistFor);
-          if (upstreamPath.pathname === "/v1/sso-logout")
+            forwarded["set-cookie"] = setSessionCookie(
+              refreshToken,
+              persistFor,
+            );
+          if (browserLogout)
             forwarded["set-cookie"] = setSessionCookie("", 0);
           response
             .writeHead(upstream.status, forwarded)

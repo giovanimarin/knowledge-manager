@@ -529,7 +529,7 @@ export function Identity() {
               onClick={() =>
                 void run(async () => {
                   const logout = await call<{ url?: string }>(
-                    "/sso-logout",
+                    cookieSession ? "/sessions/browser-logout" : "/sso-logout",
                     "POST",
                     {},
                     credentials.accessToken,
