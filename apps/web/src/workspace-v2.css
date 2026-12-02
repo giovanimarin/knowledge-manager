@@ -737,3 +737,42 @@
     display: inline;
   }
 }
+
+.chat-content .chat-turns > li {
+  display: grid;
+  gap: 12px;
+  border: 0;
+}
+
+.chat-content .chat-turns > li > p:first-child {
+  justify-self: end;
+  max-inline-size: min(34rem, 96%);
+  margin: 0 0 4px;
+  padding: 9px 13px;
+  border-radius: 13px 13px 4px 13px;
+  background: var(--km-selection);
+}
+
+.chat-content .chat-turns > li > p:first-child strong,
+.chat-content .chat-turns > li > div > strong {
+  display: block;
+  color: var(--km-muted);
+  font-size: 0.75rem;
+  font-weight: 620;
+}
+
+.chat-content .chat-turns button {
+  min-block-size: 32px;
+  margin: 0 4px 0 0;
+  padding: 4px 7px;
+  background: var(--km-selection);
+  color: var(--km-ink);
+  font-size: 0.76rem;
+}
+
+.chat-content .chat-turns button[aria-label^="Abrir citação"] {
+  min-block-size: 24px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  vertical-align: baseline;
+}
