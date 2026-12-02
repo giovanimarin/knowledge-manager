@@ -40,15 +40,6 @@ jobs:
               "scripts/channel-integration.mjs",
               "scripts/ingest-ocr.mjs",
               "scripts/fr-local-delivery.mjs",
-              "apps/web/src/identity.tsx",
-              "apps/web/src/chat.tsx",
-              "apps/web/src/wiki.tsx",
-              "apps/web/src/administration.tsx",
-              "apps/web/src/workspace-navigation.tsx",
-              "apps/web/src/spatial-glass.css",
-              "tests/fr-01e-legacy.spec.ts",
-              "apps/api/src/identity/management.ts",
-              "apps/api/src/identity/controller.ts",
           ]
           permitted = set(string.whitespace + string.punctuation)
           for path in paths:

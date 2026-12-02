@@ -22,10 +22,18 @@ async function login(page: Page, workspace = false) {
     .getByLabel("E-mail", { exact: true })
     .fill(workspace ? workspaceEmail : email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
+  const signIn = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/v1/sessions") &&
+      response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const { accessToken } = (await (await signIn).json()) as {
+    accessToken: string;
+  };
   const wiki = page.getByRole("region", { name: "Wiki" });
   await expect(wiki.getByRole("heading", { name: "Wiki" })).toBeVisible();
-  return { wiki, hiddenSpace };
+  return { wiki, hiddenSpace, accessToken };
 }
 
 test("U3 opens an authorized document, adds a comment and previews a clean attachment", async ({
@@ -171,20 +179,17 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
   page,
 }) => {
   const denied = await login(page);
-  await denied.wiki.getByText("Criar espaço", { exact: true }).first().click();
-  await denied.wiki.getByLabel("Nome do espaço").fill("Espaço sem concessão");
-  const rejected = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/v1/wiki/spaces") &&
-      response.request().method() === "POST",
-  );
-  await denied.wiki
-    .getByRole("button", { name: "Criar espaço", exact: true })
-    .click();
-  expect((await rejected).status()).toBe(404);
-  await expect(denied.wiki.getByRole("alert")).toHaveText(
-    "Operação indisponível para este acesso.",
-  );
+  await expect(
+    denied.wiki.getByText("Criação de espaços indisponível"),
+  ).toBeVisible();
+  await expect(
+    denied.wiki.getByText("Criar espaço", { exact: true }),
+  ).toHaveCount(0);
+  const rejected = await page.request.post("/v1/wiki/spaces", {
+    headers: { Authorization: "Bearer " + denied.accessToken },
+    data: { title: "Espaço sem concessão" },
+  });
+  expect(rejected.status()).toBe(404);
   const { wiki } = await login(page, true);
   const title = "Espaço consolidação FR";
   await wiki.getByText("Criar espaço", { exact: true }).first().click();
