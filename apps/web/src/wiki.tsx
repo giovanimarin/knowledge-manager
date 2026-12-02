@@ -159,6 +159,11 @@ export function Wiki({
   const spaceAccess = useWikiEditPermission(token, "organization");
   const documentAccess = useWikiEditPermission(token, space);
   const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const dismiss = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(dismiss);
+  }, [notice]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [trash, setTrash] = useState<
@@ -355,7 +360,11 @@ export function Wiki({
         Wiki
       </h2>
       {error && !creatingSpace && !drawer && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p className="km-v2-toast" role="status">
+          {notice}
+        </p>
+      )}
       <div className="km-wiki-layout">
         <ContextRail title="Biblioteca">
           <div className="km-rail-actions">

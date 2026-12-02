@@ -717,3 +717,23 @@
   padding-block: 5px;
   font-size: 0.83rem;
 }
+
+.km-v2-toast {
+  position: fixed;
+  z-index: 3;
+  inset: auto var(--km-inset) 18px auto;
+  max-inline-size: calc(100vw - 2 * var(--km-inset));
+  padding: 9px 12px;
+  margin: 0;
+  border: 1px solid var(--km-hairline);
+  border-radius: 10px;
+  background: var(--km-surface);
+  box-shadow: var(--km-elevation);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 680px) {
+  .km-context[data-collapsed="true"] .km-context-head > span {
+    display: inline;
+  }
+}

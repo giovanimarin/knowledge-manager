@@ -193,7 +193,7 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
       chat.getByText("Como a plataforma organiza as permissões?"),
     ).toBeVisible();
     const citation = chat
-      .getByRole("button", { name: "Fonte 1", exact: true })
+      .getByRole("button", { name: "Abrir citação 1", exact: true })
       .first();
     await expect(citation).toBeVisible();
     await capture(page, "chat-preenchido");
