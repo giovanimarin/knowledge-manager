@@ -797,4 +797,4 @@ A [regressão FR-01E](https://github.com/giovanimarin/knowledge-manager/actions/
 
 #### Autenticação local
 
-Configuração explícita de MFA local, preservação de TOTP, renovação no navegador com cookie seguro e validade absoluta de até 30 dias. A migração v44 acrescenta a marca de persistência à família de sessão; sessões antigas conservam a política anterior. O avanço e a prova de navegador ficam nos checks do PR #33.
+Configuração explícita do desafio MFA no login local por senha, preservação de TOTP e do step-up, renovação no navegador com cookie seguro e validade absoluta de até 30 dias. A migração v44 acrescenta a marca de persistência à família de sessão; sessões antigas conservam a política anterior. O avanço e a prova de navegador ficam nos checks do PR #33.

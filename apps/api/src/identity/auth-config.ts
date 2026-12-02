@@ -2,10 +2,13 @@ export const localAuth =
   process.env.KM_AUTH_LOCAL_DEVELOPMENT === "true" &&
   process.env.NODE_ENV === "development";
 
+export const localMfaOptional =
+  localAuth && process.env.KM_AUTH_MFA_REQUIRED === "false";
+
 export function requiresMfa(member: { admin: boolean; require_mfa: boolean }) {
   return (
     (member.admin || member.require_mfa) &&
-    !(localAuth && process.env.KM_AUTH_MFA_REQUIRED === "false")
+    !localMfaOptional
   );
 }
 

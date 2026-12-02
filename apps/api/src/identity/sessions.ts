@@ -1,4 +1,4 @@
-import { localAuth, rememberedDays } from "./auth-config.js";
+import { localAuth, localMfaOptional, rememberedDays } from "./auth-config.js";
 import { recordNotification } from "../channels/notifications.js";
 import type { IncomingHttpHeaders } from "node:http";
 import { acceptHook } from "../ingestion/hooks.js";
@@ -248,7 +248,9 @@ export class Sessions {
     externalSession: string | null = null,
     remember = false,
   ) {
-    if (!current.totp_secret) {
+    const localPasswordOnly =
+      localMfaOptional && !externalIdentity && !current.require_sso;
+    if (!current.totp_secret || localPasswordOnly) {
       return issue(
         tx,
         tenant,

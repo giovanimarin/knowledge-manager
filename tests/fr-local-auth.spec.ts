@@ -32,11 +32,7 @@ test("sessão local, renovação, reinício e logout", async ({
   await page.clock.install();
   await signIn(page, fixture);
   if (production) {
-    await expect(
-      page.getByRole("button", {
-        name: "Configurar autenticação em dois fatores",
-      }),
-    ).toBeVisible();
+    await expect(page.getByLabel("Código de verificação")).toBeVisible();
     return;
   }
   await expect(page.getByRole("heading", { name: "Wiki" })).toBeVisible();
@@ -64,6 +60,11 @@ test("sessão local, renovação, reinício e logout", async ({
   const renewed = await rotated.json();
   expect(renewed).not.toHaveProperty("refreshToken");
   expect((await cookie(page))?.value).not.toEqual(original?.value);
+  const sensitive = await page.request.post("/v1/grants", {
+    headers: { Authorization: "Bearer " + renewed.accessToken },
+    data: {},
+  });
+  expect(sensitive.status()).toBe(403);
 
   const storageState = await page.context().storageState();
   expect(JSON.stringify(storageState.origins)).not.toContain(

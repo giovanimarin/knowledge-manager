@@ -163,6 +163,6 @@ KM_AUTH_MFA_REQUIRED=false
 KM_AUTH_SESSION_DAYS=30
 ```
 
-MFA continua obrigatório pelas regras existentes por padrão e quando `NODE_ENV=production`. A opção local permite acesso a contas ainda sem autenticador, preserva o desafio das contas já inscritas e mantém o MFA reforçado nas operações sensíveis. Use `http://127.0.0.1:3000` ou `http://localhost:3000` no navegador. Mantenha o endereço escolhido para reutilizar o mesmo cookie.
+MFA continua obrigatório pelas regras existentes por padrão e quando `NODE_ENV=production`. A opção local dispensa o desafio no login por senha, inclusive para contas com autenticador cadastrado. O autenticador fica intacto para operações sensíveis, para o login produtivo e para os fluxos federados ou de emergência. Use `http://127.0.0.1:3000` ou `http://localhost:3000` no navegador. Mantenha o endereço escolhido para reutilizar o mesmo cookie.
 
 “Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.
