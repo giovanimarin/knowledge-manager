@@ -1,3 +1,4 @@
+import { requiresMfa } from "./auth-config.js";
 import {
   verifyPrivate,
   type PrivateScope,
@@ -51,7 +52,7 @@ type PolicyActor =
 export function requireEnrollment(actor: PolicyActor) {
   if (
     actor.kind === "member" &&
-    (actor.member.admin || actor.member.require_mfa) &&
+    requiresMfa(actor.member) &&
     !actor.member.totp_secret
   )
     throw new IdentityError(403);

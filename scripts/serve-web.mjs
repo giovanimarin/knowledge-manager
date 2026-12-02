@@ -7,6 +7,33 @@ const configuredWorkspace = process.env.KM_ACCESS_DEFAULT_ORG ?? "";
 const defaultWorkspace = /^[a-f0-9-]{36}$/.test(configuredWorkspace)
   ? configuredWorkspace
   : "";
+const cookieName = "__Host-km-local-session";
+const localAuth =
+  process.env.KM_AUTH_LOCAL_DEVELOPMENT === "true" &&
+  process.env.NODE_ENV !== "production";
+const authPaths = new Set([
+  "/v1/sessions",
+  "/v1/mfa/challenge",
+  "/v1/sessions/refresh",
+  "/v1/sso-logout",
+]);
+
+function loopback(host) {
+  return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host ?? "");
+}
+
+function sessionCookie(request) {
+  return (request.headers.cookie ?? "")
+    .split(/;\s*/)
+    .find((pair) => pair.startsWith(cookieName + "="))
+    ?.slice(cookieName.length + 1);
+}
+
+function setSessionCookie(value, maxAge) {
+  const lifetime = maxAge === undefined ? "" : `; Max-Age=${maxAge}`;
+  return `${cookieName}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict${lifetime}`;
+}
+
 const index = await readFile(join(distribution, "index.html"));
 const assetTypes = {
   js: "text/javascript; charset=utf-8",
@@ -18,6 +45,20 @@ const server = createServer(async (request, response) => {
   if (request.url?.startsWith("/v1/")) {
     const upstreamPath = new URL(request.url, "http://api:3000");
     const sso = /^\/v1\/sso\//.test(request.url);
+    const host = request.headers.host;
+    const browserAuth =
+      request.headers["x-km-browser-session"] === "1" &&
+      request.method === "POST" &&
+      authPaths.has(upstreamPath.pathname);
+    if (
+      browserAuth &&
+      (!localAuth ||
+        !loopback(host) ||
+        ![`http://${host}`, `https://${host}`].includes(request.headers.origin))
+    ) {
+      response.writeHead(403, { "Cache-Control": "no-store" }).end();
+      return;
+    }
     if (
       sso &&
       defaultWorkspace &&
@@ -95,6 +136,15 @@ const server = createServer(async (request, response) => {
           // Forward malformed input to the existing API validation.
         }
       }
+      if (browserAuth && upstreamPath.pathname === "/v1/sessions/refresh") {
+        const refreshToken = sessionCookie(request);
+        if (!refreshToken) {
+          response.writeHead(401, { "Cache-Control": "no-store" }).end();
+          return;
+        }
+        headers["content-type"] = "application/json";
+        body = Buffer.from(JSON.stringify({ refreshToken }));
+      }
       const upstream = await fetch(
         `http://api:3000${upstreamPath.pathname}${upstreamPath.search}`,
         {
@@ -118,6 +168,25 @@ const server = createServer(async (request, response) => {
       for (const name of ["content-type", "retry-after", "x-correlation-id"]) {
         const value = upstream.headers.get(name);
         if (value) forwarded[name] = value;
+      }
+      if (browserAuth) {
+        if (upstream.ok) {
+          const result = await upstream.json();
+          const { refreshToken, persistFor, ...publicResult } = result;
+          if (typeof refreshToken === "string")
+            forwarded["set-cookie"] = setSessionCookie(refreshToken, persistFor);
+          if (upstreamPath.pathname === "/v1/sso-logout")
+            forwarded["set-cookie"] = setSessionCookie("", 0);
+          response
+            .writeHead(upstream.status, forwarded)
+            .end(JSON.stringify(publicResult));
+          return;
+        }
+        if (
+          upstream.status === 401 &&
+          upstreamPath.pathname === "/v1/sessions/refresh"
+        )
+          forwarded["set-cookie"] = setSessionCookie("", 0);
       }
       if (
         upstream.headers.get("content-type")?.startsWith("text/event-stream") &&
@@ -177,7 +246,16 @@ const server = createServer(async (request, response) => {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
       })
-      .end(JSON.stringify({ defaultWorkspace: Boolean(defaultWorkspace) }));
+      .end(
+        JSON.stringify({
+          defaultWorkspace: Boolean(defaultWorkspace),
+          localAuth: localAuth && loopback(request.headers.host),
+          rememberedSession:
+            localAuth &&
+            loopback(request.headers.host) &&
+            Boolean(sessionCookie(request)),
+        }),
+      );
     return;
   }
   if (path === "/vendor/qrcode.js") {

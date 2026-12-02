@@ -1,3 +1,4 @@
+import { requiresMfa } from "./auth-config.js";
 import {
   confirmPublicTrial,
   publicTrialConfig,
@@ -451,7 +452,7 @@ export class IdentityController {
           email: m.email,
           kind: actor.kind,
           language: m.language,
-          mfaRequired: m.admin || m.require_mfa,
+          mfaRequired: requiresMfa(m),
           mfaEnrolled: !!m.totp_secret,
         };
       }

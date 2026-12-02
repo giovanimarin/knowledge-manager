@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type Credentials = {
   accessToken: string;
-  refreshToken: string;
+  expiresIn: number;
   sessionId: string;
 };
 type Profile = {
@@ -36,12 +36,14 @@ async function call<T>(
   method = "GET",
   data?: Record<string, unknown>,
   accessToken?: string,
+  browserSession = false,
 ) {
   const response = await fetch(`/v1${path}`, {
     method,
     headers: {
       ...(data === undefined ? {} : { "Content-Type": "application/json" }),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(browserSession ? { "X-KM-Browser-Session": "1" } : {}),
     },
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
@@ -56,6 +58,26 @@ async function call<T>(
   return (await response.json()) as T;
 }
 
+async function refreshBrowserSession(): Promise<Credentials | null> {
+  async function refresh() {
+    const response = await fetch("/v1/sessions/refresh", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-KM-Browser-Session": "1",
+      },
+      body: "{}",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.status === 401) return null;
+    if (!response.ok) throw new Error("Não foi possível renovar a sessão.");
+    return (await response.json()) as Credentials;
+  }
+  return navigator.locks
+    ? navigator.locks.request("km-session-refresh", refresh)
+    : refresh();
+}
+
 export function Identity() {
   const [workspace, setWorkspace] = useState<Workspace>(() =>
     new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
@@ -64,6 +86,9 @@ export function Identity() {
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
   const [hasDefault, setHasDefault] = useState(false);
+  const [localAuth, setLocalAuth] = useState(false);
+  const [restorePending, setRestorePending] = useState(true);
+  const [cookieSession, setCookieSession] = useState(false);
   const [chooseOrganization, setChooseOrganization] = useState(false);
   const [notice, setNotice] = useState("");
   const organizationHint = organization.trim() || (hasDefault ? "local" : "");
@@ -73,10 +98,26 @@ export function Identity() {
     void fetch("/access-context", { signal: abort.signal })
       .then(async (response) => {
         if (!response.ok) return;
-        const context: { defaultWorkspace?: boolean } = await response.json();
+        const context: {
+          defaultWorkspace?: boolean;
+          localAuth?: boolean;
+          rememberedSession?: boolean;
+        } = await response.json();
+        if (abort.signal.aborted) return;
         setHasDefault(context.defaultWorkspace === true);
+        setLocalAuth(context.localAuth === true);
+        if (context.rememberedSession && !location.hash) {
+          const session = await refreshBrowserSession();
+          if (session && !abort.signal.aborted) {
+            await load(session);
+            setCookieSession(true);
+          }
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!abort.signal.aborted) setRestorePending(false);
+      });
     return () => abort.abort();
   }, []);
   const [showSso, setShowSso] = useState(false);
@@ -165,6 +206,35 @@ export function Identity() {
   }
 
   useEffect(() => {
+    if (!cookieSession || !credentials) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function renew() {
+      try {
+        const session = await refreshBrowserSession();
+        if (!active) return;
+        if (session) setCredentials(session);
+        else {
+          setCredentials(undefined);
+          setProfile(undefined);
+          setCookieSession(false);
+          setNotice("Sua sessão terminou. Entre novamente.");
+        }
+      } catch {
+        if (active) timer = setTimeout(() => void renew(), 15000);
+      }
+    }
+    timer = setTimeout(
+      () => void renew(),
+      Math.max(1, credentials.expiresIn - 60) * 1000,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [cookieSession, credentials]);
+
+  useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
     const proof = params.get("sso");
     if (!proof && !params.has("ssoError")) return;
@@ -186,10 +256,19 @@ export function Identity() {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void run(async () => {
-      const result = await call<Login>("/sessions", "POST", {
-        ...Object.fromEntries(data),
-        orgHint: organizationHint,
-      });
+      const { keepConnected, ...loginFields } = Object.fromEntries(data);
+      const result = await call<Login>(
+        "/sessions",
+        "POST",
+        {
+          ...loginFields,
+          orgHint: organizationHint,
+          keepConnected: localAuth && keepConnected === "on",
+        },
+        undefined,
+        localAuth,
+      );
+      setCookieSession(localAuth);
       if ("challenge" in result) setChallenge(result.challenge);
       else await load(result);
     });
@@ -256,7 +335,13 @@ export function Identity() {
               autoComplete="current-password"
             />
           </label>
-          <button disabled={busy}>Entrar</button>
+          {localAuth && (
+            <label>
+              <input type="checkbox" name="keepConnected" defaultChecked />
+              Manter conectado
+            </label>
+          )}
+          <button disabled={busy || restorePending}>Entrar</button>
           {hasDefault && !chooseOrganization && !organization && (
             <button
               className="km-secondary"
@@ -275,10 +360,13 @@ export function Identity() {
             event.preventDefault();
             void run(async () =>
               load(
-                await call<Credentials>("/mfa/challenge", "POST", {
-                  challenge,
-                  code,
-                }),
+                await call<Credentials>(
+                  "/mfa/challenge",
+                  "POST",
+                  { challenge, code },
+                  undefined,
+                  cookieSession,
+                ),
               ),
             );
           }}
@@ -440,12 +528,14 @@ export function Identity() {
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const logout = await federationRequest<{ url?: string }>(
+                  const logout = await call<{ url?: string }>(
                     "/sso-logout",
                     "POST",
                     {},
                     credentials.accessToken,
+                    cookieSession,
                   );
+                  setCookieSession(false);
                   setCredentials(undefined);
                   setProfile(undefined);
                   setWorkspace("wiki");

@@ -152,3 +152,17 @@ console.log("Geração: " + result.eval_count + " tokens");
 | Manutenção excepcional | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
 
 Instalações antigas podem ter um administrador de identidade sem permissão de edição da Wiki. Abra Administração → Permissões para revisar os papéis e solicitar a concessão a alguém autorizado a delegar. Em instalações sem um delegador habilitado, o operador local deve autorizar explicitamente a recuperação auditada de acesso. A inicialização preserva essa divisão de responsabilidades.
+
+## Sessão de desenvolvimento local
+
+No Compose local publicado em loopback, acrescente ao arquivo de ambiente original (`.env` por padrão) e execute `make start` para aplicar a configuração. Numa atualização de código, siga primeiro o procedimento de backup e upgrade acima.
+
+```dotenv
+KM_AUTH_LOCAL_DEVELOPMENT=true
+KM_AUTH_MFA_REQUIRED=false
+KM_AUTH_SESSION_DAYS=30
+```
+
+MFA continua obrigatório pelas regras existentes por padrão e quando `NODE_ENV=production`. A opção local permite acesso a contas ainda sem autenticador, preserva o desafio das contas já inscritas e mantém o MFA reforçado nas operações sensíveis. Use `http://127.0.0.1:3000` ou `http://localhost:3000` no navegador. Mantenha o endereço escolhido para reutilizar o mesmo cookie.
+
+“Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.
