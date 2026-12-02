@@ -6,16 +6,23 @@ const granted = process.env.KM_FR_LEGACY_GRANTED === "1";
 
 test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
   test.skip(!fixture, "A regressão requer o Compose descartável do FR-01E");
+  test.setTimeout(120000);
   const { tenant, email, password, recoveryCodes } = JSON.parse(
     readFileSync(fixture!, "utf8"),
   );
   const screenshots = process.env.KM_FR_SCREENSHOTS ?? "artifacts/fr-01e";
   mkdirSync(screenshots, { recursive: true });
 
-  for (const [index, appearance] of ["light", "dark"].entries()) {
+  const variants = [
+    ["desktop", "light"],
+    ["desktop", "dark"],
+    ["mobile", "light"],
+    ["mobile", "dark"],
+  ] as const;
+  for (const [index, [variant, appearance]] of variants.entries()) {
     const context = await browser.newContext({
       viewport:
-        index === 0
+        variant === "desktop"
           ? { width: 1440, height: 920 }
           : { width: 390, height: 844 },
       reducedMotion: "reduce",
@@ -26,7 +33,6 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
       page.on("pageerror", (error) => failures.push(error.message));
       await page.goto("/?organizacao=" + tenant);
       await page.getByLabel("Tema").selectOption(appearance);
-      const variant = index === 0 ? "desktop" : "mobile";
       if (!granted)
         await page.screenshot({
           path: screenshots + "/login-" + variant + "-" + appearance + ".png",
@@ -37,7 +43,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
       await page.getByRole("button", { name: "Entrar", exact: true }).click();
       await page
         .getByLabel("Código de verificação")
-        .fill(recoveryCodes[index + (granted ? 2 : 0)]);
+        .fill(recoveryCodes[index + (granted ? 4 : 0)]);
       await page.getByRole("button", { name: "Confirmar acesso" }).click();
       await expect(
         page.getByRole("heading", { name: "Wiki", exact: true }),
@@ -75,7 +81,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
           .locator("summary")
           .filter({ hasText: /^Criar espaço$/ })
           .click();
-        const title = "Espaço FR-01E " + appearance;
+        const title = "Espaço FR-01E " + appearanceName;
         await page.getByLabel("Nome do espaço").fill(title);
         const created = page.waitForResponse(
           (response) =>
@@ -89,19 +95,80 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         await page
           .getByLabel("Espaço", { exact: true })
           .selectOption({ label: title });
-        await page.getByText("Criar documento", { exact: true }).click();
-        const document = page
-          .getByText("Criar documento", { exact: true })
-          .locator("..");
+        const documentAction = page
+          .locator("summary")
+          .filter({ hasText: /^Criar documento$/ });
+        await documentAction.click();
+        const document = documentAction.locator("..");
         await document.getByLabel("Título").fill("Manual de instalação");
-        await document.locator("button").click();
+        await document.getByLabel("Conteúdo").fill("Preparar a cópia local.");
+        await document.getByRole("button").click();
         await expect(
           page.getByText("Manual de instalação", { exact: true }).first(),
         ).toBeVisible();
+        const editAction = page
+          .locator("summary")
+          .filter({ hasText: /^Editar documento$/ });
+        await editAction.click();
+        const editor = editAction.locator("..");
+        await editor.getByLabel("Conteúdo").fill("Cópia local conferida.");
+        await editor.getByRole("button", { name: "Salvar documento" }).click();
+        const article = page.getByRole("article");
+        await expect(article).toContainText("Cópia local conferida.");
+        await article
+          .getByText("Abrir editor colaborativo", { exact: true })
+          .click();
+        await article
+          .getByRole("button", { name: "Conectar ao editor" })
+          .click();
+        await article
+          .getByText("Versões, revisão e publicação", { exact: true })
+          .click();
+        await article.getByRole("button", { name: "Publicar revisão" }).click();
+        await expect(article.getByText(/Publicada: revisão/)).toContainText(
+          "Manual de instalação",
+        );
+        await page.getByLabel("Buscar documentos").fill("Manual de instalação");
+        await page.getByRole("button", { name: "Buscar", exact: true }).click();
+        await expect(
+          page.getByRole("button", {
+            name: "Manual de instalação",
+            exact: true,
+          }),
+        ).toBeVisible();
+
         await page.screenshot({
           path: screenshots + "/wiki-preenchida-" + appearanceName + ".png",
           fullPage: true,
         });
+
+        const navigation = page.getByRole("navigation", {
+          name: "Área de trabalho",
+        });
+        for (const [target, name] of [
+          ["Chat web", "chat"],
+          ["Conhecimento", "conhecimento"],
+          ["Canais", "canais"],
+          ["Administração", "administracao"],
+          ["Minha conta", "conta"],
+          ["Notificações", "notificacoes"],
+        ]) {
+          await navigation
+            .getByRole("button", { name: target, exact: true })
+            .click();
+          await expect(page.locator(".km-stage")).toBeVisible();
+          await page.screenshot({
+            path: screenshots + "/" + name + "-" + appearanceName + ".png",
+            fullPage: true,
+          });
+          await expect
+            .poll(() =>
+              page.evaluate(
+                () => document.documentElement.scrollWidth <= window.innerWidth,
+              ),
+            )
+            .toBe(true);
+        }
       }
       await expect
         .poll(() =>

@@ -202,7 +202,10 @@ export function Identity() {
       tabIndex={-1}
       aria-labelledby="identity-title"
     >
-      <h1 id="identity-title">
+      <h1
+        id="identity-title"
+        className={onboarding ? undefined : "km-workspace-title"}
+      >
         {onboarding
           ? profile || challenge
             ? "Verificação de acesso"

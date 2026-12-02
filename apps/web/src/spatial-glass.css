@@ -409,3 +409,46 @@ dialog {
     position: static;
   }
 }
+
+.km-stage .km-workspace-title {
+  font-size: 0.78rem;
+  font-weight: 580;
+  color: var(--km-muted);
+  letter-spacing: 0.01em;
+  margin-block-end: 0.9rem;
+}
+
+.km-console > form {
+  border-block-start: 1px solid var(--km-edge);
+  padding-block: 0.95rem;
+}
+
+.km-stage > * > [role="status"]:empty,
+.chat-content > [role="status"]:empty {
+  display: none;
+}
+
+.km-processing::before {
+  content: "";
+  display: inline-block;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: var(--km-focus);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .km-processing::before {
+    animation: km-pulse 650ms ease-in-out infinite alternate;
+  }
+
+  .km-sidebar,
+  .km-stage,
+  .km-entry-card {
+    transition:
+      background-color 230ms var(--km-motion),
+      border-color 230ms var(--km-motion),
+      box-shadow 230ms var(--km-motion);
+  }
+}

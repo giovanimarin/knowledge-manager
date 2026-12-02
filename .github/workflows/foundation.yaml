@@ -41,6 +41,7 @@ jobs:
               "scripts/ingest-ocr.mjs",
               "scripts/fr-local-delivery.mjs",
               "apps/web/src/identity.tsx",
+              "apps/web/src/chat.tsx",
               "apps/web/src/wiki.tsx",
               "apps/web/src/administration.tsx",
               "apps/web/src/workspace-navigation.tsx",

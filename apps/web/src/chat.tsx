@@ -527,11 +527,18 @@ export function ChatWeb({ token }: { token: string }) {
         </aside>
         <div className="chat-content">
           {alert && <p role="alert">{alert}</p>}
-          <p role="status" aria-live="polite">
-            {status || (busy ? "Processando…" : "")}
+          <p
+            role="status"
+            aria-live="polite"
+            className={busy || active ? "km-processing" : undefined}
+          >
+            {status || (busy || active ? "Processando…" : "")}
           </p>
           {!selected ? (
-            <p>Crie ou abra uma conversa para começar.</p>
+            <div className="km-empty">
+              <strong>Inicie uma conversa</strong>
+              <p>Crie uma conversa ou retome uma anterior no histórico.</p>
+            </div>
           ) : (
             <>
               <h3>{selected.title}</h3>
