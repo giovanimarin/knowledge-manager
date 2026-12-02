@@ -57,17 +57,14 @@ function CollaborationPanel(props: {
   );
 }
 
-export function Wiki({
-  token,
-  onPermissions,
-}: {
-  token: string;
-  onPermissions?: () => void;
-}) {
-  const [spaceAccess, setSpaceAccess] = useState<
-    "loading" | "allowed" | "denied" | "unavailable"
-  >("loading");
+function useWikiEditPermission(token: string, scope: string) {
+  const [result, setResult] = useState<{
+    token: string;
+    scope: string;
+    access: "allowed" | "denied" | "unavailable";
+  }>();
   useEffect(() => {
+    if (!scope) return;
     const controller = new AbortController();
     void fetch("/v1/access/check", {
       method: "POST",
@@ -75,21 +72,41 @@ export function Wiki({
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ action: "content.edit" }),
+      body: JSON.stringify({
+        action: "content.edit",
+        ...(scope === "organization" ? {} : { resourceId: scope }),
+      }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]),
     })
       .then(async (response) => {
         if (!response.ok) throw new Error();
         const result: { allowed: boolean } = await response.json();
         if (!controller.signal.aborted)
-          setSpaceAccess(result.allowed === true ? "allowed" : "denied");
+          setResult({
+            token,
+            scope,
+            access: result.allowed === true ? "allowed" : "denied",
+          });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSpaceAccess("unavailable");
+        if (!controller.signal.aborted)
+          setResult({ token, scope, access: "unavailable" });
       });
     return () => controller.abort();
-  }, [token]);
+  }, [scope, token]);
 
+  return result?.token === token && result.scope === scope
+    ? result.access
+    : "loading";
+}
+
+export function Wiki({
+  token,
+  onPermissions,
+}: {
+  token: string;
+  onPermissions?: () => void;
+}) {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [pages, setPages] = useState<Summary[]>([]);
   const [current, setCurrent] = useState<Page>();
@@ -97,6 +114,9 @@ export function Wiki({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [relations, setRelations] = useState<Relation[]>([]);
   const [space, setSpace] = useState("");
+  const spaceAccess = useWikiEditPermission(token, "organization");
+  const documentAccess = useWikiEditPermission(token, space);
+  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [trash, setTrash] = useState<
@@ -243,6 +263,7 @@ export function Wiki({
     <section className="km-wiki" aria-labelledby="wiki-title">
       <h2 id="wiki-title">Wiki</h2>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       <div className="km-wiki-layout">
         <aside className="km-wiki-tree" aria-label="Espaços e documentos">
           <form onSubmit={(event) => submit(event, async () => browse())}>
@@ -360,12 +381,21 @@ export function Wiki({
             <details className="km-wiki-create">
               <summary>Criar espaço</summary>
               <form
-                onSubmit={(event) =>
+                onSubmit={(event) => {
+                  const disclosure = event.currentTarget.closest("details");
                   submit(event, async (form) => {
-                    await call("/spaces", "POST", { title: form.get("title") });
+                    const created = await call<{ id: string }>(
+                      "/spaces",
+                      "POST",
+                      { title: form.get("title") },
+                    );
+                    if (disclosure) disclosure.open = false;
+                    setNotice("Espaço criado.");
                     setSpaces(await call<Space[]>("/spaces"));
-                  })
-                }
+                    setSpace(created.id);
+                    await browse(created.id);
+                  });
+                }}
               >
                 <label>
                   Nome do espaço <input name="title" required maxLength={160} />
@@ -374,7 +404,7 @@ export function Wiki({
               </form>
             </details>
           )}
-          {space && (
+          {space && documentAccess === "allowed" && (
             <details>
               <summary>Criar documento</summary>
               <form

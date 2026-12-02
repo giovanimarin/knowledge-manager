@@ -460,7 +460,13 @@ export class Management {
   ) {
     await requirePermission(tx, tenant, actor, "identity.policy.manage");
     return {
-      allowed: await this.canGrantRole(tx, tenant, actor, id(body.roleId), null),
+      allowed: await this.canGrantRole(
+        tx,
+        tenant,
+        actor,
+        id(body.roleId),
+        null,
+      ),
     };
   }
 

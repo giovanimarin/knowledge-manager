@@ -29,6 +29,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
     });
     try {
       const page = await context.newPage();
+      page.setDefaultTimeout(8000);
       const failures: string[] = [];
       page.on("pageerror", (error) => failures.push(error.message));
       await page.goto("/?organizacao=" + tenant);
@@ -67,9 +68,9 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         await expect(
           page.getByRole("heading", { name: "Permissões", exact: true }),
         ).toBeVisible();
-        await page.getByLabel("Papel", { exact: true }).selectOption({
-          label: "Editor",
-        });
+        await page
+          .locator('select[name="role"]')
+          .selectOption({ label: "Editor" });
         await expect(
           page.getByText(/Este papel exige permissões/),
         ).toBeVisible();
@@ -179,7 +180,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         .toBe(true);
       expect(failures).toEqual([]);
     } finally {
-      await context.close();
+      await context.close().catch(() => {});
     }
   }
 });
