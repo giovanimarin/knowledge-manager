@@ -1030,3 +1030,61 @@
     order: 1;
   }
 }
+
+.km-ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 34px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  color: var(--km-ink);
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+.km-ui-button[data-variant="secondary"] {
+  background: var(--km-selection, var(--km-panel));
+}
+
+.km-ui-button[data-variant="ghost"],
+.km-ui-button[data-variant="icon"] {
+  background: transparent;
+}
+
+.km-ui-button[data-variant="icon"] {
+  min-inline-size: 34px;
+}
+
+.km-module-content .km-ui-button[data-variant="danger"] {
+  color: var(--km-danger);
+  background: color-mix(in srgb, var(--km-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--km-danger) 28%, transparent);
+}
+
+.km-sliding-tabs {
+  position: relative;
+}
+
+.km-sliding-tabs .km-tab-indicator {
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  bottom: 1px;
+  height: 1px;
+  background: var(--km-focus);
+  opacity: 0;
+  transition:
+    transform 220ms var(--km-motion),
+    width 220ms var(--km-motion),
+    opacity 180ms;
+}
+
+.km-sliding-tabs[data-active="true"] .km-tab-indicator {
+  opacity: 1;
+}
+
+.km-sliding-tabs button::after {
+  display: none;
+}

@@ -5,10 +5,32 @@ import {
   MessageCircle,
   Search,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { ActionDrawer } from "./action-drawer";
 import { ContextRail } from "./context-rail";
 import type { Workspace } from "./workspace-navigation";
+
+type ActionKind = "primary" | "secondary" | "ghost" | "icon" | "danger";
+export function ActionButton({
+  kind = "secondary",
+  className = "",
+  type = "button",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: ActionKind }) {
+  return (
+    <button
+      {...props}
+      type={type}
+      data-variant={kind}
+      className={"km-ui-button " + className}
+    />
+  );
+}
 
 const topics = [
   [
@@ -74,8 +96,9 @@ export function Help({ initial = "" }: { initial?: string }) {
   );
   return (
     <>
-      <button
+      <ActionButton
         type="button"
+        kind="ghost"
         className="km-ghost"
         aria-label="Central de ajuda"
         title="Central de ajuda"
@@ -85,7 +108,7 @@ export function Help({ initial = "" }: { initial?: string }) {
         }}
       >
         <CircleHelp size={16} aria-hidden="true" /> <span>Ajuda</span>
-      </button>
+      </ActionButton>
       {open && (
         <ActionDrawer title="Central de ajuda" onClose={() => setOpen(false)}>
           <label className="km-help-search">
@@ -129,15 +152,16 @@ export function TaskDrawer({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
+      <ActionButton
         type="button"
+        kind="primary"
         className="km-primary-action"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         {title}
         <ArrowUpRight size={15} aria-hidden="true" />
-      </button>
+      </ActionButton>
       {open && (
         <ActionDrawer title={title} onClose={() => setOpen(false)}>
           {children}
@@ -523,7 +547,7 @@ export const modulePanes = {
   notifications: [
     {
       id: "inbox",
-      title: "Avisos e preferências",
+      title: "Avisos",
       description:
         "Acompanhe os avisos e personalize quais tipos de evento deseja receber.",
     },

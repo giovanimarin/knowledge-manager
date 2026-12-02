@@ -7,8 +7,8 @@ import {
   Search,
   Settings2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Help } from "./module-experience";
+import { useEffect, useRef, useState } from "react";
+import { ActionButton, Help } from "./module-experience";
 import { Brand } from "./access-design";
 import { ThemeControl } from "./theme-control";
 
@@ -49,6 +49,26 @@ export function WorkspaceNavigation({
   profile: string;
 }) {
   const [search, setSearch] = useState(false);
+  const tabs = useRef<HTMLDivElement>(null);
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+  useEffect(() => {
+    const bar = tabs.current;
+    if (!bar) return;
+    const active = bar.querySelector<HTMLButtonElement>(
+      'button[aria-pressed="true"]',
+    );
+    function measure() {
+      setIndicator({
+        left: active?.offsetLeft ?? 0,
+        width: active?.offsetWidth ?? 0,
+      });
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    if (active) observer.observe(active);
+    return () => observer.disconnect();
+  }, [current, admin]);
   useEffect(() => {
     if (!search || current !== "wiki") return;
     const target = document.getElementById("km-wiki-search");
@@ -105,7 +125,19 @@ export function WorkspaceNavigation({
         </button>
         <span title={organization}>{organization}</span>
       </div>
-      <div className="km-module-tabs">
+      <div
+        className="km-module-tabs km-sliding-tabs"
+        ref={tabs}
+        data-active={indicator.width > 0}
+      >
+        <span
+          aria-hidden="true"
+          className="km-tab-indicator"
+          style={{
+            transform: "translateX(" + indicator.left + "px)",
+            width: indicator.width,
+          }}
+        />
         {entries
           .filter((item) => admin || !("admin" in item))
           .map(({ key, label, shortcut, Icon }) => (
@@ -124,7 +156,8 @@ export function WorkspaceNavigation({
           ))}
       </div>
       <div className="km-global-utilities">
-        <button
+        <ActionButton
+          kind="icon"
           className="km-icon-button"
           type="button"
           aria-label="Buscar documentos"
@@ -136,8 +169,9 @@ export function WorkspaceNavigation({
           }}
         >
           <Search size={17} aria-hidden="true" />
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
+          kind="icon"
           className="km-icon-button"
           type="button"
           aria-label="Notificações"
@@ -146,7 +180,7 @@ export function WorkspaceNavigation({
           onClick={() => onChange("notifications")}
         >
           <Bell size={17} aria-hidden="true" />
-        </button>
+        </ActionButton>
         <Help />
         <ThemeControl />
         <button

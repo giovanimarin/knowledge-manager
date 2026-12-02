@@ -1,4 +1,4 @@
-import { TaskDrawer } from "./module-experience";
+import { ActionButton, TaskDrawer } from "./module-experience";
 import "./console-layout.css";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { useEffect, useState, type FormEvent } from "react";
@@ -658,7 +658,8 @@ export function CompanyAdministration({
             <li key={member.id}>
               {member.name} · {member.email} · {member.state}{" "}
               {member.state !== "closed" && (
-                <button
+                <ActionButton
+                  kind={member.state === "active" ? "danger" : "secondary"}
                   type="button"
                   disabled={busy}
                   onClick={() => {
@@ -677,7 +678,7 @@ export function CompanyAdministration({
                   }}
                 >
                   {member.state === "active" ? "Suspender" : "Reativar"}
-                </button>
+                </ActionButton>
               )}
             </li>
           ))}

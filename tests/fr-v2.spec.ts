@@ -244,13 +244,13 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     ).toBeVisible();
     await capture(page, "conta");
     await navigation.getByRole("button", { name: "Notificações" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Avisos e preferências" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Avisos" })).toBeVisible();
     const notifications = page.getByRole("complementary", {
       name: "Notificações",
     });
-    await notifications.getByRole("button", { name: "Preferências" }).click();
+    await notifications
+      .getByRole("button", { name: "Preferências", exact: true })
+      .click();
     await page.getByLabel("Frequência", { exact: true }).selectOption("weekly");
     await page.getByRole("button", { name: "Salvar preferência" }).click();
     await expect(page.getByText("Preferência salva.")).toBeVisible();
