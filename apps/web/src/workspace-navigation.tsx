@@ -19,7 +19,8 @@ const icons: Record<Workspace | "search", string> = {
   knowledge: "M4 6h16v4H4z M4 14h16v4H4z M8 8h.01 M8 16h.01",
   company: "M4 5h16 M4 12h16 M4 19h16 M8 3v4 M16 10v4 M10 17v4",
   account: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M4 21a8 6 0 0 1 16 0",
-  channels: "M4 4h6v6H4z M14 14h6v6h-6z M10 7h5a2 2 0 0 1 2 2v5 M7 10v5a2 2 0 0 0 2 2h5",
+  channels:
+    "M4 4h6v6H4z M14 14h6v6h-6z M10 7h5a2 2 0 0 1 2 2v5 M7 10v5a2 2 0 0 0 2 2h5",
   search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M14.5 14.5 21 21",
 };
 

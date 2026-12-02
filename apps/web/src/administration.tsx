@@ -459,6 +459,31 @@ export function CompanyAdministration({
 }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [grantRole, setGrantRole] = useState("");
+  const [grantEffect, setGrantEffect] = useState("allow");
+  const [eligibleRole, setEligibleRole] = useState("");
+  const [blockedRole, setBlockedRole] = useState("");
+  useEffect(() => {
+    if (!grantRole || grantEffect !== "allow") return;
+    let active = true;
+    void request<{ allowed: boolean }>("/grants/eligibility", "POST", {
+      roleId: grantRole,
+    }).then(
+      ({ allowed }) => {
+        if (!active) return;
+        if (allowed) setEligibleRole(grantRole);
+        else setBlockedRole(grantRole);
+      },
+      () => {
+        if (active) setBlockedRole(grantRole);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [grantEffect, grantRole, request]);
+  const canAssign =
+    grantRole !== "" && (grantEffect === "deny" || grantRole === eligibleRole);
   const [actions, setActions] = useState<string[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
@@ -784,8 +809,8 @@ export function CompanyAdministration({
       )}
       <h3 id="km-roles">Permissões</h3>
       <p>
-        Para permitir um papel, você precisa ter autorização para delegar
-        todas as suas permissões. A concessão é registrada na auditoria.
+        Para permitir um papel, você precisa ter autorização para delegar todas
+        as suas permissões. A concessão é registrada na auditoria.
       </p>
       <form
         onSubmit={(event) =>
@@ -830,7 +855,16 @@ export function CompanyAdministration({
         </label>
         <label>
           Papel{" "}
-          <select name="role" required>
+          <select
+            name="role"
+            required
+            value={grantRole}
+            onChange={(event) => {
+              setEligibleRole("");
+              setBlockedRole("");
+              setGrantRole(event.currentTarget.value);
+            }}
+          >
             <option value="">Selecione</option>
             {roles.map((item) => (
               <option value={item.id} key={item.id}>
@@ -841,16 +875,34 @@ export function CompanyAdministration({
         </label>
         <label>
           Efeito{" "}
-          <select name="effect">
+          <select
+            name="effect"
+            value={grantEffect}
+            onChange={(event) => {
+              setEligibleRole("");
+              setBlockedRole("");
+              setGrantEffect(event.currentTarget.value);
+            }}
+          >
             <option value="allow">Permitir</option>
             <option value="deny">Negar</option>
           </select>
         </label>
         <label>
           Código do autenticador{" "}
-          <input name="authorizationCode" autoComplete="one-time-code" required />
+          <input
+            name="authorizationCode"
+            autoComplete="one-time-code"
+            required
+          />
         </label>
-        <button disabled={busy}>Salvar permissão</button>
+        {grantRole && grantEffect === "allow" && blockedRole === grantRole && (
+          <p role="status">
+            Este papel exige permissões que você não pode delegar. Peça a uma
+            pessoa autorizada que faça a concessão.
+          </p>
+        )}
+        <button disabled={busy || !canAssign}>Salvar permissão</button>
       </form>
       <ul aria-label="Concessões de papéis">
         {grants

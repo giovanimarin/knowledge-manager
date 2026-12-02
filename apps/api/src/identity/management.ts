@@ -421,6 +421,49 @@ export class Management {
     return { id, name, actions: operations };
   }
 
+  private async roleActions(
+    tx: TenantTransaction,
+    tenant: string,
+    role: string,
+  ) {
+    const operations = (
+      await sql<{
+        actions: Action[];
+      }>`select actions from km.identity_roles where tenant_id=${tenant} and id=${role}`.execute(
+        tx,
+      )
+    ).rows[0]?.actions;
+    if (!operations) throw new IdentityError(404);
+    return operations;
+  }
+
+  private async canGrantRole(
+    tx: TenantTransaction,
+    tenant: string,
+    actor: Actor,
+    role: string,
+    resource: string | null,
+  ) {
+    const operations = await this.roleActions(tx, tenant, role);
+    for (const operation of operations) {
+      if (!(await this.canDelegate(tx, tenant, actor, operation, resource)))
+        return false;
+    }
+    return true;
+  }
+
+  async grantEligibility(
+    tx: TenantTransaction,
+    tenant: string,
+    actor: Actor,
+    body: Record<string, unknown>,
+  ) {
+    await requirePermission(tx, tenant, actor, "identity.policy.manage");
+    return {
+      allowed: await this.canGrantRole(tx, tenant, actor, id(body.roleId), null),
+    };
+  }
+
   async grant(
     tx: TenantTransaction,
     tenant: string,
@@ -446,20 +489,12 @@ export class Management {
       (body.effect !== "allow" && body.effect !== "deny")
     )
       throw new IdentityError(400);
-    const operations = (
-      await sql<{
-        actions: Action[];
-      }>`select actions from km.identity_roles where tenant_id=${tenant} and id=${role}`.execute(
-        tx,
-      )
-    ).rows[0]?.actions;
-    if (!operations) throw new IdentityError(404);
-    if (body.effect === "allow") {
-      for (const operation of operations) {
-        if (!(await this.canDelegate(tx, tenant, actor, operation, resource)))
-          throw new IdentityError(403);
-      }
-    }
+    if (
+      body.effect === "allow" &&
+      !(await this.canGrantRole(tx, tenant, actor, role, resource))
+    )
+      throw new IdentityError(403);
+    if (body.effect === "deny") await this.roleActions(tx, tenant, role);
     await sql`insert into km.identity_grants (tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,valid_until,purpose,channel,require_step_up)
       values (${tenant},${grantId},${role},${member},${group},${client},${resource},${body.effect},
         ${body.validUntil === undefined ? null : date(body.validUntil)},${optionalString(body.purpose)},${optionalString(body.channel)},${body.requireStepUp === true})`.execute(

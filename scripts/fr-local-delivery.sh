@@ -55,6 +55,28 @@ fi
 make upgrade DIR="$scratch/before"
 make start
 make start
+if command -v flock >/dev/null; then
+  release_lock="${TMPDIR:-/tmp}/km-compose-$source_project.lock.flock"
+  (
+    flock -x 8
+    touch "$scratch/start-lock-held"
+    exec sleep 30
+  ) 8>"$release_lock" &
+  holder=$!
+  for _ in {1..50}; do
+    [[ -e "$scratch/start-lock-held" ]] && break
+    sleep .1
+  done
+  [[ -e "$scratch/start-lock-held" ]]
+  if make start; then
+    kill "$holder"
+    echo 'Start ignorou uma inicialização concorrente' >&2
+    exit 1
+  fi
+  kill -KILL "$holder"
+  wait "$holder" 2>/dev/null || true
+  make start
+fi
 export KM_FR_LEGACY_FIXTURE="$scratch/legacy.json"
 export KM_FR_SCREENSHOTS="$PWD/artifacts/fr-01e"
 pnpm exec playwright test tests/fr-01e-legacy.spec.ts

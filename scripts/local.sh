@@ -102,12 +102,32 @@ resolve_access_context() {
   export KM_ACCESS_DEFAULT_ORG
 }
 
+verify_identity_key() {
+  local container current_key next_key
+  container="$(compose ps --all -q api)"
+  [[ -n "$container" ]] || return 0
+  current_key="$(docker inspect "$container" | node -e '
+    const { Config } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0];
+    const key = Config.Env.find(entry => entry.startsWith("KM_IDENTITY_KEY="))?.slice(16) ?? "";
+    process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  next_key="$(compose config --format json | node -e '
+    const key = JSON.parse(require("node:fs").readFileSync(0, "utf8")).services.api.environment.KM_IDENTITY_KEY ?? "";
+    process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  [[ "$current_key" == "$next_key" ]] || {
+    echo 'A configuração precisa usar a mesma chave de identidade da instalação existente' >&2
+    return 1
+  }
+}
+
 initialize() {
   local mode="$1" checkpoint expected
   echo 'Verificando dependências e configuração'
   prerequisites
   initialize_env
   compose config --quiet
+  verify_identity_key
 
   if [[ "$mode" != start ]] ||
     ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1; then
@@ -142,23 +162,15 @@ initialize() {
 setup() { initialize setup; }
 
 upgrade() {
-  local snapshot current_key next_key
+  local snapshot
   prerequisites
   [[ -s "$env_file" ]] || { echo 'Use o arquivo de ambiente original' >&2; return 1; }
-  snapshot="$(snapshot_dir "${1:-}")"
-  node scripts/manifest.mjs verify "$snapshot"
-  current_key="$(compose exec -T api node -e '
-    const key = process.env.KM_IDENTITY_KEY;
-    if (key) process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
-  ')"
-  next_key="$(compose config --format json | node -e '
-    const key = JSON.parse(require("node:fs").readFileSync(0, "utf8")).services.api.environment.KM_IDENTITY_KEY;
-    if (key) process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
-  ')"
-  [[ "$current_key" == "$next_key" ]] || {
-    echo 'A configuração precisa usar a mesma chave de identidade da instalação ativa' >&2
+  [[ -n "$(compose ps --all -q api)" ]] || {
+    echo 'Identifique o projeto Compose original antes de atualizar' >&2
     return 1
   }
+  snapshot="$(snapshot_dir "${1:-}")"
+  node scripts/manifest.mjs verify "$snapshot"
   setup
 }
 
@@ -172,6 +184,19 @@ diagnose() {
   '
   compose exec -T web node -e '
     fetch("http://127.0.0.1:8080/").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T api node -e '
+    const { statSync } = require("node:fs");
+    for (const name of ["KM_RAG_MODEL_SOCKET", "KM_INGEST_EMBED_SOCKET", "KM_CLAMD_SOCKET", "KM_PRIVATE_PROOF_SOCKET"]) {
+      const socket = process.env[name];
+      if (!socket) continue;
+      try {
+        if (!statSync(socket).isSocket()) throw new Error();
+        console.log(name + ": socket disponível");
+      } catch {
+        console.warn(name + ": socket indisponível; confira a configuração da integração");
+      }
+    }
   '
   db -Atc "SELECT 'Migração aplicada: ' || max(version) FROM km.migrations"
   echo 'Serviços prontos. Para validar identidade, Wiki, Chat e IA, siga o diagnóstico no README.'

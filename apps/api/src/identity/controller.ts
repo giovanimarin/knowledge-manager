@@ -589,6 +589,8 @@ export class IdentityController {
           return this.management.group(tx, tenant, actor, body);
         case "POST /v1/roles":
           return this.management.role(tx, tenant, actor, body);
+        case "POST /v1/grants/eligibility":
+          return this.management.grantEligibility(tx, tenant, actor, body);
         case "POST /v1/grants":
           return this.management.grant(tx, tenant, actor, body);
         case "GET /v1/role-actions":

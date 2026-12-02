@@ -357,7 +357,7 @@ export function Wiki({
             </p>
           )}
           {spaceAccess === "allowed" && (
-            <details>
+            <details className="km-wiki-create">
               <summary>Criar espaço</summary>
               <form
                 onSubmit={(event) =>
