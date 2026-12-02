@@ -657,6 +657,23 @@ await request(
 db(
   `delete from km.identity_grants where tenant_id='${tenant}' and id='${deniedMention}'`,
 );
+const workspaceEmail = "wiki-fr-owner@example.invalid";
+const workspaceInvite = await request("POST", "/v1/members", {
+  email: workspaceEmail,
+  name: "Workspace FR",
+});
+const workspaceMember = await request(
+  "POST",
+  "/v1/invitations/accept",
+  { proof: workspaceInvite.proof, password: secret },
+  null,
+);
+const workspacePublisher = randomUUID();
+db(`insert into km.identity_roles(tenant_id,id,name,actions)
+ values ('${tenant}','${workspacePublisher}','FR publisher',array['content.publish']);
+insert into km.identity_grants(tenant_id,id,role_id,member_id,effect)
+ values ('${tenant}',gen_random_uuid(),'${role}','${workspaceMember.id}','allow'),
+ ('${tenant}',gen_random_uuid(),'${workspacePublisher}','${workspaceMember.id}','allow')`);
 writeFileSync(
   browserFile,
   JSON.stringify({
@@ -665,6 +682,7 @@ writeFileSync(
     password: secret,
     root: root.id,
     hiddenSpace: other.id,
+    workspaceEmail,
   }),
   { mode: 0o600 },
 );

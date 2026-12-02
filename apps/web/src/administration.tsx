@@ -1,3 +1,5 @@
+import { ActionButton, TaskDrawer } from "./module-experience";
+import "./console-layout.css";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -275,7 +277,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
   }
 
   return (
-    <section aria-label="Console da plataforma">
+    <section className="km-console" aria-label="Console da plataforma">
       <h2>Plataforma</h2>
       <button
         type="button"
@@ -352,33 +354,37 @@ export function PlatformAdministration({ request }: { request: Request }) {
           ))}
         </ul>
       </details>
-      <form onSubmit={(event) => void provision(event)}>
-        <fieldset disabled={busy}>
-          <legend>Provisionar empresa</legend>
-          <label>
-            Empresa <input name="company" required maxLength={160} />
-          </label>
-          <label>
-            Responsável <input name="owner" required maxLength={160} />
-          </label>
-          <label>
-            E-mail de convite <input type="email" name="email" required />
-          </label>
-          <label>
-            Plano{" "}
-            <select name="plan">
-              <option value="trial">
-                Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
-              </option>
-              <option value="standard">Padrão</option>
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" required /> Registrar termos versão v1
-          </label>
-          <button>Provisionar e gerar convite</button>
-        </fieldset>
-      </form>
+      <TaskDrawer title="Provisionar empresa">
+        {error && <p role="alert">{error}</p>}
+        <form onSubmit={(event) => void provision(event)}>
+          <fieldset disabled={busy}>
+            <legend>Provisionar empresa</legend>
+            <label>
+              Empresa <input name="company" required maxLength={160} />
+            </label>
+            <label>
+              Responsável <input name="owner" required maxLength={160} />
+            </label>
+            <label>
+              E-mail de convite <input type="email" name="email" required />
+            </label>
+            <label>
+              Plano{" "}
+              <select name="plan">
+                <option value="trial">
+                  Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
+                </option>
+                <option value="standard">Padrão</option>
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" required /> Registrar termos versão v1
+            </label>
+            <button>Provisionar e gerar convite</button>
+          </fieldset>
+        </form>{" "}
+      </TaskDrawer>
+
       {invitation && (
         <label>
           Link de onboarding <input readOnly value={invitation} />
@@ -451,13 +457,40 @@ export function PlatformAdministration({ request }: { request: Request }) {
 
 export function CompanyAdministration({
   request,
+  pane,
   onBranding,
 }: {
   request: Request;
+  pane: string;
   onBranding: (branding: Branding) => void;
 }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
+  const [grantRole, setGrantRole] = useState("");
+  const [grantEffect, setGrantEffect] = useState("allow");
+  const [eligibleRole, setEligibleRole] = useState("");
+  const [blockedRole, setBlockedRole] = useState("");
+  useEffect(() => {
+    if (!grantRole || grantEffect !== "allow") return;
+    let active = true;
+    void request<{ allowed: boolean }>("/grants/eligibility", "POST", {
+      roleId: grantRole,
+    }).then(
+      ({ allowed }) => {
+        if (!active) return;
+        if (allowed) setEligibleRole(grantRole);
+        else setBlockedRole(grantRole);
+      },
+      () => {
+        if (active) setBlockedRole(grantRole);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [grantEffect, grantRole, request]);
+  const canAssign =
+    grantRole !== "" && (grantEffect === "deny" || grantRole === eligibleRole);
   const [actions, setActions] = useState<string[]>([]);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [brand, setBrand] = useState<Branding>();
@@ -537,9 +570,8 @@ export function CompanyAdministration({
   }
 
   return (
-    <section aria-label="Administração da empresa">
-      <h2>Administração da empresa</h2>
-      {security && (
+    <section className="km-console" aria-label="Administração da empresa">
+      {pane === "security" && security && (
         <form
           onSubmit={(event) =>
             submit(event, async (fields) => {
@@ -578,7 +610,7 @@ export function CompanyAdministration({
       )}
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
-      {entitlements && (
+      {pane === "settings" && entitlements && (
         <section aria-label="Plano e limites">
           <h3>Plano e limites</h3>
           <dl>
@@ -624,307 +656,369 @@ export function CompanyAdministration({
           </dl>
         </section>
       )}
-      <h3>Colaboradores</h3>
-      <ul>
-        {members.map((member) => (
-          <li key={member.id}>
-            {member.name} · {member.email} · {member.state}{" "}
-            {member.state !== "closed" && (
+      <div hidden={pane !== "members"}>
+        <ul>
+          {members.map((member) => (
+            <li key={member.id}>
+              {member.name} · {member.email} · {member.state}{" "}
+              {member.state !== "closed" && (
+                <ActionButton
+                  kind={member.state === "active" ? "danger" : "secondary"}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const state =
+                      member.state === "active" ? "suspended" : "active";
+                    if (
+                      !window.confirm("Alterar acesso de " + member.name + "?")
+                    )
+                      return;
+                    void act(async () => {
+                      await request("/members/" + member.id, "PATCH", {
+                        state,
+                      });
+                      setMembers(await request<Member[]>("/members"));
+                    });
+                  }}
+                >
+                  {member.state === "active" ? "Suspender" : "Reativar"}
+                </ActionButton>
+              )}
+            </li>
+          ))}
+        </ul>
+        <TaskDrawer title="Convidar colaborador">
+          {error && <p role="alert">{error}</p>}
+          <form
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                setProof("");
+                const result = await request<{ proof: string }>(
+                  "/members",
+                  "POST",
+                  {
+                    name: data.get("name"),
+                    email: data.get("email"),
+                  },
+                );
+                setProof(result.proof);
+              })
+            }
+          >
+            <label>
+              Nome <input name="name" required maxLength={160} />
+            </label>
+            <label>
+              E-mail <input name="email" required type="email" />
+            </label>
+            <button disabled={busy}>Gerar convite</button>
+          </form>
+          {proof && (
+            <label>
+              Código de convite, válido por 24 horas{" "}
+              <input readOnly value={proof} />
+            </label>
+          )}
+        </TaskDrawer>
+      </div>
+      <div hidden={pane !== "groups"}>
+        <TaskDrawer title="Novo grupo">
+          {error && <p role="alert">{error}</p>}
+          {status && <p role="status">{status}</p>}
+          <form
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                await request("/groups", "POST", { name: data.get("name") });
+                setGroups(await request<Group[]>("/groups"));
+              })
+            }
+          >
+            <label>
+              Nome do novo grupo
+              <input name="name" required maxLength={160} />
+            </label>
+            <button disabled={busy}>Criar grupo</button>
+          </form>
+        </TaskDrawer>
+
+        <ul>
+          {groups.map((item) => (
+            <li key={item.id}>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => {
-                  const state =
-                    member.state === "active" ? "suspended" : "active";
-                  if (!window.confirm("Alterar acesso de " + member.name + "?"))
-                    return;
+                onClick={() =>
                   void act(async () => {
-                    await request("/members/" + member.id, "PATCH", { state });
-                    setMembers(await request<Member[]>("/members"));
-                  });
-                }}
+                    const result = await request<{ members: string[] }>(
+                      "/groups/" + item.id + "/members",
+                    );
+                    setGroup({ id: item.id, members: result.members });
+                  })
+                }
               >
-                {member.state === "active" ? "Suspender" : "Reativar"}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form
-        onSubmit={(event) =>
-          submit(event, async (data) => {
-            setProof("");
-            const result = await request<{ proof: string }>(
-              "/members",
-              "POST",
-              {
-                name: data.get("name"),
-                email: data.get("email"),
-              },
-            );
-            setProof(result.proof);
-          })
-        }
-      >
-        <label>
-          Nome <input name="name" required maxLength={160} />
-        </label>
-        <label>
-          E-mail <input name="email" required type="email" />
-        </label>
-        <button disabled={busy}>Gerar convite</button>
-      </form>
-      {proof && (
-        <label>
-          Código de convite, válido por 24 horas{" "}
-          <input readOnly value={proof} />
-        </label>
-      )}
-      <h3>Grupos</h3>
-      <form
-        onSubmit={(event) =>
-          submit(event, async (data) => {
-            await request("/groups", "POST", { name: data.get("name") });
-            setGroups(await request<Group[]>("/groups"));
-          })
-        }
-      >
-        <label>
-          Nome do novo grupo
-          <input name="name" required maxLength={160} />
-        </label>
-        <button disabled={busy}>Criar grupo</button>
-      </form>
-      <ul>
-        {groups.map((item) => (
-          <li key={item.id}>
-            <button
-              type="button"
-              onClick={() =>
-                void act(async () => {
-                  const result = await request<{ members: string[] }>(
-                    "/groups/" + item.id + "/members",
-                  );
-                  setGroup({ id: item.id, members: result.members });
-                })
-              }
-            >
-              Editar membros de {item.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {group && (
-        <form
-          key={group.id}
-          onSubmit={(event) =>
-            submit(event, async (data) => {
-              await request("/groups/" + group.id + "/members", "PATCH", {
-                members: data.getAll("members"),
-              });
-              setGroup(undefined);
-            })
-          }
-        >
-          <label>
-            Colaboradores do grupo
-            <select name="members" multiple defaultValue={group.members}>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button disabled={busy}>Salvar integrantes do grupo</button>
-        </form>
-      )}
-      {actions.length > 0 && (
-        <form
-          onSubmit={(event) =>
-            submit(event, async (data) => {
-              await request("/roles", "POST", {
-                name: data.get("name"),
-                actions: data.getAll("actions"),
-                requireMfa: data.has("requireMfa"),
-              });
-              setRoles(await request<Role[]>("/roles"));
-            })
-          }
-        >
-          <h3>Novo papel</h3>
-          <label>
-            Nome
-            <input name="name" required maxLength={160} />
-          </label>
-          <label>
-            Ações permitidas
-            <select multiple name="actions" required>
-              {actions.map((action) => (
-                <option key={action} value={action}>
-                  {action}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input name="requireMfa" type="checkbox" />
-            Exigir autenticação em dois fatores
-          </label>
-          <button disabled={busy}>Criar papel</button>
-        </form>
-      )}
-      <h3>Permissões</h3>
-      <form
-        onSubmit={(event) =>
-          submit(event, async (data) => {
-            const [subjectKind, subjectId] = String(data.get("subject")).split(
-              ":",
-            );
-            await request("/grants", "POST", {
-              [subjectKind + "Id"]: subjectId,
-              roleId: data.get("role"),
-              effect: data.get("effect"),
-            });
-            setGrants(await request<MemberGrant[]>("/grants"));
-          })
-        }
-      >
-        <label>
-          Colaborador, grupo ou serviço{" "}
-          <select name="subject" required>
-            <option value="">Selecione</option>
-            {members.map((item) => (
-              <option value={"member:" + item.id} key={item.id}>
-                {item.name}
-              </option>
-            ))}
-            {groups.map((item) => (
-              <option value={"group:" + item.id} key={item.id}>
-                Grupo · {item.name}
-              </option>
-            ))}
-            {clients
-              .filter((item) => !item.revoked_at)
-              .map((item) => (
-                <option value={"client:" + item.id} key={item.id}>
-                  Serviço · {item.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label>
-          Papel{" "}
-          <select name="role" required>
-            <option value="">Selecione</option>
-            {roles.map((item) => (
-              <option value={item.id} key={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Efeito{" "}
-          <select name="effect">
-            <option value="allow">Permitir</option>
-            <option value="deny">Negar</option>
-          </select>
-        </label>
-        <button disabled={busy}>Salvar permissão</button>
-      </form>
-      <ul aria-label="Concessões de papéis">
-        {grants
-          .filter(
-            (grant) => grant.member_id || grant.group_id || grant.client_id,
-          )
-          .map((grant) => (
-            <li key={grant.id}>
-              {members.find((member) => member.id === grant.member_id)?.name ??
-                groups.find((item) => item.id === grant.group_id)?.name ??
-                clients.find((item) => item.id === grant.client_id)?.name ??
-                "Colaborador, grupo ou serviço"}{" "}
-              ·{" "}
-              {roles.find((role) => role.id === grant.role_id)?.name ?? "Papel"}{" "}
-              · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (!window.confirm("Remover esta concessão?")) return;
-                  void act(async () => {
-                    await request("/grants/" + grant.id, "DELETE");
-                    setGrants(await request<MemberGrant[]>("/grants"));
-                  });
-                }}
-              >
-                Remover
+                Editar membros de {item.name}
               </button>
             </li>
           ))}
-      </ul>
-      <ServiceAdministration request={request} onClients={setClients} />
-      <h3>Identidade visual</h3>
-      {brand && (
+        </ul>
+        {group && (
+          <form
+            key={group.id}
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                await request("/groups/" + group.id + "/members", "PATCH", {
+                  members: data.getAll("members"),
+                });
+                setGroup(undefined);
+              })
+            }
+          >
+            <label>
+              Colaboradores do grupo
+              <select name="members" multiple defaultValue={group.members}>
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button disabled={busy}>Salvar integrantes do grupo</button>
+          </form>
+        )}
+        {actions.length > 0 && (
+          <form
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                await request("/roles", "POST", {
+                  name: data.get("name"),
+                  actions: data.getAll("actions"),
+                  requireMfa: data.has("requireMfa"),
+                });
+                setRoles(await request<Role[]>("/roles"));
+              })
+            }
+          >
+            <h3>Novo papel</h3>
+            <label>
+              Nome
+              <input name="name" required maxLength={160} />
+            </label>
+            <label>
+              Ações permitidas
+              <select multiple name="actions" required>
+                {actions.map((action) => (
+                  <option key={action} value={action}>
+                    {action}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input name="requireMfa" type="checkbox" />
+              Exigir autenticação em dois fatores
+            </label>
+            <button disabled={busy}>Criar papel</button>
+          </form>
+        )}
+      </div>
+      <div hidden={pane !== "roles"}>
+        <p>
+          Para permitir um papel, você precisa ter autorização para delegar
+          todas as suas permissões. A concessão é registrada na auditoria.
+        </p>
         <form
           onSubmit={(event) =>
             submit(event, async (data) => {
-              const result = await request<Branding>(
-                "/organization/branding",
-                "PATCH",
-                {
-                  label: data.get("label"),
-                  accent: data.get("accent"),
-                },
-              );
-              setBrand(result);
-              onBranding(result);
+              const [subjectKind, subjectId] = String(
+                data.get("subject"),
+              ).split(":");
+              await request("/mfa/step-up", "POST", {
+                code: data.get("authorizationCode"),
+              });
+              await request("/grants", "POST", {
+                [subjectKind + "Id"]: subjectId,
+                roleId: data.get("role"),
+                effect: data.get("effect"),
+              });
+              setGrants(await request<MemberGrant[]>("/grants"));
             })
           }
         >
           <label>
-            Nome exibido{" "}
-            <input
-              name="label"
-              defaultValue={brand.label}
-              required
-              maxLength={80}
-            />
+            Colaborador, grupo ou serviço{" "}
+            <select name="subject" required>
+              <option value="">Selecione</option>
+              {members.map((item) => (
+                <option value={"member:" + item.id} key={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              {groups.map((item) => (
+                <option value={"group:" + item.id} key={item.id}>
+                  Grupo · {item.name}
+                </option>
+              ))}
+              {clients
+                .filter((item) => !item.revoked_at)
+                .map((item) => (
+                  <option value={"client:" + item.id} key={item.id}>
+                    Serviço · {item.name}
+                  </option>
+                ))}
+            </select>
           </label>
           <label>
-            Cor <input type="color" name="accent" defaultValue={brand.accent} />
+            Papel{" "}
+            <select
+              name="role"
+              required
+              value={grantRole}
+              onChange={(event) => {
+                setEligibleRole("");
+                setBlockedRole("");
+                setGrantRole(event.currentTarget.value);
+              }}
+            >
+              <option value="">Selecione</option>
+              {roles.map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
           </label>
-          <p style={{ borderInlineStart: "4px solid " + brand.accent }}>
-            {brand.label}
-          </p>
-          <button disabled={busy}>Salvar identidade visual</button>
+          <label>
+            Efeito{" "}
+            <select
+              name="effect"
+              value={grantEffect}
+              onChange={(event) => {
+                setEligibleRole("");
+                setBlockedRole("");
+                setGrantEffect(event.currentTarget.value);
+              }}
+            >
+              <option value="allow">Permitir</option>
+              <option value="deny">Negar</option>
+            </select>
+          </label>
+          <label>
+            Código do autenticador{" "}
+            <input
+              name="authorizationCode"
+              autoComplete="one-time-code"
+              required
+            />
+          </label>
+          {grantRole &&
+            grantEffect === "allow" &&
+            blockedRole === grantRole && (
+              <p role="status">
+                Este papel exige permissões que você não pode delegar. Peça a
+                uma pessoa autorizada que faça a concessão.
+              </p>
+            )}
+          <button disabled={busy || !canAssign}>Salvar permissão</button>
         </form>
-      )}
-      <h3>Auditoria</h3>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() =>
-          void act(async () => {
-            setEvents(await request<Event[]>("/audit-events"));
-          })
-        }
-      >
-        Consultar eventos
-      </button>
-      <ul>
-        {events.map((event) => (
-          <li key={event.id}>
-            <time dateTime={event.occurred_at}>
-              {new Date(event.occurred_at).toLocaleString("pt-BR")}
-            </time>
-            {" · "}
-            {event.action}
-            {" · "}
-            {event.outcome}
-          </li>
-        ))}
-      </ul>
+        <ul aria-label="Concessões de papéis">
+          {grants
+            .filter(
+              (grant) => grant.member_id || grant.group_id || grant.client_id,
+            )
+            .map((grant) => (
+              <li key={grant.id}>
+                {members.find((member) => member.id === grant.member_id)
+                  ?.name ??
+                  groups.find((item) => item.id === grant.group_id)?.name ??
+                  clients.find((item) => item.id === grant.client_id)?.name ??
+                  "Colaborador, grupo ou serviço"}{" "}
+                ·{" "}
+                {roles.find((role) => role.id === grant.role_id)?.name ??
+                  "Papel"}{" "}
+                · {grant.effect === "allow" ? "Permitir" : "Negar"}{" "}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm("Remover esta concessão?")) return;
+                    void act(async () => {
+                      await request("/grants/" + grant.id, "DELETE");
+                      setGrants(await request<MemberGrant[]>("/grants"));
+                    });
+                  }}
+                >
+                  Remover
+                </button>
+              </li>
+            ))}
+        </ul>
+        <ServiceAdministration request={request} onClients={setClients} />
+      </div>
+      <div hidden={pane !== "settings"}>
+        <h3 id="km-branding">Identidade visual</h3>
+        {brand && (
+          <form
+            onSubmit={(event) =>
+              submit(event, async (data) => {
+                const result = await request<Branding>(
+                  "/organization/branding",
+                  "PATCH",
+                  {
+                    label: data.get("label"),
+                    accent: data.get("accent"),
+                  },
+                );
+                setBrand(result);
+                onBranding(result);
+              })
+            }
+          >
+            <label>
+              Nome exibido{" "}
+              <input
+                name="label"
+                defaultValue={brand.label}
+                required
+                maxLength={80}
+              />
+            </label>
+            <label>
+              Cor{" "}
+              <input type="color" name="accent" defaultValue={brand.accent} />
+            </label>
+            <p style={{ borderInlineStart: "4px solid " + brand.accent }}>
+              {brand.label}
+            </p>
+            <button disabled={busy}>Salvar identidade visual</button>
+          </form>
+        )}
+      </div>
+      <div hidden={pane !== "audit"}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void act(async () => {
+              setEvents(await request<Event[]>("/audit-events"));
+            })
+          }
+        >
+          Consultar eventos
+        </button>
+        <ul>
+          {events.map((event) => (
+            <li key={event.id}>
+              <time dateTime={event.occurred_at}>
+                {new Date(event.occurred_at).toLocaleString("pt-BR")}
+              </time>
+              {" · "}
+              {event.action}
+              {" · "}
+              {event.outcome}
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

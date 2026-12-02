@@ -1,0 +1,33 @@
+.km-entry {
+  min-height: calc(100svh - 3rem);
+}
+
+.km-entry .km-header {
+  padding-inline: 0.25rem;
+  margin-block-end: 1.25rem;
+}
+
+.km-entry .km-access,
+.km-demo > section {
+  border-radius: 1rem;
+  padding: clamp(1rem, 5vw, 2.25rem);
+}
+
+.km-entry .km-access form > button {
+  inline-size: 100%;
+}
+
+.km-entry summary {
+  min-block-size: 2.5rem;
+  align-content: center;
+}
+
+.km-entry > a {
+  justify-self: start;
+  margin-block-start: 1rem;
+}
+
+.km-demo article {
+  border-block-start: 1px solid var(--km-line);
+  padding-block: 0.75rem;
+}

@@ -25,6 +25,10 @@ prerequisites() {
 
 initialize_env() {
   if [[ ! -e "$env_file" ]]; then
+    if [[ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")" ]]; then
+      echo 'Volumes existentes: recupere o arquivo de ambiente original antes de continuar' >&2
+      return 1
+    fi
     node - "$env_file" <<'JS'
 const { randomBytes } = require("node:crypto");
 const { writeFileSync } = require("node:fs");
@@ -35,7 +39,7 @@ JS
 }
 
 migrate() {
-  local trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
+  local browser_session_checksum trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
   checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v1-up.sql")).digest("hex"))')"
   identity_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v2-up.sql")).digest("hex"))')"
   worker_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v3-up.sql")).digest("hex"))')"
@@ -79,7 +83,8 @@ migrate() {
   deployment_requests_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v41-up.sql")).digest("hex"))')"
   public_trial_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v42-up.sql")).digest("hex"))')"
   trial_model_credit_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v43-up.sql")).digest("hex"))')"
-  db -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
+  browser_session_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v44-up.sql")).digest("hex"))')"
+  db -v "browser_session_checksum=$browser_session_checksum" -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
 }
 
 verify_fixture() {
@@ -98,21 +103,110 @@ resolve_access_context() {
   export KM_ACCESS_DEFAULT_ORG
 }
 
-setup() {
+verify_identity_key() {
+  local container current_key next_key
+  container="$(compose ps --all -q api)"
+  [[ -n "$container" ]] || return 0
+  current_key="$(docker inspect "$container" | node -e '
+    const { Config } = JSON.parse(require("node:fs").readFileSync(0, "utf8"))[0];
+    const key = Config.Env.find(entry => entry.startsWith("KM_IDENTITY_KEY="))?.slice(16) ?? "";
+    process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  next_key="$(compose config --format json | node -e '
+    const key = JSON.parse(require("node:fs").readFileSync(0, "utf8")).services.api.environment.KM_IDENTITY_KEY ?? "";
+    process.stdout.write(require("node:crypto").createHash("sha256").update(key).digest("hex"));
+  ')"
+  [[ "$current_key" == "$next_key" ]] || {
+    echo 'A configuração precisa usar a mesma chave de identidade da instalação existente' >&2
+    return 1
+  }
+}
+
+initialize() {
+  local mode="$1" checkpoint expected
+  echo 'Verificando dependências e configuração'
   prerequisites
   initialize_env
-  compose build api web db
+  compose config --quiet
+  verify_identity_key
+
+  if [[ "$mode" != start ]] ||
+    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1; then
+    echo 'Preparando imagens locais'
+    compose build api web db
+    compose stop web worker api
+  fi
+
+  echo 'Iniciando PostgreSQL e Redis'
   compose up -d --wait --no-build db redis
-  migrate
-  # Open only after SQL and object checks. A failed restore is never repaired by setup.
+  expected="$(find infra -maxdepth 1 -name 'v[0-9]*-up.sql' | wc -l | tr -d '[:space:]')"
+  checkpoint="$(db -Atq -c "SELECT to_regclass('km.migrations') IS NOT NULL")"
+  if [[ "$checkpoint" == t ]]; then
+    checkpoint="$(db -Atq -c 'SELECT count(*) FROM km.migrations')"
+  fi
+  if [[ "$checkpoint" != "$expected" ]]; then
+    compose stop web worker api
+  fi
+  echo 'Verificando compatibilidade e migrações'
+  if ! migrate >/dev/null; then
+    echo 'Migração interrompida. Confira a mensagem do PostgreSQL e a versão instalada antes de repetir make start.' >&2
+    return 1
+  fi
   storage verify-start
   resolve_access_context
+
+  echo 'Iniciando API, workers e interface'
   compose up -d --wait --no-build api worker web
+  diagnose
+}
+
+setup() { initialize setup; }
+
+upgrade() {
+  local snapshot
+  prerequisites
+  [[ -s "$env_file" ]] || { echo 'Use o arquivo de ambiente original' >&2; return 1; }
+  [[ -n "$(compose ps --all -q api)" ]] || {
+    echo 'Identifique o projeto Compose original antes de atualizar' >&2
+    return 1
+  }
+  snapshot="$(snapshot_dir "${1:-}")"
+  node scripts/manifest.mjs verify "$snapshot"
+  setup
+}
+
+diagnose() {
+  compose ps --all
+  compose exec -T api node -e '
+    fetch("http://127.0.0.1:3000/readyz").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T worker node -e '
+    fetch("http://127.0.0.1:3001/readyz").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T web node -e '
+    fetch("http://127.0.0.1:8080/").then(r => { if (!r.ok) process.exit(1) });
+  '
+  compose exec -T api node -e '
+    const { statSync } = require("node:fs");
+    for (const name of ["KM_RAG_MODEL_SOCKET", "KM_INGEST_EMBED_SOCKET", "KM_CLAMD_SOCKET", "KM_PRIVATE_PROOF_SOCKET"]) {
+      const socket = process.env[name];
+      if (!socket) continue;
+      try {
+        if (!statSync(socket).isSocket()) throw new Error();
+        console.log(name + ": socket disponível");
+      } catch {
+        console.warn(name + ": socket indisponível; confira a configuração da integração");
+      }
+    }
+  '
+  db -Atc "SELECT 'Migração aplicada: ' || max(version) FROM km.migrations"
+  echo 'Serviços prontos. Para validar identidade, Wiki, Chat e IA, siga o diagnóstico no README.'
 }
 
 bootstrap() {
   local name="${1:-}" email="${2:-}" display="${3:-}" plain encoded organization member
-  local deployment="${KM_DEPLOYMENT_MODE:-shared}"
+  local deployment="${KM_DEPLOYMENT_MODE:-shared}" workspace="${4:-}"
+  [[ -z "$workspace" || "$workspace" == "--workspace" ]]
   [[ "$deployment" == shared || "$deployment" == dedicated ]]
   [[ -n "$name" && "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ && -n "$display" ]]
   if [[ -t 0 ]]; then
@@ -125,7 +219,7 @@ bootstrap() {
   unset plain
   organization="$(node -e 'console.log(require("node:crypto").randomUUID())')"
   member="$(node -e 'console.log(require("node:crypto").randomUUID())')"
-  db -q -v "organization=$organization" -v "member=$member" -v "name=$name" -v "email=$email" -v "display=$display" -v "encoded=$encoded" -v "deployment=$deployment" <<'SQL'
+  db -q -v "organization=$organization" -v "member=$member" -v "name=$name" -v "email=$email" -v "display=$display" -v "encoded=$encoded" -v "deployment=$deployment" -v "workspace=$workspace" <<'SQL'
 BEGIN;
 SELECT pg_advisory_xact_lock(71189002) AS acquired \gset
 INSERT INTO km.deployment_identity (singleton,mode) VALUES (true,:'deployment') ON CONFLICT DO NOTHING;
@@ -139,11 +233,27 @@ UPDATE km.deployment_identity SET dedicated_tenant=:'organization' WHERE mode='d
 INSERT INTO km.memberships (tenant_id,id,email,name,password_hash,admin)
 VALUES (:'organization',:'member',lower(:'email'),:'display',:'encoded',true);
 SELECT km.seed_identity_roles(:'organization'::uuid) AS seeded \gset
+SELECT :'workspace'='--workspace' AS with_workspace \gset
+\if :with_workspace
+  \ir /km-infra/workspace-grant.sql
+\endif
 INSERT INTO km.identity_audit (tenant_id,actor_id,action,resource_id,outcome)
 VALUES (:'organization',:'member','identity.organization-provisioned',:'organization','success');
 COMMIT;
 SQL
   printf '{"tenant":"%s","member":"%s"}\n' "$organization" "$member"
+}
+
+workspace_grant() {
+  local organization="${1:-}" email="${2:-}"
+  [[ -n "$organization" && -n "$email" ]]
+  db -q -v "organization=$organization" -v "email=$email" <<'SQL'
+BEGIN;
+SELECT id AS member FROM km.memberships
+WHERE tenant_id=:'organization' AND email=lower(:'email') AND admin AND state='active' \gset
+\ir /km-infra/workspace-grant.sql
+COMMIT;
+SQL
 }
 
 snapshot_dir() {
@@ -216,21 +326,27 @@ restore() {
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|start|stop|smoke|backup|restore|bootstrap|wiki-retention|editor-maintenance)
+  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
-    mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
-    trap 'rmdir "$lock"' EXIT
+    if command -v flock >/dev/null; then
+      exec 9>"$lock.flock"
+      flock -n 9 || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
+    else
+      mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
+      trap 'rmdir "$lock"' EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+    fi
     ;;
 esac
 case "$command" in
   setup) setup ;;
+  upgrade) upgrade "$@" ;;
+  diagnose) diagnose ;;
   bootstrap) bootstrap "$@" ;;
-  start)
-    compose up -d --wait --no-build db redis
-    resolve_access_context
-    compose up -d --wait --no-build
-    ;;
+  workspace-grant) workspace_grant "$@" ;;
+  start) initialize start ;;
   stop) compose stop ;;
   status) compose ps --all ;;
   logs) compose logs --no-color "$@" ;;

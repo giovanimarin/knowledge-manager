@@ -1,3 +1,4 @@
+import { localAuth, localMfaOptional, rememberedDays } from "./auth-config.js";
 import { recordNotification } from "../channels/notifications.js";
 import type { IncomingHttpHeaders } from "node:http";
 import { acceptHook } from "../ingestion/hooks.js";
@@ -88,20 +89,22 @@ async function issue(
   steppedUp = false,
   externalIdentity: string | null = null,
   externalSession: string | null = null,
+  remember = false,
 ) {
   const accessToken = token(tenant, "a");
   const refreshToken = token(tenant, "r");
   const sessionId = randomUUID();
+  const days = remember ? rememberedDays() : 0;
   await sql`update km.session_families set revoked_at=now() where (tenant_id,id) in (
     select tenant_id,id from km.session_families
     where tenant_id=${tenant} and member_id=${current.id} and revoked_at is null and expires_at>now()
     order by created_at desc,id offset (select session_limit-1 from km.organizations where tenant_id=${tenant})
   )`.execute(tx);
   await sql`insert into km.session_families
-    (tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at,step_until,external_identity_id,external_session_digest)
+    (tenant_id,id,member_id,access_digest,refresh_digest,access_until,expires_at,step_until,external_identity_id,external_session_digest,browser_persistent)
     values (${tenant},${sessionId},${current.id},${digest(accessToken)},${digest(refreshToken)},
-      now()+interval '10 minutes',now()+interval '24 hours',
-      case when ${steppedUp} then now()+interval '10 minutes' end,${externalIdentity},${externalSession})`.execute(
+      now()+interval '10 minutes',now()+make_interval(days => ${days || 1}),
+      case when ${steppedUp} then now()+interval '10 minutes' end,${externalIdentity},${externalSession},${days > 0})`.execute(
     tx,
   );
   await audit(
@@ -117,7 +120,13 @@ async function issue(
     category: "security",
     critical: false,
   });
-  return { accessToken, refreshToken, sessionId, expiresIn: 600 };
+  return {
+    accessToken,
+    refreshToken,
+    sessionId,
+    expiresIn: 600,
+    ...(days ? { persistFor: days * 86400 } : {}),
+  };
 }
 
 async function consumeCode(
@@ -218,7 +227,14 @@ export class Sessions {
           "identity.sso-emergency",
           "success",
         );
-      return this.beginSession(tx, tenant, current);
+      return this.beginSession(
+        tx,
+        tenant,
+        current,
+        null,
+        null,
+        localAuth && data.keepConnected === true,
+      );
     });
     if (!result) throw denied();
     return result;
@@ -230,8 +246,11 @@ export class Sessions {
     current: Member,
     externalIdentity: string | null = null,
     externalSession: string | null = null,
+    remember = false,
   ) {
-    if (!current.totp_secret) {
+    const localPasswordOnly =
+      localMfaOptional && !externalIdentity && !current.require_sso;
+    if (!current.totp_secret || localPasswordOnly) {
       return issue(
         tx,
         tenant,
@@ -239,12 +258,13 @@ export class Sessions {
         false,
         externalIdentity,
         externalSession,
+        remember,
       );
     }
     const challenge = token(tenant, "m");
     await sql`insert into km.proofs (tenant_id,digest,kind,member_id,expires_at,external_identity_id,payload)
       values(${tenant},${digest(challenge)},'login-mfa',${current.id},now()+interval '5 minutes',${externalIdentity},
-      ${JSON.stringify({ externalSession })}::jsonb)`.execute(tx);
+      ${JSON.stringify({ externalSession, remember })}::jsonb)`.execute(tx);
     return { challenge, expiresIn: 300 };
   }
 
@@ -289,7 +309,7 @@ export class Sessions {
         await sql<{
           member_id: string;
           external_identity_id: string | null;
-          payload: { externalSession?: string } | null;
+          payload: { externalSession?: string; remember?: boolean } | null;
         }>`delete from km.proofs where tenant_id=${t.tenant}
         and digest=${t.digest} and kind='login-mfa' and expires_at>now() returning member_id,external_identity_id,payload`.execute(
           tx,
@@ -317,6 +337,7 @@ export class Sessions {
         true,
         proof.external_identity_id,
         proof.payload?.externalSession ?? null,
+        proof.payload?.remember === true,
       );
     });
   }
@@ -390,6 +411,7 @@ export class Sessions {
         from km.session_families s join km.memberships m on (m.tenant_id,m.id)=(s.tenant_id,s.member_id)
         join km.organizations o on o.tenant_id=s.tenant_id
         where s.tenant_id=${t.tenant} and s.access_digest=${t.digest} and s.revoked_at is null
+          and (not s.browser_persistent or ${localAuth})
           and s.expires_at>clock_timestamp() and s.access_until>clock_timestamp() and s.last_seen>clock_timestamp()-interval '30 minutes'
           and o.state='active' and m.state='active' and (m.guest_until is null or m.guest_until>clock_timestamp())
         ${lock ? sql`for update of m,s` : sql` `}`.execute(tx)
@@ -465,9 +487,15 @@ export class Sessions {
           id: string;
           refresh_digest: string;
           external_identity_id: string | null;
-        }>`select id,refresh_digest,external_identity_id from km.session_families
+          persist_for: number | null;
+        }>`select id,refresh_digest,external_identity_id,
+          case when browser_persistent then greatest(1, floor(extract(epoch from expires_at-now()))::int) end as persist_for
+        from km.session_families
         where tenant_id=${t.tenant} and id=${initial.id} and revoked_at is null and expires_at>now()
-          and last_seen>now()-interval '30 minutes' for update`.execute(tx)
+          and (not browser_persistent or ${localAuth})
+          and (browser_persistent or last_seen>now()-interval '30 minutes') for update`.execute(
+          tx,
+        )
       ).rows[0];
       if (
         !currentSession ||
@@ -508,10 +536,41 @@ export class Sessions {
         refreshToken,
         sessionId: initial.id,
         expiresIn: 600,
+        ...(currentSession.persist_for
+          ? { persistFor: currentSession.persist_for }
+          : {}),
       };
     });
     if (!result) throw denied();
     return result;
+  }
+
+  async revokeBrowserSession(value: unknown) {
+    if (!localAuth) throw denied();
+    const t = parseToken(value, ["r"]);
+    await this.limit(t.tenant, `logout:${t.digest}`, 12);
+    return this.dependencies.inTenant(t.tenant, async (tx) => {
+      const result = await sql<{ id: string; member_id: string }>`
+        update km.session_families set revoked_at=clock_timestamp()
+        where tenant_id=${t.tenant} and revoked_at is null and
+          (refresh_digest=${t.digest} or id=(select session_id from km.spent_refresh
+            where tenant_id=${t.tenant} and digest=${t.digest}))
+        returning id,member_id
+      `.execute(tx);
+      const session = result.rows[0];
+      if (session) {
+        await changeEpoch(tx, t.tenant);
+        await audit(
+          tx,
+          t.tenant,
+          session.member_id,
+          "identity.browser-logout",
+          "success",
+          session.id,
+        );
+      }
+      return { ok: true };
+    });
   }
 
   async enroll(tx: TenantTransaction, tenant: string, current: Identity) {

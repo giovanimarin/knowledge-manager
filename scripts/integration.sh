@@ -25,7 +25,7 @@ services:
     environment:
       KM_SYNTHETIC_CONNECTOR_FIXTURES: "1"
       KM_EXECUTION_CLASS: disposable-smoke
-      KM_MODEL_EVIDENCE: stub
+      KM_MODEL_EVIDENCE: ${KM_MODEL_EVIDENCE:-stub}
     volumes:
       - type: bind
         source: ${KM_SMOKE_MARKER:?}
@@ -45,6 +45,7 @@ compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
 db() { compose exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km "$@"; }
 cleanup() {
   local status=$? project
+  if [[ -n "${fr_model_pid:-}" ]]; then kill "$fr_model_pid" 2>/dev/null || true; fi
   if [[ -n "${knowledge_stub_pid:-}" ]]; then kill "$knowledge_stub_pid" 2>/dev/null || true; fi
   trap - EXIT
   set +e
@@ -80,33 +81,35 @@ done
 [[ -S "$KM_PRIVATE_PROOF_DIR/verifier.sock" ]]
 [[ "$(stat -c %a "$KM_PRIVATE_PROOF_DIR/verifier.sock")" == 660 ]]
 export KM_OCR_DIR="$scratch/ocr"
-export KM_INGEST_OCR_SOCKET=/km-ocr/ocr.sock
 mkdir -m 755 "$KM_OCR_DIR"
-tesseract --version
-node scripts/ingest-ocr.mjs "$KM_OCR_DIR/ocr.sock" --fixture > "$artifacts/ocr.log" 2>&1 &
-ocr_pid=$!
-for _ in {1..40}; do
-  [[ -S "$KM_OCR_DIR/ocr.sock" && "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]] && break
-  sleep .1
-done
-[[ -S "$KM_OCR_DIR/ocr.sock" ]]
-[[ "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]]
-export KM_INGEST_NATIVE_FIXTURES="$scratch/legacy"
-mkdir "$KM_INGEST_NATIVE_FIXTURES"
-for pair in doc:odt xls:ods ppt:odp; do
-  legacy="${pair%:*}"
-  open_format="${pair#*:}"
-  libreoffice "-env:UserInstallation=file://$scratch/office-fixtures" --headless \
-    --convert-to "$legacy" --outdir "$KM_INGEST_NATIVE_FIXTURES" \
-    "contracts/fixtures/ingestion/legacy.$open_format"
-  [[ -s "$KM_INGEST_NATIVE_FIXTURES/legacy.$legacy" ]]
-  code="$(printf 'invalid legacy Office' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
-    -sS -o /dev/null -w '%{http_code}' --data-binary @- "http://localhost/$legacy")"
+if [[ "${KM_FR_REAL_MODEL:-0}" != 1 ]]; then
+  export KM_INGEST_OCR_SOCKET=/km-ocr/ocr.sock
+  tesseract --version
+  node scripts/ingest-ocr.mjs "$KM_OCR_DIR/ocr.sock" --fixture > "$artifacts/ocr.log" 2>&1 &
+  ocr_pid=$!
+  for _ in {1..40}; do
+    [[ -S "$KM_OCR_DIR/ocr.sock" && "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]] && break
+    sleep .1
+  done
+  [[ -S "$KM_OCR_DIR/ocr.sock" ]]
+  [[ "$(stat -c %a "$KM_OCR_DIR/ocr.sock")" == 666 ]]
+  export KM_INGEST_NATIVE_FIXTURES="$scratch/legacy"
+  mkdir "$KM_INGEST_NATIVE_FIXTURES"
+  for pair in doc:odt xls:ods ppt:odp; do
+    legacy="${pair%:*}"
+    open_format="${pair#*:}"
+    libreoffice "-env:UserInstallation=file://$scratch/office-fixtures" --headless \
+      --convert-to "$legacy" --outdir "$KM_INGEST_NATIVE_FIXTURES" \
+      "contracts/fixtures/ingestion/legacy.$open_format"
+    [[ -s "$KM_INGEST_NATIVE_FIXTURES/legacy.$legacy" ]]
+    code="$(printf 'invalid legacy Office' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
+      -sS -o /dev/null -w '%{http_code}' --data-binary @- "http://localhost/$legacy")"
+    [[ "$code" == 503 ]]
+  done
+  code="$(printf '%%PDF-invalid' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
+    -sS -o /dev/null -w '%{http_code}' -H 'X-KM-OCR-Pages: 1' --data-binary @- http://localhost/pdf)"
   [[ "$code" == 503 ]]
-done
-code="$(printf '%%PDF-invalid' | curl --unix-socket "$KM_OCR_DIR/ocr.sock" \
-  -sS -o /dev/null -w '%{http_code}' -H 'X-KM-OCR-Pages: 1' --data-binary @- http://localhost/pdf)"
-[[ "$code" == 503 ]]
+fi
 
 export KM_INGEST_EMBED_SOCKET=/km-ocr/embedding.sock
 export KM_INGEST_EMBED_MODEL=bge-m3
@@ -119,7 +122,10 @@ for _ in {1..40}; do
   curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" >/dev/null && break
   sleep .5
 done
-docker exec "$embed_container" ollama pull "$KM_INGEST_EMBED_MODEL" > "$artifacts/embedding-model.log" 2>&1
+if ! docker exec "$embed_container" ollama pull "$KM_INGEST_EMBED_MODEL" > "$artifacts/embedding-model.log" 2>&1; then
+  tail -n 4 "$artifacts/embedding-model.log"
+  exit 1
+fi
 docker exec "$embed_container" ollama list >> "$artifacts/embedding-model.log"
 curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" | node -e '
 let body = "";
@@ -153,6 +159,43 @@ make setup
 echo "Isolamento Compose confirmado: rede interna e bridge web sem NAT"
 make smoke
 node scripts/identity-integration.mjs primary "$scratch/identity"
+if [[ "${KM_FR_REAL_MODEL:-0}" == 1 ]]; then
+  export KM_FR_MODEL_TAG=qwen2.5:1.5b
+  export KM_FR_MODEL_DIGEST=65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b
+  docker exec "$embed_container" ollama pull "$KM_FR_MODEL_TAG" > "$artifacts/generation-model.log" 2>&1
+  curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" | node -e '
+  let data="";
+  process.stdin.setEncoding("utf8").on("data", part=>data+=part).on("end", () => {
+    const model=JSON.parse(data).models.find(item=>item.name===process.env.KM_FR_MODEL_TAG);
+    if(model?.digest!==process.env.KM_FR_MODEL_DIGEST) process.exit(1);
+    console.log(model.name+" "+model.digest);
+  });' | tee "$artifacts/generation-digest.log"
+  node scripts/fr-real-ollama.mjs "$KM_OCR_DIR/generation-real.sock" "$embed_port" "$artifacts/generation-rpc.jsonl" &
+  fr_model_pid=$!
+  for _ in {1..40}; do
+    [[ -S "$KM_OCR_DIR/generation-real.sock" ]] && break
+    sleep .1
+  done
+  [[ -S "$KM_OCR_DIR/generation-real.sock" ]]
+  curl --fail --silent --show-error --max-time 90 --unix-socket "$KM_OCR_DIR/generation-real.sock" \
+    -H 'Content-Type: application/json' -d '{"model":"qwen2.5:1.5b","prompt":"Ready","stream":false,"options":{"num_predict":1}}' \
+    http://localhost/api/generate >/dev/null
+  export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
+  if [[ -n "${KM_BUILD_CA:-}" ]]; then
+    export COMPOSE_FILE="$COMPOSE_FILE:$PWD/infra/compose.proxy.yaml"
+  fi
+  export KM_MODEL_EVIDENCE=real-provider
+  export KM_RAG_MODEL_SOCKET=/km-ocr/generation-real.sock
+  compose up -d --force-recreate --wait --no-build api worker
+  admin_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).tenant' "$scratch/identity")"
+  bash scripts/local.sh workspace-grant "$admin_tenant" admin-a@example.invalid
+  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json"
+  compose stop web worker api db redis
+  compose up -d --wait --no-build
+  node scripts/fr-real-journey.mjs "$scratch/identity" "$artifacts/fr-01c-model.json" --after-restart
+  exit 0
+fi
+
 node scripts/federation-integration.mjs "$scratch/identity" "$artifacts/federation.json"
 node scripts/knowledge-integration.mjs "$scratch/identity" "$artifacts/knowledge-baseline.json"
 node scripts/knowledge-revocation-integration.mjs fixture "$KM_OCR_DIR" &
@@ -162,6 +205,7 @@ for _ in {1..40}; do
   sleep .1
 done
 [[ -S "$KM_OCR_DIR/generation-fixture.sock" ]]
+export KM_MODEL_EVIDENCE=stub
 export KM_RAG_MODEL_SOCKET=/km-ocr/generation-fixture.sock
 export COMPOSE_FILE="$PWD/compose.yaml:$scratch/connector-fixtures.yaml"
 if [[ -n "${KM_BUILD_CA:-}" ]]; then
@@ -186,6 +230,7 @@ node scripts/knowledge-revocation-integration.mjs verify "$KM_OCR_DIR" "$scratch
 mapfile -t channel_fixture < <(node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(f.tenant); console.log(f.adminMemberA); console.log(f.workerTenantB); console.log(f.adminA); console.log(f.adminB)' "$scratch/identity")
 compose exec -T api node - "${channel_fixture[@]}" < scripts/channel-integration.mjs
 compose exec -T api node - "${channel_fixture[@]:0:3}" < scripts/control-integration.mjs
+
 
 
 compose stop db

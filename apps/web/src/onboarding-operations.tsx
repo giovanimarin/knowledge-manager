@@ -28,29 +28,56 @@ const endpoints = [
 export function OnboardingOperations({
   request,
   revision,
+  mode,
+  view,
 }: {
   request: Request;
   revision: number;
+  mode: "knowledge" | "channels";
+  view: string;
 }) {
   const [records, setRecords] = useState<Item[][]>([[], [], [], []]);
   const [current, setCurrent] = useState(0);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(view !== "all");
+  const [inventory, setInventory] = useState<
+    "loading" | "ready" | "unavailable"
+  >("loading");
+  const sourceView = ["all", "external", "index", "internal"].includes(view);
+  const modelView = ["all", "models", "evaluation"].includes(view);
 
   useEffect(() => {
     if (!expanded) return;
     let live = true;
     void Promise.all(
-      endpoints.map((path) => request<Item[]>(path).catch(() => [])),
-    ).then((items) => {
-      if (live) setRecords(items);
-    });
+      endpoints.map((path) =>
+        (
+          mode === "channels"
+            ? path === "/installations"
+            : path === "/ingestion/sources"
+              ? sourceView
+              : path !== "/installations" && modelView
+        )
+          ? request<Item[]>(path)
+          : Promise.resolve([]),
+      ),
+    ).then(
+      (items) => {
+        if (live) {
+          setRecords(items);
+          setInventory("ready");
+        }
+      },
+      () => {
+        if (live) setInventory("unavailable");
+      },
+    );
     return () => {
       live = false;
     };
-  }, [request, revision, current, expanded]);
+  }, [request, revision, current, expanded, mode, sourceView, modelView]);
 
   async function act(
     path: string,
@@ -119,8 +146,40 @@ export function OnboardingOperations({
   const evaluations = records[3] ?? [];
 
   return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>Conectar, testar e ativar integrações</summary>
+    <details
+      open={view !== "all" ? true : undefined}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    >
+      <summary>
+        {mode === "knowledge"
+          ? "Conexões e validação de modelos"
+          : "Testes e ativação de canais"}
+      </summary>
+      {inventory === "loading" && (
+        <p className="km-skeleton" role="status">
+          Carregando configurações…
+        </p>
+      )}
+      {inventory === "unavailable" && (
+        <p role="alert">
+          Não foi possível consultar as configurações.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setInventory("loading");
+              setCurrent(current + 1);
+            }}
+          >
+            Tentar novamente
+          </button>
+        </p>
+      )}
+      {inventory === "ready" && records.every((items) => !items.length) && (
+        <p>
+          Nenhum registro disponível. Comece cadastrando uma fonte, um perfil ou
+          uma instalação na seção correspondente.
+        </p>
+      )}
       {sources.length > 0 && (
         <form onSubmit={connect}>
           <h4>Conexão de fonte</h4>

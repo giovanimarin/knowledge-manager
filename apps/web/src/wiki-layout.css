@@ -1,0 +1,61 @@
+.km-wiki-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  gap: var(--km-gap);
+}
+
+.km-wiki-tree {
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: var(--km-radius);
+  background: var(--km-panel);
+}
+
+.km-wiki-tree form {
+  margin-block-start: 0;
+}
+
+.km-wiki-tree ul {
+  margin: 0;
+  padding-inline-start: 0.65rem;
+  list-style: none;
+}
+
+.km-wiki-tree li > ul {
+  border-inline-start: 1px solid var(--km-line);
+}
+
+.km-wiki-tree li > button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  color: var(--km-ink);
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.km-wiki-tree li > button[aria-current="true"] {
+  background: var(--km-accent);
+  color: var(--km-on-accent);
+}
+
+.km-wiki-document {
+  min-width: 0;
+}
+
+.km-wiki-document article {
+  padding-block-start: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.km-wiki-document textarea {
+  resize: vertical;
+  min-block-size: 5rem;
+}
+
+@media (max-width: 64rem) {
+  .km-wiki-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

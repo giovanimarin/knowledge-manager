@@ -1,0 +1,39 @@
+name: FR-01C real local model
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  model:
+    if: github.ref == 'refs/heads/feat/functional-release' || github.head_ref == 'feat/functional-release'
+    name: FR-01C / Ollama real
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      KM_FR_REAL_MODEL: "1"
+      KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+      - run: pnpm install --frozen-lockfile
+      - run: cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clamav-daemon
+      - run: |
+          mkdir -p artifacts
+          set -o pipefail
+          bash scripts/integration.sh 2>&1 | tee artifacts/integration.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: fr-01c-real-model
+          path: |
+            artifacts/
+            playwright-report/
+            test-results/

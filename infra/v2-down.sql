@@ -70,5 +70,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version = 2;
+DELETE FROM km.migrations WHERE version IN (2,44);
 COMMIT;

@@ -66,6 +66,10 @@ services:
     group_add: ["${KM_PRIVATE_PROOF_GID:-1000}"]
     environment:
       <<: *app-env
+      NODE_ENV: ${NODE_ENV:-development}
+      KM_AUTH_LOCAL_DEVELOPMENT: ${KM_AUTH_LOCAL_DEVELOPMENT:-false}
+      KM_AUTH_MFA_REQUIRED: ${KM_AUTH_MFA_REQUIRED:-true}
+      KM_AUTH_SESSION_DAYS: ${KM_AUTH_SESSION_DAYS:-30}
       KM_WHATSAPP_APPROVED_TEMPLATES: ${KM_WHATSAPP_APPROVED_TEMPLATES:-}
       KM_WHATSAPP_RELAY_SOCKET: ${KM_WHATSAPP_RELAY_SOCKET:-}
       KM_TEAMS_RELAY_SOCKET: ${KM_TEAMS_RELAY_SOCKET:-}
@@ -148,6 +152,8 @@ services:
       context: .
       target: web
     environment:
+      KM_AUTH_LOCAL_DEVELOPMENT: ${KM_AUTH_LOCAL_DEVELOPMENT:-false}
+      NODE_ENV: ${NODE_ENV:-development}
       KM_ACCESS_DEFAULT_ORG: ${KM_ACCESS_DEFAULT_ORG:-}
     init: true
     read_only: true

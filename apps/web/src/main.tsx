@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import "./design-system.css";
+import "./workspace-layout.css";
+import "./access-layout.css";
+import "./spatial-glass.css";
+import "@fontsource-variable/inter";
+import "./workspace-v2.css";
+import { ThemeControl } from "./theme-control";
 import { Identity } from "./identity";
 import { Brand } from "./access-design";
 
@@ -67,5 +74,14 @@ function Diagnostics() {
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element missing");
 createRoot(root).render(
-  location.pathname === "/diagnostico" ? <Diagnostics /> : <Identity />,
+  <>
+    {location.pathname === "/diagnostico" ? (
+      <>
+        <ThemeControl />
+        <Diagnostics />
+      </>
+    ) : (
+      <Identity />
+    )}
+  </>,
 );

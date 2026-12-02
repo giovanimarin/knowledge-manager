@@ -19,9 +19,9 @@ trap cleanup EXIT
 make setup
 bootstrap() {
   printf '%s\n' 'disposable-control-fixture-2026' |
-    bash scripts/local.sh bootstrap "$1" "$2" "$1"
+    bash scripts/local.sh bootstrap "$1" "$2" "$1" "${3:-}"
 }
-operator="$(bootstrap 'Platform fixture' 'platform@example.invalid')"
+operator="$(bootstrap 'Platform fixture' 'platform@example.invalid' --workspace)"
 foreign="$(bootstrap 'Other fixture' 'other@example.invalid')"
 mapfile -t fixture < <(node -e '
   const operator=JSON.parse(process.argv[1]);
@@ -30,4 +30,13 @@ mapfile -t fixture < <(node -e '
   console.log(operator.member);
   console.log(foreign.tenant);
 ' "$operator" "$foreign")
+bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
+bash scripts/local.sh workspace-grant "${fixture[0]}" platform@example.invalid
+grants="$(compose exec -T db psql -XAtq -v ON_ERROR_STOP=1 -U km_bootstrap -d km \
+  -v "tenant=${fixture[0]}" -v "member=${fixture[1]}" <<'SQL'
+SELECT count(*) FROM km.identity_grants
+WHERE tenant_id=:'tenant' AND member_id=:'member' AND effect='allow';
+SQL
+)"
+[[ "$grants" == 3 ]]
 compose exec -T -e KM_EXECUTION_CLASS=disposable-smoke api node - "${fixture[@]}" < scripts/control-integration.mjs

@@ -1,0 +1,77 @@
+.km-workspace {
+  max-width: 100rem;
+  padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.km-workspace .km-header {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block-end: 1.5rem;
+}
+
+.km-shell {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--km-gap);
+}
+
+.km-sidebar {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--km-line);
+  border-radius: var(--km-radius);
+  background: var(--km-panel);
+}
+
+.km-sidebar-links:not([hidden]) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.km-sidebar button {
+  margin: 0;
+  text-align: start;
+  background: transparent;
+  color: var(--km-ink);
+}
+
+.km-sidebar button:hover {
+  background: var(--km-surface);
+}
+
+.km-sidebar button[aria-pressed="true"] {
+  background: var(--km-accent);
+  color: var(--km-on-accent);
+}
+
+@media (max-width: 48rem) {
+  .km-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .km-sidebar {
+    position: static;
+    display: block;
+  }
+
+  .km-sidebar-links:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+.km-skip:not(:focus) {
+  clip-path: inset(50%);
+  position: absolute;
+  white-space: nowrap;
+}
+
+.km-skip:focus {
+  grid-column: 1 / -1;
+}

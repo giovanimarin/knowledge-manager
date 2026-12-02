@@ -2,8 +2,167 @@
 
 Plataforma própria de gestão de conhecimento corporativo: documentos colaborativos, RAG, chat omnichannel e identidade federada.
 
-Fase atual: [PKG-01 — fundação em validação](docs/PROGRESS.md), conforme a [especificação aprovada](docs/packages/PKG-00B.md). Docmost, AnythingLLM, Keycloak e Unified Channel são referências de engenharia, não aplicações integradas. Segurança multi-tenant, autorização antes da recuperação, testes automatizados e validação de licenças são obrigatórios. Nenhum serviço pago sem aprovação.
+A versão funcional local está no [PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33). Veja o [acompanhamento](docs/PROGRESS.md) e a [especificação aprovada](docs/packages/PKG-00B.md).
 
 ## Ambiente local
 
 Com Docker Compose v2, Node 24, Bash, curl e Make, execute `make setup` e abra `http://localhost:3000`. Use `make smoke` para verificar os serviços e `make stop` para pausar o ambiente. [Runbook do PKG-01](docs/packages/PKG-01-runbook.md) · [Acompanhamento e evidências](docs/PROGRESS.md).
+
+Para uma instalação funcional nova, após `make setup` crie a empresa e o
+primeiro administrador com os papéis de trabalho:
+
+```bash
+bash scripts/local.sh bootstrap "Minha empresa" admin@example.org "Administrador" --workspace
+make start
+make smoke
+```
+
+O bootstrap solicita a senha sem mostrá-la no terminal. Abra
+`http://localhost:3000`, entre com o e-mail e configure o MFA. Em uma
+empresa existente cujo primeiro administrador ainda não tem acesso à
+Wiki, use a operação local auditada com o ID da empresa e o e-mail do
+administrador ativo:
+
+```bash
+bash scripts/local.sh workspace-grant ID_DA_EMPRESA admin@example.org
+```
+
+A criação de espaços exige `content.edit`. A publicação segue a
+política de revisão do espaço.
+
+## Atualizar a instalação existente
+
+No mesmo checkout da instalação, com os serviços ativos, use o mesmo projeto
+Compose, arquivo de ambiente (`.env` por padrão) e configurações locais.
+Confira que os arquivos rastreados estão limpos antes de trocar de versão. Se
+houver alterações, preserve-as e confira a compatibilidade antes de continuar.
+
+```bash
+git status --short
+mkdir -p "$HOME/km-backups"
+chmod 700 "$HOME/km-backups"
+backup="$HOME/km-backups/$(date +%Y%m%d-%H%M%S)"
+make backup DIR="$backup"
+install -m 600 "${KM_ENV_FILE:-.env}" "$backup.env"
+git fetch origin feat/functional-release
+git switch --detach FETCH_HEAD
+make upgrade DIR="$backup"
+make diagnose
+```
+
+Execute linha por linha e pare se um comando falhar. Separe uma cópia segura
+do arquivo de ambiente original, com permissões `600`, e dos arquivos
+referenciados por configurações locais. O arquivo contém `KM_IDENTITY_KEY` e
+credenciais do banco. A atualização verifica o manifesto do backup e compara
+a chave de identidade com a instalação ativa. Ela recompila imagens, pausa a
+aplicação durante a migração e mantém os volumes de PostgreSQL, Redis e objetos.
+Após a atualização, entre usando o usuário e o MFA existentes.
+
+## Backup e recuperação
+
+`make backup` pausa a escrita pelos serviços da aplicação enquanto exporta
+PostgreSQL e objetos e verifica o manifesto SHA-256. Guarde o diretório do
+backup e a configuração original em armazenamento privado. Para ensaiar uma
+recuperação, use outro projeto Compose, outra porta e uma cópia privada do
+arquivo original. Configure os caminhos para eventuais serviços auxiliares
+antes do ensaio.
+
+```bash
+export COMPOSE_PROJECT_NAME=km-recuperacao
+export KM_WEB_PORT=3300
+export KM_ENV_FILE=/caminho/privado/km-backups/instantaneo.env
+make restore DIR=/caminho/privado/km-backups/instantaneo
+make diagnose
+```
+
+O destino precisa estar vazio. A restauração conserva dados e credenciais
+históricas, suspende empresas e invalida sessões e credenciais de serviço.
+A reconciliação de identidade exige uma fonte autorizada das alterações
+posteriores ao backup. O procedimento atual permite recuperar e inspecionar
+os dados em isolamento. A reativação dessas empresas para retomar a operação
+é uma etapa pendente da política de recuperação.
+
+## Modelos locais e diagnóstico
+
+O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM
+para o ambiente completo e 6 GB livres para os modelos, além do espaço do
+Docker, banco, anexos e backup. Os valores são margem de planejamento.
+Em um Ollama local acessível apenas por loopback, execute:
+
+```bash
+ollama pull bge-m3:latest
+ollama pull qwen2.5:1.5b
+curl --noproxy '*' -fsS http://127.0.0.1:11434/api/tags | node -e '
+const models = JSON.parse(require("node:fs").readFileSync(0, "utf8")).models;
+for (const [name, digest] of [
+  ["bge-m3:latest", "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"],
+  ["qwen2.5:1.5b", "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b"],
+]) {
+  if (models.find(model => model.name === name)?.digest !== digest) {
+    throw new Error("Manifesto divergente: " + name);
+  }
+  console.log(name + " SHA-256 conferido");
+}'
+```
+
+BGE-M3 fornece vetores de 1024 dimensões sob licença MIT. Qwen2.5 1.5B usa
+Apache-2.0 e o blob GGUF do ensaio tem SHA-256
+`183715c435899236895da3869489cc30ac241476b4971a20285b1a462818a5b4`.
+Se um manifesto divergir, interrompa o uso e valide a nova versão antes de
+configurar a instalação. [BGE-M3](https://huggingface.co/BAAI/bge-m3) ·
+[Qwen2.5 1.5B](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) ·
+[Prova do FR-01C](https://github.com/giovanimarin/knowledge-manager/actions/runs/46753570877/artifacts/15545162446).
+
+- Execute `make diagnose` para conferir os serviços e a migração aplicada.
+- No navegador, entre com MFA, abra uma página e baixe um anexo. No Chat,
+  reabra uma conversa e confirme que o histórico permanece acessível.
+- Confira embeddings e geração diretamente no Ollama com os comandos abaixo.
+  No KM, verifique a pesquisa semântica e uma resposta com citação quando um
+  perfil autorizado estiver ativo para o espaço.
+- A configuração reproduzível da prova C4/C5 está em `scripts/integration.sh`
+  com `KM_FR_REAL_MODEL=1`, para uma instalação descartável. A ativação dos
+  adaptadores no ambiente persistente continua sujeita ao gate existente.
+
+```bash
+curl --noproxy '*' -fsS http://127.0.0.1:11434/api/embed \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"bge-m3:latest","input":"Knowledge Manager"}' | node -e '
+const { embeddings } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+if (embeddings?.[0]?.length !== 1024) process.exit(1);
+console.log("Embedding: 1024 dimensões");
+'
+curl --noproxy '*' -fsS http://127.0.0.1:11434/api/generate \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen2.5:1.5b","prompt":"Responda somente OK","stream":false,"options":{"num_predict":12}}' | node -e '
+const result = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+if (!result.done || !result.response?.trim() || !(result.eval_count > 0)) process.exit(1);
+console.log("Geração: " + result.eval_count + " tokens");
+'
+```
+
+## Inicialização autossuficiente
+
+`make setup`, `make upgrade` e `make start` usam a mesma sequência de dependências, banco, migrações, validação de objetos, serviços e diagnóstico. `make start` cria imagens ausentes e reusa as existentes. Use `make upgrade` para trocar deliberadamente a versão da aplicação preservando uma cópia recuperável. O fluxo conserva as configurações e permissões da instalação.
+
+| Categoria | Operações |
+| --- | --- |
+| Inicialização | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface. |
+| Rotinas do worker | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote. |
+| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação. |
+| Manutenção excepcional | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
+
+Instalações antigas podem ter um administrador de identidade sem permissão de edição da Wiki. Abra Administração → Permissões para revisar os papéis e solicitar a concessão a alguém autorizado a delegar. Em instalações sem um delegador habilitado, o operador local deve autorizar explicitamente a recuperação auditada de acesso. A inicialização preserva essa divisão de responsabilidades.
+
+## Sessão de desenvolvimento local
+
+No Compose local publicado em loopback, acrescente ao arquivo de ambiente original (`.env` por padrão) e execute `make start` para aplicar a configuração. Numa atualização de código, siga primeiro o procedimento de backup e upgrade acima.
+
+```dotenv
+KM_AUTH_LOCAL_DEVELOPMENT=true
+KM_AUTH_MFA_REQUIRED=false
+KM_AUTH_SESSION_DAYS=30
+```
+
+MFA continua obrigatório pelas regras existentes por padrão e quando `NODE_ENV=production`. A opção local dispensa o desafio no login por senha, inclusive para contas com autenticador cadastrado. O autenticador fica intacto para operações sensíveis, para o login produtivo e para os fluxos federados ou de emergência. Use `http://127.0.0.1:3000` ou `http://localhost:3000` no navegador. Mantenha o endereço escolhido para reutilizar o mesmo cookie.
+
+“Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.
