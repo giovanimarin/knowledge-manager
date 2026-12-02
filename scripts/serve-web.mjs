@@ -191,8 +191,7 @@ const server = createServer(async (request, response) => {
               refreshToken,
               persistFor,
             );
-          if (browserLogout)
-            forwarded["set-cookie"] = setSessionCookie("", 0);
+          if (browserLogout) forwarded["set-cookie"] = setSessionCookie("", 0);
           response
             .writeHead(upstream.status, forwarded)
             .end(JSON.stringify(publicResult));
