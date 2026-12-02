@@ -784,3 +784,11 @@ Atualização com backup verificado, proteção da chave de identidade, pausa da
 Evidências por SHA no [PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33/checks) e no [workflow de atualização e restauração](https://github.com/giovanimarin/knowledge-manager/actions/workflows/fr-local-delivery.yaml). Os arquivos de ambiente do proprietário permanecem locais. O procedimento conserva Redis durante o upgrade; a restauração recompõe PostgreSQL e objetos.
 
 A [regressão FR-01D aprovada](https://github.com/giovanimarin/knowledge-manager/actions/runs/46759008709) migrou o checkout anterior `1261b08` (v40) para v43 no mesmo projeto Compose. Conferiu chave divergente recusada, arquivo de ambiente e três volumes preservados, login com MFA, Wiki, bytes do anexo e conversa. A recuperação em outro projeto conferiu os registros de identidade, páginas, anexos, conversas e a revogação das sessões.
+
+### FR-01E — Premium Experience e qualidade funcional
+
+O proprietário reabriu a avaliação visual do FR-01B e reproduziu W01 em instalação legada. FR-01E preserva os contratos e mantém o aceite visual com o proprietário. A interface consulta a permissão efetiva para criação de espaços, encaminha para gestão explícita de papéis e mantém as restrições de delegação. A inicialização foi consolidada para setup, upgrade e start. A direção visual usa superfícies Spatial Glass, navegação compacta, profundidade ambiental, transições e preferência por movimento reduzido. Tailwind e shadcn/ui (MIT), Radix (MIT), Motion (MIT) e Lucide (ISC) foram avaliados; esta implementação usa CSS e componentes nativos para preservar a árvore de controles e o lockfile. Inter e Geist servem como preferências locais, com fallback do sistema.
+
+| Implementação | Automação essencial | Homologação funcional | Segurança real | Prontidão produtiva |
+| --- | --- | --- | --- | --- |
+| Fluxo de inicialização compartilhado, visibilidade W01 e composição Spatial Glass | Foundation e regressão de instalação em execução | Aceite visual e validação no ambiente do proprietário pendentes | Conserva C1 e G4 | Sujeita à aprovação funcional e visual do proprietário. |

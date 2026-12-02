@@ -57,7 +57,39 @@ function CollaborationPanel(props: {
   );
 }
 
-export function Wiki({ token }: { token: string }) {
+export function Wiki({
+  token,
+  onPermissions,
+}: {
+  token: string;
+  onPermissions?: () => void;
+}) {
+  const [spaceAccess, setSpaceAccess] = useState<
+    "loading" | "allowed" | "denied" | "unavailable"
+  >("loading");
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/v1/access/check", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "content.edit" }),
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const result: { allowed: boolean } = await response.json();
+        if (!controller.signal.aborted)
+          setSpaceAccess(result.allowed === true ? "allowed" : "denied");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSpaceAccess("unavailable");
+      });
+    return () => controller.abort();
+  }, [token]);
+
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [pages, setPages] = useState<Summary[]>([]);
   const [current, setCurrent] = useState<Page>();
@@ -92,7 +124,9 @@ export function Wiki({ token }: { token: string }) {
       throw new Error(
         response.status === 409
           ? "O documento mudou. Abra-o novamente."
-          : "Operação indisponível para este acesso.",
+          : path === "/spaces" && method === "POST"
+            ? "Não foi possível criar o espaço. Confira o nome e peça a revisão da permissão de edição se o acesso mudou."
+            : "Operação indisponível para este acesso.",
       );
     return (await response.json()) as T;
   }
@@ -297,22 +331,49 @@ export function Wiki({ token }: { token: string }) {
               </ul>
             </section>
           )}
-          <details>
-            <summary>Criar espaço</summary>
-            <form
-              onSubmit={(event) =>
-                submit(event, async (form) => {
-                  await call("/spaces", "POST", { title: form.get("title") });
-                  setSpaces(await call<Space[]>("/spaces"));
-                })
-              }
-            >
-              <label>
-                Nome do espaço <input name="title" required maxLength={160} />
-              </label>
-              <button>Criar espaço</button>
-            </form>
-          </details>
+          {spaceAccess === "denied" && (
+            <div className="km-empty" aria-label="Permissão para criar espaços">
+              <strong>Criação de espaços indisponível</strong>
+              <p>
+                Para criar espaços, solicite a uma pessoa autorizada um papel
+                com a permissão de editar conteúdo na empresa.
+              </p>
+              {onPermissions && (
+                <button type="button" onClick={onPermissions}>
+                  Ver permissões da empresa
+                </button>
+              )}
+            </div>
+          )}
+          {spaceAccess === "unavailable" && (
+            <p role="alert">
+              Não foi possível verificar as permissões da Wiki. Recarregue a
+              página para tentar novamente.
+            </p>
+          )}
+          {spaceAccess === "loading" && (
+            <p className="km-skeleton" role="status">
+              Verificando permissões da Wiki…
+            </p>
+          )}
+          {spaceAccess === "allowed" && (
+            <details>
+              <summary>Criar espaço</summary>
+              <form
+                onSubmit={(event) =>
+                  submit(event, async (form) => {
+                    await call("/spaces", "POST", { title: form.get("title") });
+                    setSpaces(await call<Space[]>("/spaces"));
+                  })
+                }
+              >
+                <label>
+                  Nome do espaço <input name="title" required maxLength={160} />
+                </label>
+                <button>Criar espaço</button>
+              </form>
+            </details>
+          )}
           {space && (
             <details>
               <summary>Criar documento</summary>

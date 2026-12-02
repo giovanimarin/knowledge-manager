@@ -102,18 +102,44 @@ resolve_access_context() {
   export KM_ACCESS_DEFAULT_ORG
 }
 
-setup() {
+initialize() {
+  local mode="$1" checkpoint expected
+  echo 'Verificando dependências e configuração'
   prerequisites
   initialize_env
-  compose build api web db
-  compose stop web worker api
+  compose config --quiet
+
+  if [[ "$mode" != start ]] ||
+    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1; then
+    echo 'Preparando imagens locais'
+    compose build api web db
+    compose stop web worker api
+  fi
+
+  echo 'Iniciando PostgreSQL e Redis'
   compose up -d --wait --no-build db redis
-  migrate
-  # Open only after SQL and object checks. A failed restore is never repaired by setup.
+  expected="$(find infra -maxdepth 1 -name 'v[0-9]*-up.sql' | wc -l | tr -d '[:space:]')"
+  checkpoint="$(db -Atq -c "SELECT to_regclass('km.migrations') IS NOT NULL")"
+  if [[ "$checkpoint" == t ]]; then
+    checkpoint="$(db -Atq -c 'SELECT count(*) FROM km.migrations')"
+  fi
+  if [[ "$checkpoint" != "$expected" ]]; then
+    compose stop web worker api
+  fi
+  echo 'Verificando compatibilidade e migrações'
+  if ! migrate >/dev/null; then
+    echo 'Migração interrompida. Confira a mensagem do PostgreSQL e a versão instalada antes de repetir make start.' >&2
+    return 1
+  fi
   storage verify-start
   resolve_access_context
+
+  echo 'Iniciando API, workers e interface'
   compose up -d --wait --no-build api worker web
+  diagnose
 }
+
+setup() { initialize setup; }
 
 upgrade() {
   local snapshot current_key next_key
@@ -277,8 +303,15 @@ case "$command" in
   setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
-    mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
-    trap 'rmdir "$lock"' EXIT
+    if command -v flock >/dev/null; then
+      exec 9>"$lock.flock"
+      flock -n 9 || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
+    else
+      mkdir "$lock" || { echo 'Outra operação está ativa para este projeto' >&2; exit 1; }
+      trap 'rmdir "$lock"' EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
+    fi
     ;;
 esac
 case "$command" in
@@ -287,11 +320,7 @@ case "$command" in
   diagnose) diagnose ;;
   bootstrap) bootstrap "$@" ;;
   workspace-grant) workspace_grant "$@" ;;
-  start)
-    compose up -d --wait --no-build db redis
-    resolve_access_context
-    compose up -d --wait --no-build
-    ;;
+  start) initialize start ;;
   stop) compose stop ;;
   status) compose ps --all ;;
   logs) compose logs --no-color "$@" ;;

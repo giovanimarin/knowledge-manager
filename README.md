@@ -139,3 +139,16 @@ if (!result.done || !result.response?.trim() || !(result.eval_count > 0)) proces
 console.log("Geração: " + result.eval_count + " tokens");
 '
 ```
+
+## Inicialização autossuficiente
+
+`make setup`, `make upgrade` e `make start` usam a mesma sequência de dependências, banco, migrações, validação de objetos, serviços e diagnóstico. `make start` cria imagens ausentes e reusa as existentes. Use `make upgrade` para trocar deliberadamente a versão da aplicação preservando uma cópia recuperável. O fluxo conserva as configurações e permissões da instalação.
+
+| Categoria | Operações |
+| --- | --- |
+| Inicialização | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface. |
+| Rotinas do worker | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote. |
+| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação. |
+| Manutenção excepcional | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
+
+Instalações antigas podem ter um administrador de identidade sem permissão de edição da Wiki. Abra Administração → Permissões para revisar os papéis e solicitar a concessão a alguém autorizado a delegar. Em instalações sem um delegador habilitado, o operador local deve autorizar explicitamente a recuperação auditada de acesso. A inicialização preserva essa divisão de responsabilidades.

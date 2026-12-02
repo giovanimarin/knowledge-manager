@@ -579,6 +579,9 @@ export function Identity() {
               <Wiki
                 key={credentials.sessionId}
                 token={credentials.accessToken}
+                onPermissions={
+                  profile.ssoAdmin ? () => setWorkspace("company") : undefined
+                }
               />
             ))}
         </>
@@ -676,10 +679,12 @@ export function Identity() {
             onChange={setWorkspace}
             admin={profile.ssoAdmin}
           />
-          {content}
+          <div className="km-stage" key={workspace}>
+            {content}
+          </div>
         </div>
       ) : (
-        content
+        <div className="km-entry-card">{content}</div>
       )}
       {!credentials && !challenge && (
         <>

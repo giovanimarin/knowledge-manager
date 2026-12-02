@@ -783,12 +783,19 @@ export function CompanyAdministration({
         </form>
       )}
       <h3 id="km-roles">Permissões</h3>
+      <p>
+        Para permitir um papel, você precisa ter autorização para delegar
+        todas as suas permissões. A concessão é registrada na auditoria.
+      </p>
       <form
         onSubmit={(event) =>
           submit(event, async (data) => {
             const [subjectKind, subjectId] = String(data.get("subject")).split(
               ":",
             );
+            await request("/mfa/step-up", "POST", {
+              code: data.get("authorizationCode"),
+            });
             await request("/grants", "POST", {
               [subjectKind + "Id"]: subjectId,
               roleId: data.get("role"),
@@ -838,6 +845,10 @@ export function CompanyAdministration({
             <option value="allow">Permitir</option>
             <option value="deny">Negar</option>
           </select>
+        </label>
+        <label>
+          Código do autenticador{" "}
+          <input name="authorizationCode" autoComplete="one-time-code" required />
         </label>
         <button disabled={busy}>Salvar permissão</button>
       </form>

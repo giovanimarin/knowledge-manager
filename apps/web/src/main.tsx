@@ -4,6 +4,7 @@ import "./styles.css";
 import "./design-system.css";
 import "./workspace-layout.css";
 import "./access-layout.css";
+import "./spatial-glass.css";
 import { ThemeControl } from "./theme-control";
 import { Identity } from "./identity";
 import { Brand } from "./access-design";
