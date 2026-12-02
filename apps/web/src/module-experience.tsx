@@ -203,7 +203,7 @@ export function ModuleLayout({
 }
 
 type Document = { id: string; title: string; updated_at?: string };
-type Source = { id: string; title: string; state?: string };
+type Source = { id: string; title: string; provider: string };
 export function ValueHome({
   token,
   admin,
@@ -345,7 +345,7 @@ export function ValueHome({
                     {sources.slice(0, 6).map((source) => (
                       <li key={source.id}>
                         {source.title}
-                        {source.state && <small>{source.state}</small>}
+                        <small>{source.provider}</small>
                       </li>
                     ))}
                   </ul>

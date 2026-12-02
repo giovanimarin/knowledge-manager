@@ -247,6 +247,14 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     await expect(
       page.getByRole("heading", { name: "Avisos e preferências" }),
     ).toBeVisible();
+    const notifications = page.getByRole("complementary", {
+      name: "Notificações",
+    });
+    await notifications.getByRole("button", { name: "Preferências" }).click();
+    await page.getByLabel("Frequência", { exact: true }).selectOption("weekly");
+    await page.getByRole("button", { name: "Salvar preferência" }).click();
+    await expect(page.getByText("Preferência salva.")).toBeVisible();
+    await capture(page, "notificacoes");
     await navigation.getByRole("button", { name: "Central de ajuda" }).click();
     const help = page.getByRole("dialog", { name: "Central de ajuda" });
     await help
@@ -262,6 +270,20 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     await page.keyboard.press("Escape");
     await expect(help).toBeHidden();
     expect(unexpected).toEqual([]);
+
+    await page.route(
+      /\/v1\/wiki\/pages$/,
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 },
+    );
+    await navigation.getByRole("button", { name: "Página inicial" }).click();
+    await expect(home.getByRole("alert")).toContainText(
+      "Alguns dados estão indisponíveis",
+    );
+    await home.getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(
+      home.getByRole("button", { name: /Arquitetura de sistemas/ }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }

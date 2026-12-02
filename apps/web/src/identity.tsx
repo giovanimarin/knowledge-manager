@@ -683,6 +683,29 @@ export function Identity() {
                     </button>
                   </section>
                 </div>
+              ) : pane === "quality" ? (
+                <div className="km-value-grid">
+                  <section>
+                    <h3>Evidências disponíveis</h3>
+                    <p>
+                      Consulte os perfis de indexação e os resultados de
+                      avaliação. A cobertura consolidada por espaço ainda está
+                      indisponível.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => choosePane("embeddings")}
+                    >
+                      Ver perfis de indexação
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => choosePane("evaluation")}
+                    >
+                      Ver avaliações
+                    </button>
+                  </section>
+                </div>
               ) : [
                   "internal",
                   "external",
