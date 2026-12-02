@@ -814,3 +814,15 @@ Configuração explícita do desafio MFA no login local por senha, preservação
 A prova usa as APIs reais do Compose descartável. A execução de navegador registra Biblioteca, Editor e Chat, com estados vazios e preenchidos, em 1440×900, 1920×1080 e celular, nos temas claro e escuro. Capturas e gravação são publicadas no artefato `fr-01e-v2` dos [checks do PR #33](https://github.com/giovanimarin/knowledge-manager/pull/33/checks).
 
 A etapa 2 aguarda o aceite visual explícito do proprietário. Os módulos restantes permanecem acessíveis pela barra global com as interfaces existentes. G4 e os pacotes em stand-by seguem conforme FR-01.
+
+#### FR-01E V2 — Etapa 2, descoberta e experiência de valor
+
+A barra global e os painéis contextuais da etapa 1 são a base aprovada. A página inicial usa a ordem real de atualização da Wiki e as fontes acessíveis ao administrador. Conhecimento separa Inteligência, Fontes e Configurações. A ajuda pesquisável em português descreve as operações disponíveis. A avaliação visual e de experiência permanece com o proprietário.
+
+| C9/U9 (PKG-13)                 | Dados disponíveis                                                                           | Delta reservado                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Lacunas e perguntas frequentes | Turnos, abstenções, feedback, documentos e citações já persistem nos pacotes de Chat e RAG. | Agregação por pergunta e espaço, autorização de cada amostra, anonimização e revisão humana.         |
+| Cobertura e qualidade          | Estado de fontes, perfis de indexação, avaliações de modelos e referências verificáveis.    | Índice versionado de saúde e cobertura por espaço, com denominadores, evidências e regras de acesso. |
+| Oportunidades de melhoria      | Publicação e revisão da Wiki, auditoria e feedback de conversas.                            | Achados e fila C9 com responsável, prazo, decisão e trilha de evidências.                            |
+
+As abas de Inteligência deixam explícita a indisponibilidade dos indicadores ainda sem implementação. A antecipação do PKG-13 exige autorização específica. Os pacotes comerciais permanecem em stand-by.

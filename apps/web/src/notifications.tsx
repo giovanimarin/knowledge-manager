@@ -116,3 +116,140 @@ export function Notifications({ request }: { request: Load }) {
     </section>
   );
 }
+
+type Preference = { category: string; enabled: boolean; cadence: string };
+export function NotificationPreferences({
+  request,
+}: {
+  request: <T>(
+    path: string,
+    method?: string,
+    data?: Record<string, unknown>,
+  ) => Promise<T>;
+}) {
+  const [rows, setRows] = useState<Preference[]>();
+  const [category, setCategory] = useState("publication");
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void request<Preference[]>("/notification-preferences").then(
+      (result) => {
+        if (active) setRows(result);
+      },
+      () => {
+        if (active) setError("Não foi possível carregar suas preferências.");
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [request, attempt]);
+  const current = rows?.find((item) => item.category === category);
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {status && <p role="status">{status}</p>}
+      {!rows &&
+        (error ? (
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setAttempt(attempt + 1);
+            }}
+          >
+            Tentar novamente
+          </button>
+        ) : (
+          <p className="km-skeleton" role="status">
+            Carregando preferências…
+          </p>
+        ))}
+      {rows && (
+        <form
+          key={
+            category + ":" + String(current?.enabled) + ":" + current?.cadence
+          }
+          onSubmit={(event) => {
+            event.preventDefault();
+            const fields = new FormData(event.currentTarget);
+            setBusy(true);
+            setError("");
+            setStatus("");
+            void request<Preference>(
+              "/notification-preferences/" + category,
+              "PUT",
+              {
+                enabled: fields.has("enabled"),
+                cadence: fields.get("cadence"),
+              },
+            )
+              .then(
+                (saved) => {
+                  setRows((previous) => [
+                    ...(previous ?? []).filter(
+                      (item) => item.category !== category,
+                    ),
+                    saved,
+                  ]);
+                  setStatus("Preferência salva.");
+                },
+                () =>
+                  setError(
+                    "Não foi possível salvar. Confira o acesso e tente novamente.",
+                  ),
+              )
+              .finally(() => setBusy(false));
+          }}
+        >
+          <label>
+            Tipo de aviso{" "}
+            <select
+              value={category}
+              disabled={busy}
+              onChange={(event) => {
+                setCategory(event.currentTarget.value);
+                setStatus("");
+                setError("");
+              }}
+            >
+              {Object.entries(labels).map(([id, label]) => (
+                <option value={id} key={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!current && <p>Você ainda não personalizou este tipo de aviso.</p>}
+          <label>
+            <input
+              name="enabled"
+              type="checkbox"
+              defaultChecked={current?.enabled ?? true}
+              disabled={busy}
+            />{" "}
+            Receber avisos
+          </label>
+          <label>
+            Frequência{" "}
+            <select
+              name="cadence"
+              defaultValue={current?.cadence ?? "immediate"}
+              disabled={busy}
+            >
+              <option value="immediate">Imediata</option>
+              <option value="daily">Diária</option>
+              <option value="weekly">Semanal</option>
+            </select>
+          </label>
+          <button className="km-primary-action" disabled={busy}>
+            Salvar preferência
+          </button>
+        </form>
+      )}
+    </>
+  );
+}

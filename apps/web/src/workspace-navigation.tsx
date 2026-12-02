@@ -8,6 +8,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Help } from "./module-experience";
 import { Brand } from "./access-design";
 import { ThemeControl } from "./theme-control";
 
@@ -32,7 +33,7 @@ const entries = [
 ] as const;
 
 export type Workspace =
-  (typeof entries)[number]["key"] | "notifications" | "account";
+  (typeof entries)[number]["key"] | "notifications" | "account" | "home";
 
 export function WorkspaceNavigation({
   current,
@@ -95,7 +96,13 @@ export function WorkspaceNavigation({
   return (
     <nav className="km-global-bar" aria-label="Área de trabalho">
       <div className="km-global-brand">
-        <Brand />
+        <button
+          type="button"
+          aria-label="Página inicial"
+          onClick={() => onChange("home")}
+        >
+          <Brand />
+        </button>
         <span title={organization}>{organization}</span>
       </div>
       <div className="km-module-tabs">
@@ -140,6 +147,7 @@ export function WorkspaceNavigation({
         >
           <Bell size={17} aria-hidden="true" />
         </button>
+        <Help />
         <ThemeControl />
         <button
           className="km-profile-button"

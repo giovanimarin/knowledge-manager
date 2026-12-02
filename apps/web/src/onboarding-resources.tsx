@@ -1,3 +1,4 @@
+import { TaskDrawer } from "./module-experience";
 import "./integration-layout.css";
 import { OnboardingOperations } from "./onboarding-operations";
 import { downloadFile } from "./wiki-transfer";
@@ -14,9 +15,11 @@ type Space = { id: string; title: string };
 export function OnboardingResources({
   request,
   mode = "knowledge",
+  view = "all",
 }: {
   request: Request;
   mode?: "knowledge" | "channels";
+  view?: string;
 }) {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [spaceStatus, setSpaceStatus] = useState("");
@@ -111,15 +114,129 @@ export function OnboardingResources({
     >
       {mode === "knowledge" ? (
         <div className="km-tool-grid">
+          {(view === "internal" || view === "all") && (
+            <TaskDrawer title="Nova fonte">
+              {status && <p role="status">{status}</p>}
+              {error && <p role="alert">{error}</p>}
+              <form
+                onSubmit={(event) =>
+                  void submit(event, "/ingestion/sources", "Fonte cadastrada.")
+                }
+              >
+                <h4>Fonte de conhecimento</h4>
+                <label>
+                  Espaço
+                  <select
+                    name="spaceId"
+                    required
+                    disabled={!spaces.length || busy}
+                  >
+                    {spaces.map((space) => (
+                      <option key={space.id} value={space.id}>
+                        {space.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {spaceStatus && <p role="status">{spaceStatus}</p>}
+                <label>
+                  Nome da fonte
+                  <input name="title" maxLength={160} required />
+                </label>
+                <button disabled={!spaces.length || busy}>
+                  Cadastrar fonte
+                </button>
+              </form>
+            </TaskDrawer>
+          )}
+          {(view === "models" || view === "all") && (
+            <TaskDrawer title="Novo perfil de IA">
+              {status && <p role="status">{status}</p>}
+              {error && <p role="alert">{error}</p>}
+              <form
+                onSubmit={(event) =>
+                  void submit(
+                    event,
+                    "/provider-profiles",
+                    "Perfil salvo em rascunho.",
+                    {
+                      provider: "ollama",
+                      scope: "tenant",
+                    },
+                  )
+                }
+              >
+                <h4>Modelo local de IA</h4>
+                <label>
+                  Nome do modelo Ollama
+                  <input
+                    name="model"
+                    maxLength={120}
+                    placeholder="Ex.: qwen2.5:1.5b"
+                    required
+                  />
+                </label>
+                <button disabled={busy}>Criar perfil</button>
+              </form>
+            </TaskDrawer>
+          )}
+        </div>
+      ) : (
+        <TaskDrawer title="Nova instalação">
+          {status && <p role="status">{status}</p>}
+          {error && <p role="alert">{error}</p>}
           <form
             onSubmit={(event) =>
-              void submit(event, "/ingestion/sources", "Fonte cadastrada.")
+              void submit(
+                event,
+                "/installations",
+                "Instalação salva desativada.",
+              )
             }
           >
-            <h4>Fonte de conhecimento</h4>
+            <h4>Canal</h4>
             <label>
-              Espaço
-              <select name="spaceId" required disabled={!spaces.length || busy}>
+              Provedor
+              <select name="provider">
+                <option value="whatsapp">WhatsApp</option>
+                <option value="teams">Microsoft Teams</option>
+              </select>
+            </label>
+            <label>
+              Nome da instalação
+              <input name="name" maxLength={160} required />
+            </label>
+            <label>
+              Credencial da instalação em JSON
+              <input
+                type="password"
+                name="credential"
+                autoComplete="new-password"
+                maxLength={8192}
+                required
+              />
+            </label>
+            <button disabled={busy}>Cadastrar canal</button>
+          </form>
+        </TaskDrawer>
+      )}
+
+      <OnboardingOperations
+        request={request}
+        revision={revision}
+        mode={mode}
+        view={view}
+      />
+      {mode === "knowledge" &&
+        view === "internal" &&
+        trial &&
+        spaces.length > 0 && (
+          <form onSubmit={(event) => void exportSpace(event)}>
+            <h4>Exportar documentos do trial</h4>
+            <p>O ZIP inclui os documentos e anexos acessíveis do espaço.</p>
+            <label>
+              Espaço para exportar
+              <select name="spaceId" required disabled={busy}>
                 {spaces.map((space) => (
                   <option key={space.id} value={space.id}>
                     {space.title}
@@ -127,84 +244,9 @@ export function OnboardingResources({
                 ))}
               </select>
             </label>
-            {spaceStatus && <p role="status">{spaceStatus}</p>}
-            <label>
-              Nome da fonte
-              <input name="title" maxLength={160} required />
-            </label>
-            <button disabled={!spaces.length || busy}>Cadastrar fonte</button>
+            <button disabled={busy}>Baixar ZIP de documentos</button>
           </form>
-          <form
-            onSubmit={(event) =>
-              void submit(
-                event,
-                "/provider-profiles",
-                "Perfil salvo em rascunho.",
-                {
-                  provider: "ollama",
-                  scope: "tenant",
-                },
-              )
-            }
-          >
-            <h4>Modelo local de IA</h4>
-            <label>
-              Nome do modelo Ollama
-              <input name="model" maxLength={120} required />
-            </label>
-            <button disabled={busy}>Criar perfil</button>
-          </form>
-        </div>
-      ) : (
-        <form
-          onSubmit={(event) =>
-            void submit(event, "/installations", "Instalação salva desativada.")
-          }
-        >
-          <h4>Canal</h4>
-          <label>
-            Provedor
-            <select name="provider">
-              <option value="whatsapp">WhatsApp</option>
-              <option value="teams">Microsoft Teams</option>
-            </select>
-          </label>
-          <label>
-            Nome da instalação
-            <input name="name" maxLength={160} required />
-          </label>
-          <label>
-            Credencial da instalação em JSON
-            <input
-              type="password"
-              name="credential"
-              autoComplete="new-password"
-              maxLength={8192}
-              required
-            />
-          </label>
-          <button disabled={busy}>Cadastrar canal</button>
-        </form>
-      )}
-
-      <OnboardingOperations request={request} revision={revision} mode={mode} />
-      {mode === "knowledge" && trial && spaces.length > 0 && (
-        <form onSubmit={(event) => void exportSpace(event)}>
-          <h4>Exportar documentos do trial</h4>
-          <p>O ZIP inclui os documentos e anexos acessíveis do espaço.</p>
-          <label>
-            Espaço para exportar
-            <select name="spaceId" required disabled={busy}>
-              {spaces.map((space) => (
-                <option key={space.id} value={space.id}>
-                  {space.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button disabled={busy}>Baixar ZIP de documentos</button>
-        </form>
-      )}
+        )}
       {status && <p role="status">{status}</p>}
       {error && <p role="alert">{error}</p>}
     </section>

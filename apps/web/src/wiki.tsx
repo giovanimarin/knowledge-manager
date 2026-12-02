@@ -134,10 +134,12 @@ export function Wiki({
   token,
   onPermissions,
   shelfKey,
+  initialDocument,
 }: {
   token: string;
   onPermissions?: () => void;
   shelfKey: string;
+  initialDocument?: string;
 }) {
   const [spaces, setSpaces] = useState<Space[]>([]);
   const [pages, setPages] = useState<Summary[]>([]);
@@ -240,6 +242,10 @@ export function Wiki({
     setAttachments(attachments);
     setRelations(relations);
   }
+  useEffect(() => {
+    if (initialDocument) attempt(() => open(initialDocument));
+  }, [initialDocument]);
+
   function submit(
     event: FormEvent<HTMLFormElement>,
     action: (form: FormData) => Promise<void>,

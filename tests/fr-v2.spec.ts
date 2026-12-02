@@ -40,7 +40,7 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
 }) => {
   test.skip(!fixture, "Requer autenticação do laboratório descartável");
   if (!fixture || !baseURL) throw new Error("Fixture ou origem ausente");
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   mkdirSync(output, { recursive: true });
   const { tenant, email, password } = JSON.parse(readFileSync(fixture, "utf8"));
   const context = await browser.newContext({
@@ -201,6 +201,66 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     await expect(
       chat.getByRole("complementary", { name: "Fonte verificada" }),
     ).toBeVisible();
+    await navigation.getByRole("button", { name: "Página inicial" }).click();
+    const home = page.getByRole("region", { name: "Início", exact: true });
+    await expect(home.getByRole("heading", { name: /Olá/ })).toBeVisible();
+    await expect(
+      home.getByRole("button", { name: /Arquitetura de sistemas/ }),
+    ).toBeVisible();
+    await capture(page, "inicio");
+    await home.getByRole("button", { name: /Arquitetura de sistemas/ }).click();
+    await expect(wiki.getByRole("article")).toContainText(
+      "Arquitetura de sistemas",
+    );
+
+    await navigation.getByRole("button", { name: "Conhecimento" }).click();
+    const knowledge = page.getByRole("complementary", { name: "Conhecimento" });
+    await knowledge
+      .getByRole("button", { name: "Lacunas de conhecimento" })
+      .click();
+    await expect(
+      page.getByText("Indicadores ainda indisponíveis"),
+    ).toBeVisible();
+    await knowledge
+      .getByRole("button", { name: "Embeddings", exact: true })
+      .click();
+    await expect(page.getByText("Carregando perfis…")).toBeHidden();
+    await capture(page, "conhecimento");
+    await navigation.getByRole("button", { name: "Canais" }).click();
+    await expect(
+      page.getByRole("region", { name: "Vínculos pessoais" }),
+    ).toBeVisible();
+    await capture(page, "canais");
+    await navigation.getByRole("button", { name: "Administração" }).click();
+    const company = page.getByRole("complementary", { name: "Administração" });
+    await company.getByRole("button", { name: "Segurança" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Política de acesso" }),
+    ).toBeVisible();
+    await capture(page, "administracao");
+    await navigation.getByRole("button", { name: "Minha conta" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Perfil", exact: true }),
+    ).toBeVisible();
+    await capture(page, "conta");
+    await navigation.getByRole("button", { name: "Notificações" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Avisos e preferências" }),
+    ).toBeVisible();
+    await navigation.getByRole("button", { name: "Central de ajuda" }).click();
+    const help = page.getByRole("dialog", { name: "Central de ajuda" });
+    await help
+      .getByRole("textbox", { name: "Buscar na ajuda" })
+      .fill("citacoes");
+    await expect(help.getByText("Citações", { exact: true })).toBeVisible();
+    await help.getByText("Citações", { exact: true }).click();
+    await expect(help.getByText(/trecho e a versão/)).toBeVisible();
+    await page.screenshot({
+      path: output + "/ajuda.png",
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+    await expect(help).toBeHidden();
     expect(unexpected).toEqual([]);
   } finally {
     await context.close();
