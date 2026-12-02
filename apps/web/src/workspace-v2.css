@@ -595,3 +595,125 @@
     justify-content: space-around;
   }
 }
+
+.km-view-actions,
+.km-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.km-view-actions button,
+.km-composer-actions :is(summary, .km-attachment-action, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 34px;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--km-selection);
+  color: var(--km-ink);
+  font-size: 0.76rem;
+}
+
+.chat-content .chat-compose {
+  margin-block-start: auto;
+  padding: 9px;
+  gap: 4px;
+}
+
+.chat-content .chat-compose textarea {
+  min-block-size: 3.25rem;
+  padding: 6px 8px;
+  font-size: 0.9rem;
+}
+
+.km-composer-actions {
+  inline-size: 100%;
+}
+
+.km-stage .km-composer-options {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+.km-composer-options summary::-webkit-details-marker {
+  display: none;
+}
+
+.km-composer-menu {
+  position: absolute;
+  z-index: 2;
+  inset: auto auto calc(100% + 8px) 0;
+  display: grid;
+  gap: 8px;
+  min-inline-size: min(16rem, 70vw);
+  padding: 11px;
+  border: 1px solid var(--km-hairline);
+  border-radius: 12px;
+  background: var(--km-surface);
+  box-shadow: var(--km-elevation);
+}
+
+.km-composer-actions .km-attachment-action {
+  position: relative;
+  cursor: pointer;
+}
+
+.km-attachment-action:has(input:focus-visible) {
+  outline: 2px solid var(--km-focus);
+}
+
+.km-composer-actions .km-composer-send {
+  margin-inline-start: auto;
+  background: var(--km-accent);
+  color: var(--km-on-accent);
+}
+
+@media (max-width: 680px) {
+  .km-workspace {
+    --km-top: 84px;
+  }
+
+  .km-global-bar {
+    flex-wrap: wrap;
+  }
+
+  .km-global-brand > span:last-child {
+    display: block;
+    max-inline-size: 13ch;
+  }
+
+  .km-module-tabs {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-around;
+  }
+
+  .km-view-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.km-context .km-context-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.km-context .km-inline-search {
+  inline-size: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+.km-action-drawer :is(input, select):not([type="checkbox"], [type="radio"]),
+.km-action-drawer button {
+  min-block-size: 34px;
+  padding-block: 5px;
+  font-size: 0.83rem;
+}

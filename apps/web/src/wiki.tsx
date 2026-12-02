@@ -166,6 +166,7 @@ export function Wiki({
   >([]);
   const [showTrash, setShowTrash] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   const [drawer, setDrawer] = useState<"Comentários" | "Anexos" | "Relações">();
 
   const [preview, setPreview] = useState<string>();
@@ -353,7 +354,7 @@ export function Wiki({
       <h2 id="wiki-title" className="km-visually-hidden">
         Wiki
       </h2>
-      {error && <p role="alert">{error}</p>}
+      {error && !creatingSpace && !drawer && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <div className="km-wiki-layout">
         <ContextRail title="Biblioteca">
@@ -373,34 +374,32 @@ export function Wiki({
               <Clock3 size={15} aria-hidden="true" /> Recentes
             </button>
           </div>
-          <form onSubmit={(event) => submit(event, async () => browse())}>
+          <form
+            className="km-context-search"
+            onSubmit={(event) =>
+              submit(event, async () => {
+                setShelf("library");
+                opened.current++;
+                setCurrent(undefined);
+                await browse();
+              })
+            }
+          >
             <label>
-              Espaço{" "}
-              <select
-                aria-label="Espaço"
-                value={space}
-                onChange={(event) => {
-                  changeShelf("library", event.target.value);
-                }}
-              >
-                <option value="">Todos os espaços</option>
-                {spaces.map((space) => (
-                  <option key={space.id} value={space.id}>
-                    {space.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Buscar documentos{" "}
+              <span className="km-visually-hidden">Buscar documentos</span>
               <input
                 id="km-wiki-search"
+                placeholder="Buscar na Wiki"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <button className="km-inline-search">
-              <Search size={15} aria-hidden="true" /> Buscar
+            <button
+              className="km-inline-search"
+              aria-label="Buscar"
+              title="Buscar"
+            >
+              <Search size={15} aria-hidden="true" />
             </button>
           </form>
           <p className="km-rail-label">Espaços</p>
@@ -477,16 +476,27 @@ export function Wiki({
                 </p>
               )}
             </div>
-            <button
-              onClick={() =>
-                attempt(async () => {
-                  setTrash(await call("/trash"));
-                  setShowTrash(true);
-                })
-              }
-            >
-              Abrir lixeira
-            </button>
+            <div className="km-view-actions">
+              {(space || current) && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setTransferOpen(true)}
+                >
+                  Importação e exportação
+                </button>
+              )}
+              <button
+                onClick={() =>
+                  attempt(async () => {
+                    setTrash(await call("/trash"));
+                    setShowTrash(true);
+                  })
+                }
+              >
+                Abrir lixeira
+              </button>
+            </div>
           </header>
           {showTrash && (
             <section aria-label="Lixeira">
@@ -562,6 +572,7 @@ export function Wiki({
               title="Novo espaço"
               onClose={() => setCreatingSpace(false)}
             >
+              {error && <p role="alert">{error}</p>}
               <form
                 onSubmit={(event) => {
                   submit(event, async (form) => {
@@ -1148,13 +1159,18 @@ export function Wiki({
               )}
             </article>
           )}
-          {(space || current) && (
-            <WikiTransfer
-              call={call}
-              spaceId={space}
-              pageId={current?.id}
-              refresh={() => browse()}
-            />
+          {transferOpen && (space || current) && (
+            <ActionDrawer
+              title="Importação e exportação"
+              onClose={() => setTransferOpen(false)}
+            >
+              <WikiTransfer
+                call={call}
+                spaceId={space}
+                pageId={current?.id}
+                refresh={() => browse()}
+              />
+            </ActionDrawer>
           )}
         </div>
       </div>

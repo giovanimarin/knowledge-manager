@@ -59,7 +59,12 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     const unexpected: string[] = [];
     page.on("pageerror", (error) => unexpected.push(error.message));
     page.on("console", (message) => {
-      if (message.type() === "error") unexpected.push(message.text());
+      if (message.type() === "error")
+        unexpected.push(
+          new URL(message.location().url || baseURL).pathname +
+            " " +
+            message.text(),
+        );
     });
     page.on("requestfailed", (request) => {
       const reason = request.failure()?.errorText;
@@ -187,7 +192,15 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     await expect(
       chat.getByText("Como a plataforma organiza as permissões?"),
     ).toBeVisible();
+    const citation = chat
+      .getByRole("button", { name: "Fonte 1", exact: true })
+      .first();
+    await expect(citation).toBeVisible();
     await capture(page, "chat-preenchido");
+    await citation.click();
+    await expect(
+      chat.getByRole("complementary", { name: "Fonte verificada" }),
+    ).toBeVisible();
     expect(unexpected).toEqual([]);
   } finally {
     await context.close();

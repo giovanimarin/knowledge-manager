@@ -26,7 +26,14 @@ const layers = {
     "reflect-metadata",
   ]),
   "apps/worker": new Set([...entrypoints, "fflate", "saxes", "unpdf"]),
-  "apps/web": new Set(["react", "react-dom/client", "yjs", "mermaid"]),
+  "apps/web": new Set([
+    "react",
+    "react-dom/client",
+    "yjs",
+    "mermaid",
+    "@fontsource-variable/inter",
+    "lucide-react",
+  ]),
   "packages/foundation": new Set([
     "@opentelemetry/api",
     "@opentelemetry/exporter-trace-otlp-http",

@@ -1,4 +1,4 @@
-import { MessageCircle, Plus, Search } from "lucide-react";
+import { MessageCircle, Paperclip, Plus, Search, Send } from "lucide-react";
 import { ContextRail } from "./context-rail";
 import "./chat-layout.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -977,8 +977,10 @@ export function ChatWeb({ token }: { token: string }) {
                     </p>
                   )}
                   <label>
-                    Mensagem{" "}
+                    <span className="km-visually-hidden">Mensagem</span>
                     <textarea
+                      rows={2}
+                      placeholder="Pergunte sobre o conhecimento da empresa"
                       value={message}
                       maxLength={1000}
                       onChange={(event) => {
@@ -988,117 +990,128 @@ export function ChatWeb({ token }: { token: string }) {
                       required
                     />
                   </label>
-                  <details>
-                    <summary>Opções de recuperação</summary>
-                    {models.some((model) => model.allows_general) && (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={answerMode === "general"}
-                          onChange={(event) => {
-                            pending.current = null;
-                            setAnswerMode(
-                              event.currentTarget.checked
-                                ? "general"
-                                : "corporate",
-                            );
-                          }}
-                        />{" "}
-                        Complemento geral local
-                      </label>
-                    )}
+                  <div className="km-composer-actions">
+                    <details className="km-composer-options">
+                      <summary>Opções de recuperação</summary>
+                      <div className="km-composer-menu">
+                        {models.some((model) => model.allows_general) && (
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={answerMode === "general"}
+                              onChange={(event) => {
+                                pending.current = null;
+                                setAnswerMode(
+                                  event.currentTarget.checked
+                                    ? "general"
+                                    : "corporate",
+                                );
+                              }}
+                            />{" "}
+                            Complemento geral local
+                          </label>
+                        )}
 
-                    {models.length > 0 && (
-                      <label>
-                        Modelo{" "}
-                        <select
-                          value={modelRevision}
-                          onChange={(event) => {
-                            pending.current = null;
-                            setModelRevision(event.currentTarget.value);
-                          }}
-                        >
-                          <option value="">Padrão do escopo</option>
-                          {models.map((model) => (
-                            <option key={model.id} value={model.id}>
-                              {model.model} ({model.provider})
+                        {models.length > 0 && (
+                          <label>
+                            Modelo{" "}
+                            <select
+                              value={modelRevision}
+                              onChange={(event) => {
+                                pending.current = null;
+                                setModelRevision(event.currentTarget.value);
+                              }}
+                            >
+                              <option value="">Padrão do escopo</option>
+                              {models.map((model) => (
+                                <option key={model.id} value={model.id}>
+                                  {model.model} ({model.provider})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+
+                        <label>
+                          Espaço{" "}
+                          <select
+                            value={scope}
+                            onChange={(event) => {
+                              pending.current = null;
+                              setScope(event.currentTarget.value);
+                            }}
+                          >
+                            <option value="">
+                              Todos os espaços autorizados
                             </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-
-                    <label>
-                      Espaço{" "}
-                      <select
-                        value={scope}
+                            {spaces.map((space) => (
+                              <option key={space.id} value={space.id}>
+                                {space.title}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Modo{" "}
+                          <select
+                            value={mode}
+                            onChange={(event) => {
+                              pending.current = null;
+                              setMode(event.currentTarget.value);
+                            }}
+                          >
+                            <option value="hybrid">Híbrido</option>
+                            <option value="lexical">Lexical</option>
+                            <option value="semantic">Semântico</option>
+                          </select>
+                        </label>
+                      </div>
+                    </details>
+                    <label className="km-attachment-action">
+                      <Paperclip size={16} aria-hidden="true" />
+                      Anexar arquivo
+                      <input
+                        className="km-visually-hidden"
+                        type="file"
+                        accept=".txt,.md,.csv,.pdf,.docx"
+                        multiple
                         onChange={(event) => {
                           pending.current = null;
-                          setScope(event.currentTarget.value);
-                        }}
-                      >
-                        <option value="">Todos os espaços autorizados</option>
-                        {spaces.map((space) => (
-                          <option key={space.id} value={space.id}>
-                            {space.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Modo{" "}
-                      <select
-                        value={mode}
-                        onChange={(event) => {
-                          pending.current = null;
-                          setMode(event.currentTarget.value);
-                        }}
-                      >
-                        <option value="hybrid">Híbrido</option>
-                        <option value="lexical">Lexical</option>
-                        <option value="semantic">Semântico</option>
-                      </select>
-                    </label>
-                  </details>
-                  <label>
-                    Anexar arquivo{" "}
-                    <input
-                      type="file"
-                      accept=".txt,.md,.csv,.pdf,.docx"
-                      multiple
-                      onChange={(event) => {
-                        pending.current = null;
-                        setFiles(
-                          Array.from(event.currentTarget.files ?? []).slice(
-                            0,
-                            3,
-                          ),
-                        );
-                      }}
-                    />
-                  </label>
-                  {!!files.length && (
-                    <p>{files.map((file) => file.name).join(", ")}</p>
-                  )}
-                  <button disabled={busy || !!active || !message.trim()}>
-                    Enviar mensagem
-                  </button>
-                  {active && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void act(async () => {
-                          await call(
-                            token,
-                            "/turns/" + active + "/generation",
-                            "DELETE",
+                          setFiles(
+                            Array.from(event.currentTarget.files ?? []).slice(
+                              0,
+                              3,
+                            ),
                           );
-                        })
-                      }
+                        }}
+                      />
+                    </label>
+                    {!!files.length && (
+                      <p>{files.map((file) => file.name).join(", ")}</p>
+                    )}
+                    <button
+                      className="km-composer-send"
+                      disabled={busy || !!active || !message.trim()}
                     >
-                      Cancelar geração
+                      <Send size={16} aria-hidden="true" /> Enviar mensagem
                     </button>
-                  )}
+                    {active && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void act(async () => {
+                            await call(
+                              token,
+                              "/turns/" + active + "/generation",
+                              "DELETE",
+                            );
+                          })
+                        }
+                      >
+                        Cancelar geração
+                      </button>
+                    )}
+                  </div>
                 </form>
               )}
             </>

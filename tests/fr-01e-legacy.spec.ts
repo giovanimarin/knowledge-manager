@@ -50,6 +50,8 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
         page.getByRole("heading", { name: "Wiki", exact: true }),
       ).toBeVisible();
 
+      if (variant === "mobile")
+        await page.getByRole("button", { name: "Expandir painel" }).click();
       const appearanceName = variant + "-" + appearance;
       if (!granted) {
         await expect(
@@ -92,9 +94,7 @@ test("Wiki em uma instalação legada atualizada", async ({ browser }) => {
           .getByRole("button", { name: "Criar espaço", exact: true })
           .click();
         expect((await created).ok()).toBe(true);
-        await page
-          .getByLabel("Espaço", { exact: true })
-          .selectOption({ label: title });
+        await page.getByRole("button", { name: title, exact: true }).click();
         const documentAction = page
           .locator("summary")
           .filter({ hasText: /^Criar documento$/ });

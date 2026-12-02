@@ -100,31 +100,49 @@ test("U4 imports a draft, exposes export losses and denies another space", async
   page,
 }) => {
   const { wiki, hiddenSpace } = await login(page);
-  await expect(wiki.getByRole("option", { name: "Pesquisa" })).toHaveCount(0);
-  await wiki
-    .getByLabel("Espaço", { exact: true })
-    .selectOption({ label: "Operações" });
-  await wiki.getByLabel("Formato de importação").selectOption("html");
-  await wiki.getByLabel("Arquivo de importação").setInputFiles({
+  await expect(
+    wiki.getByRole("button", { name: "Pesquisa", exact: true }),
+  ).toHaveCount(0);
+  await wiki.getByRole("button", { name: "Operações", exact: true }).click();
+  const openTransfer = () =>
+    wiki.getByRole("button", { name: "Importação e exportação" }).click();
+  const transfer = page.getByRole("dialog", {
+    name: "Importação e exportação",
+  });
+  const closeTransfer = () =>
+    transfer.getByRole("button", { name: "Fechar painel de ações" }).click();
+  await openTransfer();
+  await transfer.getByLabel("Formato de importação").selectOption("html");
+  await transfer.getByLabel("Arquivo de importação").setInputFiles({
     name: "Guia-browser.html",
     mimeType: "text/html",
     buffer: Buffer.from(
       "<h1>Exemplo</h1><p>Café e ação</p><script>não renderizar</script>",
     ),
   });
-  await wiki.getByRole("button", { name: "Importar arquivo" }).click();
-  await expect(wiki.getByRole("status")).toHaveText(
+  await transfer.getByRole("button", { name: "Importar arquivo" }).click();
+  await expect(transfer.getByRole("status")).toHaveText(
     "Importação concluída como rascunho.",
   );
+  await closeTransfer();
   await wiki.getByRole("button", { name: "Guia-browser", exact: true }).click();
   await expect(wiki.getByRole("article")).toContainText("Café e ação");
   await expect(wiki.getByRole("article")).not.toContainText("não renderizar");
-  await wiki.getByLabel("Formato de exportação").selectOption("word");
-  await wiki.getByRole("button", { name: "Exportar documento" }).click();
-  await expect(wiki.getByRole("status")).toHaveText("Exportação concluída.");
+  await openTransfer();
+  await transfer.getByLabel("Formato de exportação").selectOption("word");
+  await transfer.getByRole("button", { name: "Exportar documento" }).click();
+  await expect(transfer.getByRole("status")).toHaveText(
+    "Exportação concluída.",
+  );
   const download = page.waitForEvent("download");
-  await wiki.getByRole("button", { name: /Baixar .*\.docx$/ }).click();
+  await transfer.getByRole("button", { name: /Baixar .*\.docx$/ }).click();
   await expect((await download).suggestedFilename()).toMatch(/\.docx$/);
+  await transfer.getByLabel("Formato de importação").selectOption("html");
+  await transfer.getByLabel("Arquivo de importação").setInputFiles({
+    name: "Bloqueado.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<p>Conteúdo de teste</p>"),
+  });
   await page.route(
     "**/v1/wiki/import-jobs",
     (route) =>
@@ -136,10 +154,11 @@ test("U4 imports a draft, exposes export losses and denies another space", async
       }),
     { times: 1 },
   );
-  await wiki.getByRole("button", { name: "Importar arquivo" }).click();
-  await expect(wiki.getByRole("alert")).toHaveText(
+  await transfer.getByRole("button", { name: "Importar arquivo" }).click();
+  await expect(transfer.getByRole("alert")).toHaveText(
     "Operação indisponível para este acesso.",
   );
+  await closeTransfer();
   page.once("dialog", (dialog) => void dialog.accept());
   await wiki
     .getByRole("button", { name: "Mover documento para a lixeira" })
@@ -162,6 +181,7 @@ test("U5 starts a chat on mobile and reopens the persisted turn", async ({
   await login(page);
   await page.getByRole("button", { name: "Chat web", exact: true }).click();
   const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
+  await chat.getByRole("button", { name: "Expandir painel" }).click();
   await chat.getByRole("button", { name: "Nova conversa" }).click();
   await chat.getByLabel("Mensagem").fill("pergunta sintética de chat");
   await chat.getByRole("button", { name: "Enviar mensagem" }).click();
@@ -173,6 +193,7 @@ test("U5 starts a chat on mobile and reopens the persisted turn", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Wiki", exact: true }).click();
   await page.getByRole("button", { name: "Chat web", exact: true }).click();
+  await chat.getByRole("button", { name: "Expandir painel" }).click();
   await chat
     .getByRole("complementary", { name: "Histórico de conversas" })
     .getByRole("list")
@@ -211,10 +232,7 @@ test("FR-01A creates a space, edits and publishes a searchable page", async ({
   await wiki.getByRole("button", { name: "Criar espaço", exact: true }).click();
   expect((await creation).ok()).toBe(true);
   await login(page, true);
-  await expect(wiki.getByRole("option", { name: title })).toBeAttached();
-  await wiki
-    .getByLabel("Espaço", { exact: true })
-    .selectOption({ label: title });
+  await wiki.getByRole("button", { name: title, exact: true }).click();
   await wiki.getByText("Criar documento", { exact: true }).first().click();
   await wiki.getByLabel("Título", { exact: true }).fill("Documento FR inicial");
   await wiki
@@ -304,6 +322,8 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
         fullPage: true,
       });
       await page.getByRole("button", { name: "Chat web", exact: true }).click();
+      if (size === "mobile")
+        await chat.getByRole("button", { name: "Expandir painel" }).click();
       await expect(
         chat.getByRole("complementary", { name: "Histórico de conversas" }),
       ).toBeVisible();

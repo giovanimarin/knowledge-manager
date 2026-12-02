@@ -1,5 +1,5 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export function ContextRail({
   title,
@@ -9,7 +9,16 @@ export function ContextRail({
   children: ReactNode;
 }) {
   const id = useId();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => matchMedia("(max-width: 680px)").matches,
+  );
+  useEffect(() => {
+    const viewport = matchMedia("(max-width: 680px)");
+    const synchronize = (event: MediaQueryListEvent) =>
+      setCollapsed(event.matches);
+    viewport.addEventListener("change", synchronize);
+    return () => viewport.removeEventListener("change", synchronize);
+  }, []);
   const [width, setWidth] = useState(244);
   const initial = useRef<{ x: number; width: number } | null>(null);
   const adjust = (next: number) =>
