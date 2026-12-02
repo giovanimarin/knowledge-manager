@@ -33,7 +33,11 @@ const entries = [
 ] as const;
 
 export type Workspace =
-  (typeof entries)[number]["key"] | "notifications" | "account" | "home";
+  | (typeof entries)[number]["key"]
+  | "notifications"
+  | "account"
+  | "home"
+  | "platform";
 
 export function WorkspaceNavigation({
   current,
@@ -181,7 +185,25 @@ export function WorkspaceNavigation({
         >
           <Bell size={17} aria-hidden="true" />
         </ActionButton>
-        <Help />
+        <Help
+          initial={
+            current === "wiki"
+              ? "Espaços"
+              : current === "chat"
+                ? "Citações"
+                : current === "knowledge"
+                  ? "Fontes"
+                  : current === "channels"
+                    ? "Canais"
+                    : current === "company" || current === "platform"
+                      ? "Permissões"
+                      : current === "notifications"
+                        ? "Notificações"
+                        : current === "account"
+                          ? "Conta e acesso"
+                          : ""
+          }
+        />
         <ThemeControl />
         <button
           className="km-profile-button"

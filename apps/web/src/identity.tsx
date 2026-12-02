@@ -87,9 +87,11 @@ async function refreshBrowserSession(): Promise<Credentials | null> {
 }
 
 export function Identity() {
-  const [workspace, setWorkspace] = useState<Workspace>(() =>
-    new URLSearchParams(location.search).has("chat") ? "chat" : "wiki",
-  );
+  const [workspace, setWorkspace] = useState<Workspace>(() => {
+    const route = new URLSearchParams(location.search);
+    if (route.has("plataforma")) return "platform";
+    return route.has("chat") ? "chat" : "wiki";
+  });
   const [selectedPane, setSelectedPane] = useState<{
     module: Workspace;
     id: string;
@@ -291,6 +293,7 @@ export function Identity() {
     knowledge: "Conhecimento",
     channels: "Canais",
     company: "Administração",
+    platform: "Plataforma",
     account: "Minha conta",
     notifications: "Notificações",
   } as const;
@@ -631,6 +634,12 @@ export function Identity() {
               )}
             </div>
           </div>
+          {!onboarding && workspace === "platform" && (
+            <PlatformAdministration
+              request={adminRequest}
+              key={credentials.sessionId}
+            />
+          )}
           {!onboarding && workspace === "home" && (
             <ValueHome
               token={credentials.accessToken}
@@ -779,6 +788,7 @@ export function Identity() {
             workspace !== "knowledge" &&
             workspace !== "channels" &&
             workspace !== "home" &&
+            workspace !== "platform" &&
             (workspace === "company" && profile.ssoAdmin ? (
               <CompanyAdministration
                 pane={pane}
@@ -888,14 +898,6 @@ export function Identity() {
     );
   return (
     <main className={onboarding ? "km-entry km-entry-v2" : "km-workspace"}>
-      {credentials &&
-        !onboarding &&
-        new URLSearchParams(location.search).has("plataforma") && (
-          <PlatformAdministration
-            request={adminRequest}
-            key={credentials.sessionId}
-          />
-        )}
       {onboarding && (
         <header className="km-header">
           <ThemeControl />

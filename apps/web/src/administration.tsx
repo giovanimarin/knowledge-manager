@@ -354,33 +354,37 @@ export function PlatformAdministration({ request }: { request: Request }) {
           ))}
         </ul>
       </details>
-      <form onSubmit={(event) => void provision(event)}>
-        <fieldset disabled={busy}>
-          <legend>Provisionar empresa</legend>
-          <label>
-            Empresa <input name="company" required maxLength={160} />
-          </label>
-          <label>
-            Responsável <input name="owner" required maxLength={160} />
-          </label>
-          <label>
-            E-mail de convite <input type="email" name="email" required />
-          </label>
-          <label>
-            Plano{" "}
-            <select name="plan">
-              <option value="trial">
-                Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
-              </option>
-              <option value="standard">Padrão</option>
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" required /> Registrar termos versão v1
-          </label>
-          <button>Provisionar e gerar convite</button>
-        </fieldset>
-      </form>
+      <TaskDrawer title="Provisionar empresa">
+        {error && <p role="alert">{error}</p>}
+        <form onSubmit={(event) => void provision(event)}>
+          <fieldset disabled={busy}>
+            <legend>Provisionar empresa</legend>
+            <label>
+              Empresa <input name="company" required maxLength={160} />
+            </label>
+            <label>
+              Responsável <input name="owner" required maxLength={160} />
+            </label>
+            <label>
+              E-mail de convite <input type="email" name="email" required />
+            </label>
+            <label>
+              Plano{" "}
+              <select name="plan">
+                <option value="trial">
+                  Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
+                </option>
+                <option value="standard">Padrão</option>
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" required /> Registrar termos versão v1
+            </label>
+            <button>Provisionar e gerar convite</button>
+          </fieldset>
+        </form>{" "}
+      </TaskDrawer>
+
       {invitation && (
         <label>
           Link de onboarding <input readOnly value={invitation} />

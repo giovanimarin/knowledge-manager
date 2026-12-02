@@ -544,6 +544,14 @@ export const modulePanes = {
       description: "Gerencie o vínculo com o provedor corporativo.",
     },
   ],
+  platform: [
+    {
+      id: "companies",
+      title: "Empresas e operações",
+      description:
+        "Consulte empresas, auditoria e solicitações conforme a autorização de plataforma.",
+    },
+  ],
   notifications: [
     {
       id: "inbox",
