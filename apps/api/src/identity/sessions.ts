@@ -556,7 +556,8 @@ export class Sessions {
         returning id,member_id
       `.execute(tx);
       const session = result.rows[0];
-      if (session)
+      if (session) {
+        await changeEpoch(tx, t.tenant);
         await audit(
           tx,
           t.tenant,
@@ -565,6 +566,7 @@ export class Sessions {
           "success",
           session.id,
         );
+      }
       return { ok: true };
     });
   }

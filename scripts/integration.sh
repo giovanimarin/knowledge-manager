@@ -122,7 +122,10 @@ for _ in {1..40}; do
   curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" >/dev/null && break
   sleep .5
 done
-docker exec "$embed_container" ollama pull "$KM_INGEST_EMBED_MODEL" > "$artifacts/embedding-model.log" 2>&1
+if ! docker exec "$embed_container" ollama pull "$KM_INGEST_EMBED_MODEL" > "$artifacts/embedding-model.log" 2>&1; then
+  tail -n 4 "$artifacts/embedding-model.log"
+  exit 1
+fi
 docker exec "$embed_container" ollama list >> "$artifacts/embedding-model.log"
 curl --noproxy '*' -fsS "http://127.0.0.1:$embed_port/api/tags" | node -e '
 let body = "";

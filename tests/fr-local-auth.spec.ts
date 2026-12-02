@@ -22,7 +22,10 @@ function startCommand(command: "start" | "stop") {
   execFileSync("make", [command], { stdio: "inherit", timeout: 45000 });
 }
 
-test("sessão local, renovação, reinício e logout", async ({ browser, page }) => {
+test("sessão local, renovação, reinício e logout", async ({
+  browser,
+  page,
+}) => {
   test.skip(!fixture, "Requer o Compose descartável do FR-01E");
   if (!fixture) return;
   test.setTimeout(120000);
@@ -52,8 +55,8 @@ test("sessão local, renovação, reinício e logout", async ({ browser, page })
   expect(original?.expires).toBeLessThan(Date.now() / 1000 + 8 * 86400);
   expect(await page.evaluate(() => document.cookie)).not.toContain(cookieName);
 
-  const refresh = page.waitForResponse(
-    (response) => response.url().endsWith("/v1/sessions/refresh"),
+  const refresh = page.waitForResponse((response) =>
+    response.url().endsWith("/v1/sessions/refresh"),
   );
   await page.clock.fastForward(9 * 60000);
   const rotated = await refresh;
