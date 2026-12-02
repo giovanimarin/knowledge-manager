@@ -45,6 +45,7 @@ jobs:
               "apps/web/src/administration.tsx",
               "apps/web/src/workspace-navigation.tsx",
               "apps/web/src/spatial-glass.css",
+              "tests/fr-01e-legacy.spec.ts",
           ]
           permitted = set(string.whitespace + string.punctuation)
           for path in paths:

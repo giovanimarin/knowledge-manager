@@ -6,9 +6,10 @@ import { createRequire } from "node:module";
 
 const [phase, scratch] = process.argv.slice(2);
 const file = scratch + "/state.json";
-const email = "release@example.invalid";
+const email =
+  phase === "legacy" ? "legacy@example.invalid" : "release@example.invalid";
 const password =
-  phase === "seed"
+  phase === "seed" || phase === "legacy"
     ? randomBytes(24).toString("base64url")
     : JSON.parse(readFileSync(file, "utf8")).password;
 
@@ -34,7 +35,31 @@ async function login(orgHint) {
   return call("POST", "/sessions", { orgHint, email, password });
 }
 
-if (phase === "seed") {
+if (phase === "legacy") {
+  const bootstrap = spawnSync(
+    "bash",
+    ["scripts/local.sh", "bootstrap", "Legacy", email, "Operador legado"],
+    { cwd: scratch + "/old", input: password + "\n", encoding: "utf8" },
+  );
+  assert.equal(bootstrap.status, 0, bootstrap.stderr);
+  const { tenant } = JSON.parse(bootstrap.stdout);
+  const { accessToken } = await login(tenant);
+  const { uri } = await call("POST", "/mfa/enroll", {}, accessToken);
+  const { URI } = createRequire(
+    new URL("../apps/api/package.json", import.meta.url),
+  )("otpauth");
+  const { recoveryCodes } = await call(
+    "POST",
+    "/mfa/confirm",
+    { code: URI.parse(uri).generate() },
+    accessToken,
+  );
+  writeFileSync(
+    scratch + "/legacy.json",
+    JSON.stringify({ tenant, email, password, recoveryCodes }),
+    { mode: 0o600 },
+  );
+} else if (phase === "seed") {
   const bootstrap = spawnSync(
     "bash",
     ["scripts/local.sh", "bootstrap", "FR-01D", email, "FR-01D"],

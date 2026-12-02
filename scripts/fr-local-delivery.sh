@@ -38,6 +38,9 @@ if ! node scripts/fr-local-delivery.mjs seed "$scratch"; then
     WHERE (g.tenant_id,g.role_id)=(r.tenant_id,r.id)) FROM km.identity_roles r ORDER BY r.name"
   exit 1
 fi
+node scripts/fr-local-delivery.mjs legacy "$scratch"
+[[ "$(db -c "SELECT count(*) FROM km.identity_grants g JOIN km.memberships m
+  ON (g.tenant_id,g.member_id)=(m.tenant_id,m.id) WHERE m.email='legacy@example.invalid'")" == 0 ]]
 old_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
 ( cd "$scratch/old"; KM_BUILD_CA="$PWD/.km-build-ca.pem" make backup DIR="$scratch/before" )
 sha256sum "$KM_ENV_FILE" > "$scratch/env.sha"
@@ -50,6 +53,14 @@ if KM_IDENTITY_KEY="$(node -e 'console.log(require("node:crypto").randomBytes(32
   exit 1
 fi
 make upgrade DIR="$scratch/before"
+make start
+make start
+export KM_FR_LEGACY_FIXTURE="$scratch/legacy.json"
+export KM_FR_SCREENSHOTS="$PWD/artifacts/fr-01e"
+pnpm exec playwright test tests/fr-01e-legacy.spec.ts
+legacy_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1])).tenant' "$KM_FR_LEGACY_FIXTURE")"
+bash scripts/local.sh workspace-grant "$legacy_tenant" legacy@example.invalid
+KM_FR_LEGACY_GRANTED=1 pnpm exec playwright test tests/fr-01e-legacy.spec.ts
 make diagnose
 new_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
 [[ "$new_schema" -gt "$old_schema" ]]
@@ -79,7 +90,7 @@ export COMPOSE_PROJECT_NAME="$source_project-restore"
 make restore DIR="$scratch/after"
 snapshot > "$scratch/actual"
 diff -u "$scratch/expected" "$scratch/actual"
-[[ "$(db -c "SELECT count(*) FROM km.organizations WHERE state='suspended'")" == 2 ]]
+[[ "$(db -c "SELECT count(*) FROM km.organizations WHERE state='suspended'")" == 3 ]]
 [[ "$(db -c "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
 make diagnose
 echo 'Restore: dados e objetos íntegros; sessões revogadas e empresa suspensa conforme a política de segurança'
