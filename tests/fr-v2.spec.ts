@@ -56,6 +56,7 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
     });
     expect(login.ok()).toBe(true);
     const page = await context.newPage();
+    page.setDefaultTimeout(12000);
     const unexpected: string[] = [];
     page.on("pageerror", (error) => unexpected.push(error.message));
     page.on("console", (message) => {

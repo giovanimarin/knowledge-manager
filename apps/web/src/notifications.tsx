@@ -237,6 +237,7 @@ export function NotificationPreferences({
             Frequência{" "}
             <select
               name="cadence"
+              aria-label="Frequência"
               defaultValue={current?.cadence ?? "immediate"}
               disabled={busy}
             >
