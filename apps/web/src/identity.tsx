@@ -582,9 +582,9 @@ export function Identity() {
               <Wiki
                 key={credentials.sessionId}
                 token={credentials.accessToken}
-                onPermissions={
-                  profile.ssoAdmin ? () => setWorkspace("company") : undefined
-                }
+                {...(profile.ssoAdmin
+                  ? { onPermissions: () => setWorkspace("company") }
+                  : {})}
               />
             ))}
         </>
