@@ -6,10 +6,7 @@ export const localMfaOptional =
   localAuth && process.env.KM_AUTH_MFA_REQUIRED === "false";
 
 export function requiresMfa(member: { admin: boolean; require_mfa: boolean }) {
-  return (
-    (member.admin || member.require_mfa) &&
-    !localMfaOptional
-  );
+  return (member.admin || member.require_mfa) && !localMfaOptional;
 }
 
 export function rememberedDays() {
