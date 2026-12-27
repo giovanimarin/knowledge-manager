@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm verify)",
+      "Bash(pnpm test)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm build)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm format:check)",
+      "Bash(node --test *)",
+      "Bash(pnpm exec playwright test *)",
+      "Bash(make status)",
+      "Bash(make smoke)",
+      "Bash(make diagnose)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(make upgrade *)",
+      "Bash(make restore *)"
+    ],
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(docker volume rm *)",
+      "Bash(docker compose down *)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(backups/**)",
+      "Read(~/km-backups/**)"
+    ]
+  }
+}
