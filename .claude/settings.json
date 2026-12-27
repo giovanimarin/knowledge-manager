@@ -13,12 +13,6 @@
       "Bash(make smoke)",
       "Bash(make diagnose)"
     ],
-    "ask": [
-      "Bash(git push *)",
-      "Bash(gh pr create *)",
-      "Bash(make upgrade *)",
-      "Bash(make restore *)"
-    ],
     "deny": [
       "Bash(gh pr merge *)",
       "Bash(docker volume rm *)",
@@ -27,7 +21,14 @@
       "Read(.env.*)",
       "Read(!.env.example)",
       "Read(backups/**)",
-      "Read(~/km-backups/**)"
+      "Read(~/km-backups/**)",
+      "Bash(make upgrade *)",
+      "Bash(make restore *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * main)",
+      "Bash(git push *:main)",
+      "Bash(sudo *)"
     ]
   }
 }

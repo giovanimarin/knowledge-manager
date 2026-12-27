@@ -833,3 +833,9 @@ As abas de Inteligência deixam explícita a indisponibilidade dos indicadores a
 - **Prioridade.** Primeiro, resposta escrita pela IA com fonte. Depois, conhecimento de qualquer origem e, em seguida, entrada do cliente.
 
 O escopo do produto está em [O que o produto faz](PRODUCT.md#o-que-o-produto-faz).
+
+### Decisão do proprietário — resposta com fonte e autonomia técnica (2026-12-27)
+
+- Prioridade: [roadmap funcional](ROADMAP-FUNCIONAL.md), nesta ordem. A jornada 01 é retomada na fase 3.
+- Autorizada a ativação de modelo de IA na instalação do proprietário, fora do ambiente descartável, só com modelo local. O bloqueio continua para clientes e modelos remotos.
+- As decisões técnicas e as execuções no ambiente `km-dev` são do agente, que pode concluir várias features na mesma sessão. O proprietário decide produto e negócio e aceita cada fase.
