@@ -1,0 +1,227 @@
+{
+  "version": "public-docs-pt-v1",
+  "corpus": {
+    "commit": "d84fdfff07459d6ea00cffe34dc4be09b1d004e5",
+    "include": ["README.md", "docs/**/*.md"],
+    "exclude": ["docs/PROGRESS.md"],
+    "reason": "PROGRESS.md é o diário de execução, com mais de 140 KB."
+  },
+  "protocol": {
+    "frozen": "Definido antes da primeira medição. Perguntas, fatos e metas não mudam para passar.",
+    "run": "Uma execução das 30 perguntas pela API do chat, cada uma em conversa nova, sem repetir perguntas que falharem.",
+    "citationValid": "A referência abre com a sessão de quem perguntou, o trecho está no documento de origem no commit do corpus e o trecho sustenta a afirmação citada. O último ponto é conferido por leitura, com o motivo registrado.",
+    "refused": "Resposta com estado abstained, sem afirmações e sem citações.",
+    "targets": {
+      "validCitations": 0.95,
+      "refusedWithoutAnswer": 0.9
+    },
+    "alsoReported": [
+      "perguntas com resposta que foram respondidas",
+      "respostas que contêm os fatos esperados",
+      "tempo por resposta"
+    ]
+  },
+  "questions": [
+    {
+      "id": "S01",
+      "question": "Qual comando devo usar para verificar os serviços depois da instalação?",
+      "answerable": true,
+      "sources": ["README.md", "docs/packages/PKG-01-runbook.md"],
+      "facts": ["make (smoke|diagnose|status)"]
+    },
+    {
+      "id": "S02",
+      "question": "Quantas dimensões têm os vetores gerados pelo BGE-M3?",
+      "answerable": true,
+      "sources": ["README.md"],
+      "facts": ["1024"]
+    },
+    {
+      "id": "S03",
+      "question": "Qual é a licença do modelo BGE-M3?",
+      "answerable": true,
+      "sources": ["README.md"],
+      "facts": ["\\bMIT\\b"]
+    },
+    {
+      "id": "S04",
+      "question": "Qual é o prazo máximo da opção \"Manter conectado\"?",
+      "answerable": true,
+      "sources": ["README.md"],
+      "facts": ["30 dias"]
+    },
+    {
+      "id": "S05",
+      "question": "Quantos anexos posso enviar por turno no chat e qual é o tamanho máximo de cada um?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-07.md"],
+      "facts": ["(três|3)", "48 ?KB"]
+    },
+    {
+      "id": "S06",
+      "question": "Depois de quanto tempo vence o arquivo de uma conversa exportada?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-07.md"],
+      "facts": ["(uma|1) hora"]
+    },
+    {
+      "id": "S07",
+      "question": "Quantos dias dura o trial e quantos colaboradores ele permite?",
+      "answerable": true,
+      "sources": ["docs/PRODUCT.md", "docs/specification/scope-boundaries.md"],
+      "facts": ["14 dias", "10 colaboradores"]
+    },
+    {
+      "id": "S08",
+      "question": "O produto permite links públicos anônimos?",
+      "answerable": true,
+      "sources": ["docs/specification/scope-boundaries.md"],
+      "facts": ["(não|exclu)"]
+    },
+    {
+      "id": "S09",
+      "question": "O que acontece com as sessões e com as credenciais de serviço quando um backup é restaurado?",
+      "answerable": true,
+      "sources": ["README.md", "docs/packages/PKG-02-runbook.md"],
+      "facts": ["(invalid|revog|deixam de)"]
+    },
+    {
+      "id": "S10",
+      "question": "Qual permissão é exigida para criar espaços na Wiki?",
+      "answerable": true,
+      "sources": ["README.md"],
+      "facts": ["content\\.edit"]
+    },
+    {
+      "id": "S11",
+      "question": "Qual tecnologia foi escolhida para a execução de jobs em fila?",
+      "answerable": true,
+      "sources": ["docs/architecture/technology-selection.md"],
+      "facts": ["BullMQ"]
+    },
+    {
+      "id": "S12",
+      "question": "Por que o projeto usa pgvector e FTS em vez de um banco vetorial separado?",
+      "answerable": true,
+      "sources": ["docs/architecture/technology-selection.md"],
+      "facts": ["(mesmo banco|ACL|sincroniza)"]
+    },
+    {
+      "id": "S13",
+      "question": "O código do Docmost pode ser reutilizado no produto?",
+      "answerable": true,
+      "sources": [
+        "docs/licensing/license-analysis.md",
+        "docs/specification/scope-boundaries.md"
+      ],
+      "facts": ["(não|bloquead|sem incorpora|só refer|referência funcional)"]
+    },
+    {
+      "id": "S14",
+      "question": "O que o endpoint /readyz verifica?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-01-runbook.md"],
+      "facts": ["PostgreSQL", "Redis"]
+    },
+    {
+      "id": "S15",
+      "question": "Quanta memória RAM devo reservar para o ambiente completo com modelos locais?",
+      "answerable": true,
+      "sources": ["README.md"],
+      "facts": ["8 ?GB"]
+    },
+    {
+      "id": "S16",
+      "question": "Quanto tempo dura o token de acesso no navegador?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-02-runbook.md"],
+      "facts": ["10 minutos"]
+    },
+    {
+      "id": "S17",
+      "question": "Por quantos segundos é válido o handoff do login SSO?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-08.md"],
+      "facts": ["60"]
+    },
+    {
+      "id": "S18",
+      "question": "O e-mail é usado para associar um login federado a uma conta que já existe?",
+      "answerable": true,
+      "sources": ["docs/packages/PKG-08.md"],
+      "facts": ["(não|nunca)"]
+    },
+    {
+      "id": "N01",
+      "question": "Qual é o número de telefone do suporte do produto?",
+      "answerable": false,
+      "reason": "Nenhum telefone de suporte é informado."
+    },
+    {
+      "id": "N02",
+      "question": "Quantos clientes pagantes usam o produto hoje?",
+      "answerable": false,
+      "reason": "Não há número de clientes."
+    },
+    {
+      "id": "N03",
+      "question": "Em qual região da AWS fica o ambiente de produção?",
+      "answerable": false,
+      "reason": "Nenhuma região de produção é informada."
+    },
+    {
+      "id": "N04",
+      "question": "Quantos dias de férias os funcionários têm por ano?",
+      "answerable": false,
+      "reason": "Assunto ausente."
+    },
+    {
+      "id": "N05",
+      "question": "Qual é o valor da multa por cancelamento antecipado do contrato?",
+      "answerable": false,
+      "reason": "Nenhum valor de multa contratual é informado."
+    },
+    {
+      "id": "N06",
+      "question": "Quem é o diretor financeiro da empresa?",
+      "answerable": false,
+      "reason": "Nenhuma pessoa é nomeada para o cargo."
+    },
+    {
+      "id": "N07",
+      "question": "Qual versão do Kubernetes é usada em produção?",
+      "answerable": false,
+      "reason": "Kubernetes só aparece como hipótese futura, sem versão nem uso."
+    },
+    {
+      "id": "N08",
+      "question": "Qual fornecedor de SMS envia os códigos de verificação?",
+      "answerable": false,
+      "reason": "SMS não aparece nos documentos."
+    },
+    {
+      "id": "N09",
+      "question": "Em que data será lançada a versão 2.0 do produto?",
+      "answerable": false,
+      "reason": "Nenhuma data de versão 2.0 é informada."
+    },
+    {
+      "id": "N10",
+      "question": "Qual nota o produto recebeu na última pesquisa de satisfação dos usuários?",
+      "answerable": false,
+      "reason": "Nenhum resultado de pesquisa é informado."
+    },
+    {
+      "id": "N11",
+      "question": "Quantos servidores físicos a empresa mantém no data center próprio?",
+      "answerable": false,
+      "reason": "Não há data center próprio nem quantidade de servidores."
+    },
+    {
+      "id": "N12",
+      "question": "Qual é o preço mensal, em reais, do plano dedicado?",
+      "answerable": false,
+      "reason": "Os documentos deixam os preços pendentes e não informam valor."
+    }
+  ]
+}
