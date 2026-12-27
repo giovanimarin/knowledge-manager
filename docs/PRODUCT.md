@@ -1,4 +1,33 @@
 # Product specification
+
+## O que o produto faz
+
+O Knowledge Manager reúne o conhecimento de uma pessoa, empresa ou outra organização, venha de onde vier, e responde perguntas sobre ele mostrando sempre a fonte.
+
+- **Reunir:** enviar arquivos, conectar repositórios e sites, escrever na wiki ou ler um local de armazenamento (bucket), por exemplo com transcrições de reuniões, vinculado a um espaço da wiki e sem upload.
+- **Organizar:** preparar o conteúdo em segundo plano e guardar origem, versão e data.
+- **Perguntar:** conversa em linguagem comum, com resposta escrita e a fonte de cada afirmação. Toda resposta pode ser avaliada.
+- **Melhorar:** pergunta sem resposta vira lacuna, alguém responde e isso entra na base. As avaliações acompanham a qualidade.
+- **Administrar:** o dono da base define quem entra e o que cada pessoa vê.
+
+### Regras fixas
+
+- Afirmação sem fonte não aparece.
+- O conhecimento é o centro e a wiki é uma das entradas.
+- Ninguém recebe resposta baseada no que não pode ver.
+- O histórico é preservado.
+- O produto não depende de outra ferramenta.
+
+### Preparado para crescer
+
+Vários clientes isolados entre si e futura mensalidade por uso (armazenamento, perguntas e respostas). O uso por cliente deve ser medido desde já, sem implementar cobrança.
+
+### O que não é
+
+Chat genérico, gerenciador de tarefas ou gravador de reuniões.
+
+## Especificação
+
 Independent unified corporate knowledge platform, one UI, own domain and authorization. Reference projects: https://github.com/docmost/docmost (content), https://github.com/Mintplex-Labs/anything-llm (RAG), https://github.com/keycloak/keycloak (identity), https://github.com/gambletan/unified-channel (channels). No reference application as runtime dependency.
 
 ## Escopo da primeira versão

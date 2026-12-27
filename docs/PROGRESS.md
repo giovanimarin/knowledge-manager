@@ -826,3 +826,10 @@ A barra global e os painéis contextuais da etapa 1 são a base aprovada. A pág
 | Oportunidades de melhoria      | Publicação e revisão da Wiki, auditoria e feedback de conversas.                            | Achados e fila C9 com responsável, prazo, decisão e trilha de evidências.                            |
 
 As abas de Inteligência deixam explícita a indisponibilidade dos indicadores ainda sem implementação. A antecipação do PKG-13 exige autorização específica. Os pacotes comerciais permanecem em stand-by.
+
+## Decisões do proprietário — 27/12/2026
+
+- **Modelo de IA na instalação do proprietário.** Autorizado ativar modelo de IA na instalação do proprietário, fora do ambiente descartável, só com modelo local via Ollama. O bloqueio continua para clientes, modelos remotos e conectores.
+- **Prioridade.** Primeiro, resposta escrita pela IA com fonte. Depois, conhecimento de qualquer origem e, em seguida, entrada do cliente.
+
+O escopo do produto está em [O que o produto faz](PRODUCT.md#o-que-o-produto-faz).
