@@ -12,19 +12,23 @@ export async function backfill(
   profile: Profile,
 ) {
   const embedding = selectEmbedding(profile, tenant);
-  const pending = (
-    await sql<{ digest: string; content: string }>`
-    select distinct on (c.digest) c.digest,c.content
-    from km.ingest_chunks c join km.ingest_eligible g using (tenant_id,page_id)
-    where not ${unhomologatedLineage(tenant, sql`c.page_id`)}
-      and (c.attachment_id is null or exists (
+  const pending =
+    // The origin is checked once for each document, not for each excerpt.
+    (
+      await sql<{ digest: string; content: string }>`
+    with g as materialized (
+      select e.tenant_id,e.page_id,e.publication_id from km.ingest_eligible e
+      where not ${unhomologatedLineage(tenant, sql`e.page_id`)}
+    ) select distinct on (c.digest) c.digest,c.content
+    from km.ingest_chunks c join g using (tenant_id,page_id)
+    where (c.attachment_id is null or exists (
       select from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
       =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))
     and not exists(select from km.ingest_vectors v
       where (v.tenant_id,v.profile,v.digest)=(c.tenant_id,${embedding.profile},c.digest))
     order by c.digest limit 4
   `.execute(tx)
-  ).rows;
+    ).rows;
   const vectors = [];
   for (const entry of pending) {
     const vector =

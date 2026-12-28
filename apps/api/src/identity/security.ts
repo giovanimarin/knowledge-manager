@@ -22,7 +22,8 @@ export class IdentityError extends Error {
       | "step_up_required"
       | "authenticator_required"
       | "already_member"
-      | "role_not_delegable",
+      | "role_not_delegable"
+      | "already_replaced",
   ) {
     super(problem[status]);
   }

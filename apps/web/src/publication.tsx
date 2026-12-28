@@ -33,12 +33,14 @@ export function Publication({
   token,
   page,
   revision,
+  replaced,
   onPublished,
   onChanged,
 }: {
   token: string;
   page: string;
   revision: number;
+  replaced: boolean;
   onPublished: () => void;
   onChanged: () => void;
 }) {
@@ -103,7 +105,9 @@ export function Publication({
         </strong>
         <p>
           {current
-            ? "O Chat já pode responder com este documento."
+            ? replaced
+              ? "O Chat não responde com este documento, porque ele foi substituído."
+              : "O Chat já pode responder com este documento."
             : draft
               ? "O Chat ainda não usa este documento."
               : "O Chat ainda responde com a versão publicada antes."}

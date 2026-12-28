@@ -225,6 +225,77 @@ test("the first reading never sees the statement and can veto it", async (t) => 
   assert.ok(!calls[1].payload.prompt.includes("São 30 dias."));
 });
 
+for (const [relation, disposition] of [
+  ["desmente", "contradiction"],
+  ["outro caso", "answered"],
+])
+  test(
+    "another document is read apart and compared: " + relation,
+    async (t) => {
+      const { localModel } =
+        await import("../apps/api/dist/knowledge/model.js");
+      const other = {
+        ...policy,
+        page_id: "other",
+        content: "O prazo de férias é de 20 dias.",
+      };
+      const calls = await withModel(t, ({ format, prompt }) => {
+        if (format.properties.relation) return { a: "", b: "", relation };
+        if (!format.properties.statements)
+          return { same: true, supported: true };
+        // The first reading stops at one document, even with both in sight.
+        const [days] = prompt.includes("30 dias") ? ["30"] : ["20"];
+        return {
+          statements: [
+            {
+              source: 0,
+              quote: "é de " + days + " dias",
+              text: "São " + days + " dias.",
+            },
+          ],
+        };
+      });
+      const result = await localModel(
+        "Quanto?",
+        [policy, other],
+        "fixture",
+        null,
+      );
+      assert.equal(result.disposition, disposition);
+      assert.equal(
+        result.statements.length,
+        disposition === "answered" ? 1 : 2,
+      );
+      assert.equal(calls.length, 7);
+      // The second reading sees only the other document.
+      assert.ok(!calls[3].payload.prompt.includes("30 dias"));
+    },
+  );
+
+test("a failure while looking for conflicts keeps the verified answer", async (t) => {
+  const { localModel } = await import("../apps/api/dist/knowledge/model.js");
+  let written = 0;
+  await withModel(t, ({ format }) =>
+    !format.properties.statements
+      ? { same: true, supported: true }
+      : written++
+        ? { unexpected: true }
+        : {
+            statements: [
+              { source: 0, quote: "30 dias corridos", text: "São 30 dias." },
+            ],
+          },
+  );
+  const result = await localModel(
+    "Quanto?",
+    [policy, { ...policy, page_id: "other" }],
+    "fixture",
+    null,
+  );
+  assert.equal(result.disposition, "answered");
+  assert.equal(result.statements.length, 1);
+});
+
 test("the review reads the sentence that search split in two", async () => {
   const { passage } = await import("../apps/api/dist/knowledge/grounding.js");
   const text = "Código e adaptações ficam bloqueados até nova decisão.";

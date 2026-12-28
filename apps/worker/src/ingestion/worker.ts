@@ -7,6 +7,7 @@ import {
 } from "@km/foundation";
 import { advanceProfile, currentEmbedding } from "./profiles.js";
 import { segments, type Block } from "./segments.js";
+import { recordEarlier, recordVersion } from "./versions.js";
 
 type Job = {
   id: string;
@@ -85,10 +86,12 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
   ).rows;
   const derived = [];
   const attachments = new Set<string>();
+  const texts: Block[] = [];
   for (const file of files) {
     const block = await extract(file, tenant);
     if (block) {
       attachments.add(file.id);
+      texts.push(block);
       derived.push(
         ...segments(current.from_source ? current.title : file.filename, [
           block,
@@ -159,12 +162,14 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
       ${chunk.start},${chunk.end},${chunk.heading}::text[],${chunk.kind},${chunk.content},${chunk.digest},${profile},
       ${attachments.has(chunk.blockId) ? chunk.blockId : null})`.execute(tx);
   }
+  await recordVersion(tx, tenant, job.page_id, current.id, blocks, texts);
   return true;
 }
 
 // Returns whether a document was processed, so the caller can go on.
 async function runTenant(dependencies: Dependencies, tenant: string) {
   let attempted: Job | undefined;
+  let earlier = false;
   try {
     await dependencies.inTenant(tenant, async (tx) => {
       const lock = (
@@ -199,7 +204,27 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
           await sql`update km.ingest_jobs set next_at=clock_timestamp(),attempts=0,last_error='in_parts' where id=${job.id}`.execute(
             tx,
           );
+      } else {
+        const until = Date.now() + 3000;
+        while (Date.now() < until && (await recordEarlier(tx, tenant)))
+          earlier = true;
       }
+    });
+    // Runs apart, because a large index takes time to clean and publishing
+    // holds the lock that people need to edit documents.
+    await dependencies.inTenant(tenant, async (tx) => {
+      const lock = (
+        await sql<{
+          locked: boolean;
+        }>`select pg_try_advisory_xact_lock(71189005,hashtext(${tenant})) locked`.execute(
+          tx,
+        )
+      ).rows[0];
+      const active =
+        await sql`select from km.organizations where tenant_id=${tenant} and state='active'`.execute(
+          tx,
+        );
+      if (!lock?.locked || !active.rows.length) return;
       await sql`delete from km.ingest_generations g where not exists
         (select 1 from km.ingest_eligible e where (e.tenant_id,e.page_id)=(g.tenant_id,g.page_id))`.execute(
         tx,
@@ -236,7 +261,7 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         where id=${job.id} and status='queued'`.execute(tx);
     });
   }
-  return attempted !== undefined;
+  return attempted !== undefined || earlier;
 }
 
 export function runIngestion(dependencies: Dependencies) {

@@ -305,6 +305,27 @@ async function isolate(path, otherPath) {
   assert.equal(renewed.answer.citations[0].changed, false);
   passed("nova pergunta usa a versão nova, sem aviso");
 
+  const past = await ask(
+    token,
+    space.id,
+    "O que mudou na quantidade de visitantes por sala?",
+  );
+  const reopen = async ({ conversation }) =>
+    (await call(token, "GET", "/conversations/" + conversation)).turns[0];
+  assert.equal(past.answer?.state, "history");
+  assert.match(past.answer.answer[0].text, /dois[^]*quatro/);
+  assert.equal(past.answer.changed, undefined);
+  const closed = await call(token, "POST", "/grants", {
+    roleId: role.id,
+    memberId: me.id,
+    resourceId: cited,
+    effect: "deny",
+  });
+  assert.equal((await reopen(past)).answer, null);
+  await call(token, "DELETE", "/grants/" + closed.id);
+  assert.equal((await reopen(past)).answer?.state, "history");
+  passed("o que mudou: resposta com as duas versões segue o acesso atual");
+
   await publish(uncited, "As salas de visitas ficam no terceiro andar.");
   const silent = await call(
     token,
@@ -320,6 +341,7 @@ async function isolate(path, otherPath) {
     expectedRevision: live.revision,
   });
   assert.equal((await read()).answer, null);
+  assert.equal((await reopen(past)).answer, null);
   passed("retirar a publicação esconde também a resposta antiga");
   await publish(cited);
   assert.equal((await read()).answer, null);

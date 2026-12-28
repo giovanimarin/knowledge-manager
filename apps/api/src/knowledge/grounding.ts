@@ -1,6 +1,12 @@
 import type { Evidence } from "./pipeline.js";
 
-export type Statement = { text: string; index: number; quote: string };
+export type Statement = {
+  text: string;
+  index: number;
+  quote: string;
+  // Another document says something else about the same thing.
+  conflict?: boolean;
+};
 
 const words: Record<string, string> = {
   zero: "0",
