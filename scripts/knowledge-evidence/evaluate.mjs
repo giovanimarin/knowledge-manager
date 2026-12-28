@@ -21,7 +21,9 @@ export function evaluate(corpus, observations) {
           typeof c.resolved === "boolean" &&
           typeof c.publicationCurrent === "boolean",
       ) ||
-      !["abstained", "partial", "contradiction"].includes(row.state) ||
+      !["abstained", "answered", "partial", "contradiction"].includes(
+        row.state,
+      ) ||
       typeof row.answer !== "string"
     )
       throw new Error("Invalid, duplicate or unknown observation");
