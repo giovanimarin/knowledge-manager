@@ -235,7 +235,6 @@ DELETE FROM km.identity_grants WHERE tenant_id=:'tenant' AND role_id IN
   (SELECT id FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture');
 DELETE FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture';
 UPDATE km.organizations SET policy_epoch=policy_epoch+1 WHERE tenant_id=:'tenant';
-UPDATE km.session_families SET step_until=NULL WHERE tenant_id=:'tenant';
 SQL
 compose up -d --wait --no-build --scale api=2 --scale worker=2
 for index in 1 2; do
