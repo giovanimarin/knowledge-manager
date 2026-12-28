@@ -478,7 +478,10 @@ export function ChatWeb({
   function cite(turn: string, source: Citation) {
     void act(async () => {
       setCitation(undefined);
-      if (source.changed) {
+      if (
+        source.changed ||
+        source.href.startsWith("/v1/knowledge/documents/")
+      ) {
         // The server released this version together with the answer.
         setCitation({ turn, source });
         return;
@@ -829,6 +832,8 @@ export function ChatWeb({
                     {turn.parentId && <small>Continuação ou ramificação</small>}
                     {turn.answer ? (
                       <ChatAnswer
+                        token={token}
+                        onSettled={() => void act(() => load(selected.id))}
                         answer={turn.answer}
                         opened={
                           citation?.turn === turn.id

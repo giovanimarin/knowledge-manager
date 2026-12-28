@@ -18,10 +18,12 @@ import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
 import {
   accessUnchanged,
+  documentStatuses,
   knowledge,
   sourceChanged,
   storedSources,
   withOrigins,
+  withStatuses,
   type PageAccess,
 } from "../knowledge/retrieval.js";
 import {
@@ -155,29 +157,37 @@ export class Chat {
         return null;
       throw error;
     }
-    const states = await storedSources(
-      store,
-      fresh,
-      answerSources(record.result),
-      reading,
+    const sources = answerSources(record.result);
+    const states = await storedSources(store, fresh, sources, reading);
+    if (!states) return null;
+    // Earlier versions shown as history were already replaced when it was
+    // written. Only the version that was current then can change the answer.
+    let changed = sources.some(
+      (source) => !source.past && sourceChanged(states, source),
     );
-    if (
-      !states ||
-      (!reading && [...states.values()].includes("changed")) ||
-      !(await fresh()) ||
-      epoch !== (await this.epoch(store))
-    )
-      return null;
-    return {
-      ...record.result,
-      changed: [...states.values()].includes("changed"),
-      citations: (await withOrigins(store, record.result.citations)).map(
-        (citation) => ({
-          ...citation,
-          changed: sourceChanged(states, citation),
-        }),
-      ),
-    };
+    if (!reading && changed) return null;
+    const { citations, state } = record.result;
+    const pages = [...new Set(citations.map(({ pageId }) => pageId))];
+    const known = reading
+      ? await documentStatuses(store, fresh, pages)
+      : new Map();
+    changed ||=
+      state !== "history" &&
+      pages.some((page) => known.get(page)?.state === "replaced");
+    const markable = new Set<string>();
+    if (reading && state === "contradiction")
+      for (const page of pages)
+        if (await store.can("content.publish", page)) markable.add(page);
+    const complete = withStatuses(
+      await withOrigins(store, citations),
+      known,
+    ).map((citation) => ({
+      ...citation,
+      changed: state !== "history" && sourceChanged(states, citation),
+      ...(markable.has(citation.pageId) ? { mayMark: true } : {}),
+    }));
+    if (!(await fresh()) || epoch !== (await this.epoch(store))) return null;
+    return { ...record.result, changed, citations: complete };
   }
 
   async attachChannelDocument(
@@ -646,7 +656,12 @@ export class Chat {
               safe(turn.payload.message),
               "## Resposta",
               ...(turn.result?.answer ?? []).map(
-                (line) => safe(line.text) + " [" + line.citation + "]",
+                (line) =>
+                  (line.at ? safe(line.at.slice(0, 10)) + ": " : "") +
+                  safe(line.text) +
+                  " [" +
+                  line.citation +
+                  "]",
               ),
               ...(turn.result?.citations ?? []).map(
                 (citation, i) => "[" + (i + 1) + "] " + citation.href,
@@ -1043,10 +1058,13 @@ export class Chat {
       ({ pageId }) => pageId === source,
     );
     const lines =
-      single || answer.state !== "answered"
+      // Loose excerpts are already literal.
+      single || answer.state === "partial"
         ? answer.answer.map(({ text, citation }) => ({ text, citation }))
-        : answer.citations.flatMap(({ quotes }, index) =>
-            (quotes ?? []).map((text) => ({ text, citation: index + 1 })),
+        : answer.citations.flatMap(({ quotes, excerpt }, index) =>
+            (quotes ?? (answer.state === "history" ? [excerpt] : [])).map(
+              (text) => ({ text, citation: index + 1 }),
+            ),
           );
     const content =
       lines.map((line) => line.text + " [" + line.citation + "]").join("\n\n") +

@@ -33,12 +33,16 @@ export function Publication({
   token,
   page,
   revision,
+  replaced,
+  onState,
   onPublished,
   onChanged,
 }: {
   token: string;
   page: string;
   revision: number;
+  replaced: boolean;
+  onState: (published: boolean) => void;
   onPublished: () => void;
   onChanged: () => void;
 }) {
@@ -50,7 +54,9 @@ export function Publication({
     let active = true;
     void call<State>(token, path + "/state").then(
       (result) => {
-        if (active) setState(result);
+        if (!active) return;
+        setState(result);
+        onState(result.published !== null);
       },
       (error: Error) => {
         if (active) setProblem(error.message);
@@ -75,6 +81,7 @@ export function Publication({
       }
       await call(token, path, { expectedRevision: revision });
       setState(await call<State>(token, path + "/state"));
+      onState(true);
       onPublished();
     } catch (error) {
       setProblem((error as Error).message);
@@ -103,7 +110,9 @@ export function Publication({
         </strong>
         <p>
           {current
-            ? "O Chat já pode responder com este documento."
+            ? replaced
+              ? "O Chat não responde com este documento, porque ele foi substituído."
+              : "O Chat já pode responder com este documento."
             : draft
               ? "O Chat ainda não usa este documento."
               : "O Chat ainda responde com a versão publicada antes."}

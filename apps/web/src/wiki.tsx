@@ -1,3 +1,4 @@
+import { DocumentSituation } from "./document-history";
 import { Publication } from "./publication";
 import { request } from "./step-up";
 import { ActionDrawer } from "./action-drawer";
@@ -47,6 +48,12 @@ type Attachment = {
   filename: string;
   scan_state: string;
   content_type: string;
+};
+const relationNames: Record<string, string> = {
+  reference: "Referência",
+  dependency: "Dependência",
+  complement: "Complemento",
+  replacement: "Substituição",
 };
 type Relation = {
   id: string;
@@ -159,6 +166,9 @@ export function Wiki({
   const [current, setCurrent] = useState<Page>();
   const [comments, setComments] = useState<Comment[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [publications, setPublications] = useState(0);
+  const [replaced, setReplaced] = useState(false);
+  const [published, setPublished] = useState("");
   const [relations, setRelations] = useState<Relation[]>([]);
   const [space, setSpace] = useState("");
   const spaceAccess = useWikiEditPermission(token, "organization");
@@ -717,9 +727,24 @@ export function Wiki({
                 token={token}
                 page={current.id}
                 revision={current.revision}
-                onPublished={() => attempt(() => browse())}
+                replaced={replaced}
+                onState={(value) => setPublished(value ? current.id : "")}
+                onPublished={() => {
+                  setPublications((count) => count + 1);
+                  void attempt(() => browse());
+                }}
                 onChanged={() => attempt(() => open(current.id))}
               />
+              {published === current.id && (
+                <DocumentSituation
+                  key={"situation-" + current.id}
+                  token={token}
+                  page={current.id}
+                  title={current.title}
+                  refresh={publications}
+                  onStatus={setReplaced}
+                />
+              )}
               <p style={{ whiteSpace: "pre-wrap" }}>{current.content}</p>
               <details>
                 <summary>Editar documento</summary>
@@ -1149,7 +1174,7 @@ export function Wiki({
                                   )
                                 }
                               >
-                                {relation.kind}
+                                {relationNames[relation.kind] ?? relation.kind}
                               </button>
                             )}
                           </li>
@@ -1189,7 +1214,6 @@ export function Wiki({
                             <option value="reference">Referência</option>
                             <option value="dependency">Dependência</option>
                             <option value="complement">Complemento</option>
-                            <option value="replacement">Substituição</option>
                           </select>
                         </label>
                         <button>Adicionar relação</button>

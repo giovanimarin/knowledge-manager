@@ -4,7 +4,14 @@ import type { Selection } from "./model.js";
 import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration, selectableModels } from "./config.js";
-import { generalComplement, generateSelection } from "./model.js";
+import {
+  chooseChanges,
+  generalComplement,
+  generateSelection,
+} from "./model.js";
+import { asksForChanges } from "./changes.js";
+import { historyAnswer } from "./history-answer.js";
+import { documentHistory, statuses, type Status } from "./history.js";
 import { whileAuthorized } from "./authorized.js";
 import { modelAllowed } from "./rollout.js";
 import { assess, decisionGroups } from "../identity/policy.js";
@@ -34,6 +41,10 @@ const chunks = sql`from km.ingest_eligible g join km.ingest_chunks c using (tena
 const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordinal,c.digest,
   c.content,c.heading,c.attachment_id,c.start_offset,c.end_offset,p.published_at`;
 
+// A document that people marked as replaced is not used in answers.
+const notReplaced = sql`not exists(select from km.knowledge_marks m
+  where (m.tenant_id,m.page_id)=(g.tenant_id,g.page_id) and m.state='replaced')`;
+
 type SearchMode = "hybrid" | "lexical" | "semantic";
 
 class Retrieval {
@@ -44,7 +55,12 @@ class Retrieval {
     private readonly audienceAllows: (
       page: string,
     ) => Promise<boolean> = async () => true,
+    private readonly currentOnly = false,
   ) {}
+
+  private get usable() {
+    return this.currentOnly ? notReplaced : sql`true`;
+  }
 
   async epoch() {
     if (!(await this.stillAuthenticated())) return undefined;
@@ -86,7 +102,7 @@ class Retrieval {
     );
   }
 
-  private async allowed(pages: string[]) {
+  async readable(pages: string[]) {
     const { tx, tenant } = this.store;
     const groups =
       this.channel === "web"
@@ -110,9 +126,9 @@ class Retrieval {
       on (g.tenant_id,g.page_id)=(p.tenant_id,p.id)
       where (${space}::uuid is null or p.space_id=${space})
         and (${category}::text is null or p.category=${category})
-        and (${tag}::text is null or ${tag}=any(p.tags))
+        and (${tag}::text is null or ${tag}=any(p.tags)) and ${this.usable}
       order by g.page_id`.execute(this.store.tx);
-    return this.allowed(candidates.rows.map(({ page_id }) => page_id));
+    return this.readable(candidates.rows.map(({ page_id }) => page_id));
   }
 
   async retrieve(question: string, pages: string[], mode: SearchMode) {
@@ -124,7 +140,7 @@ class Retrieval {
     // Recheck authorization after query embedding and before loading any evidence.
     const epoch = await this.epoch();
     if (!epoch) return [];
-    const authorized = await this.allowed(pages);
+    const authorized = await this.readable(pages);
     if (!authorized.length) return [];
 
     return (
@@ -225,7 +241,7 @@ class Retrieval {
       select distinct on (c.page_id) ${columns},null lexical_rank,null vector_rank,0 similarity
       ${chunks}
       where g.tenant_id=${this.store.tenant} and c.page_id=any(${linked}::uuid[])
-        and ${clean} and ${this.validEpoch(linkedEpoch)}
+        and ${this.usable} and ${clean} and ${this.validEpoch(linkedEpoch)}
       order by c.page_id, ${relevance(question)} desc, c.ordinal,c.id
     `.execute(this.store.tx)
           ).rows
@@ -268,10 +284,24 @@ class Retrieval {
       select count(*)::int ${chunks}
       join jsonb_to_recordset(${expected}::jsonb) as e(id text,page_id uuid,publication_id uuid,digest text)
         on (c.id,c.page_id,g.publication_id,c.digest)=(e.id,e.page_id,e.publication_id,e.digest)
-      where g.tenant_id=${this.store.tenant} and ${clean} and ${this.validEpoch(epoch)}`.execute(
+      where g.tenant_id=${this.store.tenant} and ${this.usable} and ${clean} and ${this.validEpoch(epoch)}`.execute(
       this.store.tx,
     );
     return valid.rows[0]?.count === evidence.length;
+  }
+
+  // One excerpt of each page and file, to tie a history to the current version.
+  async first(pages: string[]) {
+    const epoch = await this.epoch();
+    const authorized = epoch ? await this.readable(pages) : [];
+    if (!epoch || !authorized.length) return [];
+    return (
+      await sql<Evidence>`select distinct on (c.page_id,c.attachment_id) ${columns},null lexical_rank,null vector_rank,0 similarity
+        ${chunks} where g.tenant_id=${this.store.tenant} and c.page_id=any(${authorized}::uuid[])
+          and ${clean} and ${this.validEpoch(epoch)} order by c.page_id,c.attachment_id nulls first,c.ordinal,c.id`.execute(
+        this.store.tx,
+      )
+    ).rows;
   }
 
   async mayDispatch(profile: ModelProfile, entries: Evidence[]) {
@@ -342,7 +372,28 @@ export async function withOrigins<T extends Cited>(
   });
 }
 
+export const withStatuses = <T extends { pageId: string }>(
+  citations: T[],
+  known: Map<string, Status>,
+): (T & { status?: Status })[] =>
+  citations.map((entry) => {
+    const status = known.get(entry.pageId);
+    return status ? { ...entry, status } : entry;
+  });
+
+// What people decided about the documents of an answer, for whoever reads it.
+export async function documentStatuses(
+  store: EditorStore,
+  stillAuthenticated: () => Promise<boolean>,
+  pages: string[],
+) {
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  return statuses(store, (some) => retrieval.readable(some), pages);
+}
+
 export type SourceRef = {
+  // An earlier version shown as history. It is expected to be replaced.
+  past?: boolean;
   pageId: string;
   publicationId: string;
   id: string;
@@ -488,18 +539,34 @@ export async function knowledge(
   }
   if (method === "GET" && path === "/v1/knowledge/usage")
     return readKnowledgeUsage(store);
+  if (
+    path === "/v1/knowledge/documents" ||
+    path.startsWith("/v1/knowledge/documents/")
+  ) {
+    if (!(await stillAuthenticated())) throw new IdentityError(404);
+    const reader = new Retrieval(store, stillAuthenticated);
+    return documentHistory(
+      store,
+      (some) => reader.readable(some),
+      method,
+      path,
+      body,
+      query,
+    );
+  }
+  const answer = method === "POST" && path === "/v1/knowledge/answers";
   const retrieval = new Retrieval(
     store,
     stillAuthenticated,
     channel,
     audienceAllows,
+    answer,
   );
   const reference =
     /^\/v1\/knowledge\/citations\/([^/]+)\/([^/]+)\/([a-f0-9]{64})$/.exec(path);
   if (method === "GET" && reference)
     return retrieval.resolve(id(reference[1]), id(reference[2]), reference[3]!);
   const search = method === "GET" && path === "/v1/search";
-  const answer = method === "POST" && path === "/v1/knowledge/answers";
   const general = method === "POST" && path === "/v1/knowledge/general";
   if (!search && !answer && !general) throw new IdentityError(404);
   const question = string(search ? query.get("q") : body.question, 1000);
@@ -584,6 +651,63 @@ export async function knowledge(
     };
     // Written answers read more excerpts than the list of loose ones.
     const written = modelAllowed(store.tenant, "ollama", webChat);
+    if (written && channel === "web" && asksForChanges(question)) {
+      const past = new Retrieval(store, stillAuthenticated);
+      const history = await historyAnswer(store, question, {
+        readable: (some) => past.readable(some),
+        pages: async () =>
+          (await stillAuthenticated()) ? past.pages(space, null, null) : [],
+        retrieve: async (some) =>
+          rerank(question, await past.retrieve(question, some, mode), 9500),
+        current: (some) => past.first(some),
+        revalidate: (entries) => past.revalidate(entries),
+        choose: async (entries, candidates) => {
+          const { model } = await activeConfiguration(
+            store,
+            space,
+            preferences,
+            body.modelRevision == null ? null : id(body.modelRevision),
+            webChat,
+          );
+          if (model?.provider !== "ollama") return null;
+          const epoch = await past.epoch();
+          const allowed = async () =>
+            !!epoch &&
+            epoch === (await past.epoch()) &&
+            (await past.revalidate(entries));
+          await reserveGenerationSlot(store.tx, store.tenant);
+          const chosen = await whileAuthorized(allowed, (cancellation) =>
+            chooseChanges(
+              store.tenant,
+              model,
+              question,
+              candidates,
+              cancellation,
+            ),
+          );
+          if (!chosen) {
+            if (await allowed()) throw new IdentityError(502);
+            return null;
+          }
+          usage = chosen.usage;
+          meteredModel = model.id;
+          return chosen.indices;
+        },
+      });
+      if (history) {
+        await recordKnowledgeUsage(
+          store,
+          "answer",
+          started,
+          usage,
+          meteredModel,
+        );
+        return {
+          ...history,
+          citations: await withOrigins(store, history.citations),
+        };
+      }
+    }
     const result = await authorizedPipeline(question, {
       ...(written ? { budget: 8000 } : {}),
       authorizedPages: pages,
@@ -711,7 +835,14 @@ export async function knowledge(
   return {
     results:
       ranked.length && (await revalidate(ranked))
-        ? await withOrigins(store, ranked.map(citation))
+        ? withStatuses(
+            await withOrigins(store, ranked.map(citation)),
+            await statuses(
+              store,
+              (some) => retrieval.readable(some),
+              ranked.map(({ page_id }) => page_id),
+            ),
+          )
         : [],
   };
 }

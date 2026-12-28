@@ -84,7 +84,8 @@ test("resposta escrita com fonte ao lado, avaliação e aviso de mudança", asyn
     .first()
     .click();
   const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
-  await chat.getByRole("button", { name: "Nova conversa" }).click();
+  // The list may already show an earlier conversation with the same name.
+  await chat.getByRole("button", { name: "Nova conversa" }).first().click();
   // The question reads only the space created by this run.
   await chat.getByText("Onde procurar").click();
   await chat.getByRole("combobox", { name: "Espaço" }).selectOption(space.id);

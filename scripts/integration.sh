@@ -229,6 +229,9 @@ node -e '
   writeFileSync(process.argv[2], JSON.stringify({ base: process.env.KM_BASE_URL, a: { token: f.adminA, member: f.adminMemberA }, b: { token: f.adminB }, marker: "KM-WIKI-LOCAL-SIGNATURE" }), { mode: 0o600 });
 ' "$scratch/identity" "$scratch/sources"
 node scripts/sources-integration.mjs "$scratch/sources"
+node scripts/history-integration.mjs "$scratch/sources"
+node scripts/session-reading-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
+  exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 compose exec -T -e "KM_SOURCE_TENANTS=$sources_tenant" worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
 # The next checks revoke access, so nothing granted here may remain.
 db -q -v "tenant=$sources_tenant" <<'SQL'

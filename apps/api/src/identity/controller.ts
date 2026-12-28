@@ -435,6 +435,9 @@ export class IdentityController {
         true,
         req.method !== "GET",
       );
+    // A page asks for several things at once. Reading does not hold the session
+    // row, which would queue them, and the session is checked again at the end.
+    const reading = req.method === "GET";
     if (/^\/v1\/sources(?:\/|$)/.test(pathname)) {
       const holder: { sources?: Sources } = {};
       let committed = false;
@@ -450,6 +453,9 @@ export class IdentityController {
               new URL(req.url ?? "/", "http://localhost").searchParams,
             );
           },
+          true,
+          false,
+          reading,
         );
         committed = true;
         return result;
@@ -458,12 +464,17 @@ export class IdentityController {
       }
     }
     if (pathname.startsWith("/v1/editor/"))
-      return this.sessions.withActor(auth, (tx, tenant, actor) =>
-        new Lifecycle(new EditorStore(tx, tenant, actor)).dispatch(
-          req.method ?? "",
-          pathname,
-          body,
-        ),
+      return this.sessions.withActor(
+        auth,
+        (tx, tenant, actor) =>
+          new Lifecycle(new EditorStore(tx, tenant, actor)).dispatch(
+            req.method ?? "",
+            pathname,
+            body,
+          ),
+        true,
+        false,
+        reading,
       );
     if (pathname.startsWith("/v1/wiki/")) {
       const holder: { wiki?: Wiki } = {};
@@ -482,6 +493,9 @@ export class IdentityController {
               query,
             );
           },
+          true,
+          false,
+          reading,
         );
         committed = true;
         return result;

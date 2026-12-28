@@ -18,6 +18,7 @@ import {
   type FormEvent,
 } from "react";
 import { ActionDrawer } from "./action-drawer";
+import { DocumentHistory } from "./document-history";
 import { ActionButton } from "./module-experience";
 import { sourceStates } from "./source-states";
 import { request } from "./step-up";
@@ -666,6 +667,14 @@ function SourceFiles({
                   </ActionButton>
                 )
               )}
+              {document.id &&
+                (document.state === "ready" || document.earlier) && (
+                  <DocumentHistory
+                    token={token}
+                    page={document.id}
+                    title={document.title}
+                  />
+                )}
               {source.manage &&
                 source.provider === "upload" &&
                 (removing === document.key ? (

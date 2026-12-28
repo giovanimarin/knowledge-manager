@@ -1,3 +1,5 @@
+import type { Status } from "../knowledge/history.js";
+
 export type Citation = {
   href: string;
   pageId: string;
@@ -7,14 +9,24 @@ export type Citation = {
   section: string[];
   quotes?: string[];
   attachmentId?: string | null;
+  past?: boolean;
   // Filled when the answer is opened, never stored.
   changed?: boolean;
+  status?: Status;
+  // Whether the reader may say which document is the current one.
+  mayMark?: boolean;
   // Where a document that is not a wiki page came from.
   origin?: { provider: string; title: string; url: string | null };
 };
 export type Answer = {
   state: string;
-  answer: { text: string; citation: number }[];
+  answer: {
+    text: string;
+    citation: number;
+    conflict?: boolean;
+    // When a change happened, in an answer about history.
+    at?: string;
+  }[];
   citations: Citation[];
   // Filled when the answer is opened: some source read has a newer version.
   changed?: boolean;
@@ -24,6 +36,7 @@ export type Answer = {
     publicationId: string;
     id: string;
     attachmentId?: string | null;
+    past?: boolean;
   }[];
 };
 

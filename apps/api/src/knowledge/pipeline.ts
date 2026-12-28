@@ -121,8 +121,13 @@ export async function authorizedPipeline(
   };
   if (selection.disposition === "abstained")
     return { ...abstention, ...record };
-  if (selection.disposition === "answered") {
+  if (selection.statements || selection.disposition === "answered") {
     const statements = selection.statements ?? [];
+    const disputed = new Set(
+      statements.flatMap(({ conflict, index }) =>
+        conflict ? [context[index]?.page_id] : [],
+      ),
+    );
     if (
       !statements.length ||
       !statements.every((statement) => literal(statement, context))
@@ -130,10 +135,11 @@ export async function authorizedPipeline(
       return abstention;
     const cited = [...new Set(statements.map(({ index }) => index))];
     return {
-      state: "answered",
-      answer: statements.map(({ text, index }) => ({
+      state: disputed.size > 1 ? "contradiction" : "answered",
+      answer: statements.map(({ text, index, conflict }) => ({
         text,
         citation: cited.indexOf(index) + 1,
+        ...(conflict && disputed.size > 1 ? { conflict } : {}),
       })),
       citations: cited.map((index) => ({
         ...citation(context[index]!),

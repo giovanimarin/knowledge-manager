@@ -1001,3 +1001,49 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 **Não validado:** uso por uma pessoa de fora do projeto, sem orientação.
 
 **Aceita pelo proprietário em 28/12/2026.** A fase 4 vem antes da validação dele com um projeto próprio.
+
+## Fase 4 — histórico e conflitos (28/12/2026)
+
+**Entregue**
+
+- O texto de cada versão publicada fica guardado (`infra/v47-up.sql`). O worker também lê as versões anteriores à atualização, em lotes curtos.
+- Resposta antiga cuja fonte mudou mostra a versão usada e a atual, com as mudanças lado a lado.
+- "O que mudou e quando": textos e datas vêm do servidor, e o modelo só escolhe quais mudanças interessam. Pergunta sem assunto lista as mudanças recentes, sem modelo.
+- Conflito no Chat: depois de verificada a resposta, até dois outros documentos próximos são lidos à parte e comparados. As duas fontes aparecem com o que dizem e com as datas.
+- Situação do documento: vigente, substituído ou em conflito. Substituído sai das respostas novas, continua na pesquisa com o rótulo e pode voltar.
+
+**Decisões**
+
+- Versão retirada ou vencida encerra o histórico, e rascunho nunca entra. Senão o histórico desfaria uma retirada.
+- Marcar ou resolver conflito exige publicar os dois documentos, porque muda a situação de ambos. Substituir exige publicar o que sai.
+- Conflito visto pelo Chat não é gravado sozinho: uma pessoa decide.
+- O nome do outro documento só aparece a quem pode lê-lo. O rascunho criado de uma resposta não copia esse nome.
+- "O que mudou" funciona só no Chat web, porque os canais têm regras próprias de público.
+- A limpeza do índice corre em transação separada. Junto, ela segurava a trava de edição e publicar logo depois dava erro 503.
+- Texto malformado é corrigido antes de guardar a versão. Uma versão que não possa ser guardada não trava as demais.
+- O resumo de uma fonte conectada é lido depois da lista de arquivos. O CI mostrou "processando" com todos os arquivos prontos.
+- Pedidos de leitura da mesma pessoa andavam em fila, porque cada um travava a sessão dela. Com o banco ocupado, a tela passava do limite e dava 503 (defeito anterior à fase 4). As leituras de Wiki, editor e fontes agora conferem a sessão no começo e no fim, como o Chat já fazia. A lista de conversas foi de cerca de 1.300 ms para até 41 ms sob a mesma carga.
+- A conferência do fim aceita sessão renovada ou código confirmado no meio da leitura. Sessão revogada continua recusada.
+
+**Evidência**
+
+- As 30 perguntas da fase 1: 14 respostas, 16 recusas, 16 de 16 citações abrem e constam no original, nenhum conflito falso. As recusas são as mesmas de antes.
+- Comparador de conflitos, por par de documentos: 20 de 20 no ajuste e 11 de 12 em pares separados. Em cinco pares do tipo "duas proibições iguais", 4 acertos.
+- A pergunta S08 deu um conflito falso na primeira medição e levou a um ajuste. Para conflitos, ela deixou de ser medição independente.
+- `scripts/history-integration.mjs`, também no CI: outra organização, permissões, versão retirada, substituição e arquivo com duas versões.
+- `scripts/session-reading-integration.mjs`, também no CI: renovação, código e revogação durante a leitura. Falhava antes da correção.
+- `answer-evaluation.mjs isolate`: 13 de 13 pontos, agora com a resposta sobre mudanças.
+- `tests/history.spec.ts` e `tests/chat-answer.spec.ts` no navegador, com IA local.
+- O `revisor-isolamento` apontou seis problemas, todos corrigidos. O mais sério era o nome de um documento restrito ir para o rascunho.
+
+**Limites conhecidos**
+
+- O Chat pode deixar passar um conflito, porque compara no máximo dois outros documentos, e às vezes avisa sem necessidade.
+- A data mostrada é a da publicação no produto, não a do documento na origem.
+- Assunto removido por completo pode não ser encontrado pela pergunta. Ele aparece no histórico do documento.
+- O histórico respeita a retenção do espaço, de 365 dias no padrão.
+- Tempo de resposta: mediana de 15,7 s nas perguntas com resposta, contra 13,6 s na fase 2. O máximo foi de 33 s.
+- Religar a IA de uma organização refaz o índice por significado. Até terminar, o Chat recusa perguntas que saberia responder. Com 1.439 trechos levou menos de 20 minutos.
+- Em organização com muitos documentos, abrir a árvore da Wiki e a lista de fontes leva cerca de 1 s.
+
+**Não validado:** uso com documentos reais do proprietário e com muitas pessoas ao mesmo tempo.

@@ -8,6 +8,8 @@ const byCode: Record<string, string> = {
     "Esta pessoa já faz parte da organização. Procure na lista de pessoas.",
   role_not_delegable:
     "Você não pode dar este papel, porque ele permite mais do que o seu. Escolha outro ou peça a quem administra.",
+  already_replaced:
+    "Um dos documentos já está marcado como substituído. Abra o histórico dele para conferir.",
   member_limit:
     "O plano chegou ao limite de pessoas. Suspenda um acesso ou aumente o limite.",
 };
