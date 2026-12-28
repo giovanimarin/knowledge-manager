@@ -225,6 +225,22 @@ test("the first reading never sees the statement and can veto it", async (t) => 
   assert.ok(!calls[1].payload.prompt.includes("São 30 dias."));
 });
 
+test("the review reads the sentence that search split in two", async () => {
+  const { passage } = await import("../apps/api/dist/knowledge/grounding.js");
+  const text = "Código e adaptações ficam bloqueados até nova decisão.";
+  const part = (start_offset, end_offset, block_id = "block") => ({
+    ...item,
+    block_id,
+    start_offset,
+    end_offset,
+    content: text.slice(start_offset, end_offset),
+  });
+  const cut = part(8, 26);
+  assert.equal(passage(cut, [cut]), cut.content);
+  assert.equal(passage(cut, [part(20, 54), cut, part(0, 12)]), text);
+  assert.equal(passage(cut, [cut, part(20, 54, "other")]), cut.content);
+});
+
 test("numbers written in words or in English match the quote", async () => {
   const { literal } = await import("../apps/api/dist/knowledge/grounding.js");
   const source = (content) => [{ ...item, content }];

@@ -44,9 +44,14 @@ export async function administeredModel<T>(
     (await stillAuthenticated()) &&
     (await store.canGovern(scope.scope === "space" ? scope.scope_key : null));
   const deadline = AbortSignal.timeout(280000);
+  let refused: IdentityError | undefined;
   const result = await whileAuthorized(allowed, (cancellation) =>
-    operation(AbortSignal.any([cancellation, deadline])),
+    operation(AbortSignal.any([cancellation, deadline])).catch((error) => {
+      if (error instanceof IdentityError) refused = error;
+      throw error;
+    }),
   );
+  if (result === null && refused && (await allowed())) throw refused;
   if (result === null) throw new IdentityError((await allowed()) ? 502 : 403);
   return result;
 }

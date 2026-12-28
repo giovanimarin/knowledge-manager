@@ -90,3 +90,34 @@ export function literal(statement: Statement, evidence: Evidence[]) {
     present.add("1");
   return [...numbers(statement.text)].every((number) => present.has(number));
 }
+
+// Search splits long blocks, sometimes in the middle of a sentence. The review
+// reads the excerpt joined with the neighbors that were also retrieved.
+export function passage(source: Evidence, evidence: Evidence[]) {
+  const parts = evidence
+    .filter(
+      (entry) =>
+        entry.page_id === source.page_id &&
+        entry.publication_id === source.publication_id &&
+        entry.block_id === source.block_id &&
+        entry.attachment_id === source.attachment_id,
+    )
+    .sort((a, b) => a.start_offset - b.start_offset);
+  let text = Array.from(source.content);
+  let { start_offset: start, end_offset: end } = source;
+  for (const part of parts)
+    if (part.start_offset <= end && part.end_offset > end) {
+      text = text.concat(
+        Array.from(part.content).slice(end - part.start_offset),
+      );
+      end = part.end_offset;
+    }
+  for (const part of parts.reverse())
+    if (part.end_offset >= start && part.start_offset < start) {
+      text = Array.from(part.content)
+        .slice(0, start - part.start_offset)
+        .concat(text);
+      start = part.start_offset;
+    }
+  return text.join("");
+}

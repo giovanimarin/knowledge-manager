@@ -145,11 +145,13 @@ class Retrieval {
     ranked: Evidence[],
     space: string | null,
     limit = 4800,
+    // Written answers need the end of every sentence they may quote.
+    whole = false,
   ) {
     const epoch = await this.epoch();
     if (!epoch || !(await this.revalidate(ranked))) return [];
     const anchors = ranked
-      .slice(0, 2)
+      .slice(0, whole ? ranked.length : 2)
       .map(({ page_id, publication_id, block_id, ordinal }) => ({
         page_id,
         publication_id,
@@ -165,6 +167,19 @@ class Retrieval {
         and ${clean} and ${this.validEpoch(epoch)}
       order by c.page_id,c.ordinal,c.id`.execute(this.store.tx)
     ).rows;
+    if (whole) {
+      const order = (row: Evidence) => {
+        const near = ranked.findIndex(
+          (entry) =>
+            entry.page_id === row.page_id &&
+            entry.block_id === row.block_id &&
+            Math.abs(entry.ordinal - row.ordinal) === 1,
+        );
+        // Continuations come first, then the text before the best results.
+        return near + (row.ordinal > ranked[near]!.ordinal ? 0 : ranked.length);
+      };
+      adjacent.sort((a, b) => order(a) - order(b));
+    }
     // Resolve only opaque relationship endpoints before checking page access.
     const related = (
       await sql<{ page_id: string }>`select distinct
@@ -529,7 +544,13 @@ export async function knowledge(
       retrieve,
       revalidate: check,
       expand: (entries) =>
-        retrieval.expand(question, entries, space, written ? 9500 : 4800),
+        retrieval.expand(
+          question,
+          entries,
+          space,
+          written ? 9500 : 4800,
+          written,
+        ),
       generate: async (entries) => {
         const epoch = await retrieval.epoch();
         if (!epoch) return { disposition: "abstained", indices: [] };
