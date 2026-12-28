@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-const { Dependencies, sql, stageDocument } =
+const { Dependencies, sql, stageDocument, purgeDocuments } =
   await import("/app/worker/node_modules/@km/foundation/dist/index.js");
 const { SourceWorker } = await import("/app/worker/dist/sources/worker.js");
 const { SourceProblem } = await import("/app/worker/dist/sources/provider.js");
@@ -159,4 +159,45 @@ await undone(async (c) => {
   );
 });
 console.log("a restrição segue o arquivo, não o nome");
+
+await undone(async (c) => {
+  const staged = {
+    key: "id-restrito",
+    version: "1",
+    url: null,
+    title: "folha.txt",
+    filename: "folha.txt",
+    contentType: "text/plain",
+    size: 5,
+    sha256: "0".repeat(64),
+  };
+  c.origin.files = [
+    { key: staged.key, name: staged.title, version: "1", url: null },
+  ];
+  await c.sync();
+  const first = await stageDocument(c.tx, tenant, await c.row(), {
+    ...staged,
+    attachment: randomUUID(),
+  });
+  await c.deny(first.page);
+  await purgeDocuments(c.tx, tenant, c.source, null);
+  // The folder above is connected later and brings the same file, changed.
+  await sql`update km.ingest_sources set target='pasta-acima' where id=${c.source}`.execute(
+    c.tx,
+  );
+  c.origin.files = [
+    { key: staged.key, name: staged.title, version: "2", url: null },
+  ];
+  await c.sync();
+  const again = await stageDocument(c.tx, tenant, await c.row(), {
+    ...staged,
+    version: "2",
+    attachment: randomUUID(),
+  });
+  assert.notEqual(again.page, first.page);
+  const { rows } = await sql`select from km.identity_grants
+    where resource_id=${again.page} and effect='deny'`.execute(c.tx);
+  assert.equal(rows.length, 1);
+});
+console.log("a restrição volta quando outra pasta traz o mesmo arquivo");
 process.exit(0);

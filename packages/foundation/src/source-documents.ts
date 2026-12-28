@@ -40,6 +40,10 @@ async function discard(
   );
 }
 
+// Where a file name is unique. A Drive file keeps its identifier in any folder,
+// so its restriction also holds when another folder brings the file back.
+const originScope = sql`case when s.provider='drive' then '' else lower(coalesce(s.target,'')) end`;
+
 // A restriction belongs to the file. It follows the same name or, when the
 // origin identifies content, the same content under another name.
 async function restoreRestrictions(
@@ -53,7 +57,7 @@ async function restoreRestrictions(
   const earlier = (
     await sql<{ page_id: string }>`select r.page_id
       from km.ingest_restricted_files r join km.ingest_sources s on (s.tenant_id,s.space_id,s.provider)
-        =(r.tenant_id,r.space_id,r.provider) and lower(coalesce(s.target,''))=r.target
+        =(r.tenant_id,r.space_id,r.provider) and ${originScope}=r.target
       where r.tenant_id=${tenant} and s.id=${source}
         and r.page_id<>${page}
         and (${file.version}=any(r.versions) or (r.remote_key=${file.key} and not ${existing}))`.execute(
@@ -287,7 +291,7 @@ export async function purgeDocuments(
 ) {
   await lock(tx, tenant);
   await sql`with erased as (
-      select s.tenant_id,s.space_id,s.provider,lower(coalesce(s.target,'')) target,o.remote_key,o.page_id,
+      select s.tenant_id,s.space_id,s.provider,${originScope} target,o.remote_key,o.page_id,
         array_remove(array[nullif(o.version,''),o.pending_version],null) versions,
         exists(select from km.identity_grants g where (g.tenant_id,g.resource_id)=(o.tenant_id,o.page_id) and g.effect='deny')
           or r.classification<>p.classification restricted
