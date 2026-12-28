@@ -25,5 +25,6 @@ DELETE FROM km.editor_versions v USING km.wiki_pages p
    AND r.status IN ('pending','approved'))
  -- Who wrote an answer still waiting for approval cannot be forgotten.
  AND NOT EXISTS(SELECT FROM km.knowledge_gaps g WHERE (g.tenant_id,g.page_id)=(v.tenant_id,v.page_id)
-   AND NOT EXISTS(SELECT FROM km.editor_publications pub WHERE (pub.tenant_id,pub.page_id)=(g.tenant_id,g.page_id)));
+   AND NOT EXISTS(SELECT FROM km.editor_publications pub WHERE (pub.tenant_id,pub.page_id)=(g.tenant_id,g.page_id)
+     AND pub.withdrawn_at IS NULL AND (pub.expires_at IS NULL OR pub.expires_at>now())));
 COMMIT;
