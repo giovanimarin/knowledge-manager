@@ -128,6 +128,24 @@ export class SourceWorker {
     );
   }
 
+  // A connection whose owner left or lost the permission no longer checks its
+  // origin. After a day without checking, its content stops answering. It comes
+  // back when someone takes over and the origin confirms the access.
+  async hideUnchecked(tenant: string) {
+    await this.dependencies.inTenant(tenant, async (tx) => {
+      const { rows } =
+        await sql<Source>`update km.ingest_sources s set access_state='denied'
+        where s.tenant_id=${tenant} and s.direct and s.provider<>'upload' and s.revoked_at is null
+          and s.access_state='ok' and s.synced_at<now()-interval '24 hours'
+          and (s.sync_error='owner_access' or not exists(select from km.memberships m
+            where (m.tenant_id,m.id)=(s.tenant_id,s.created_by) and m.state='active'
+              and (m.guest_until is null or m.guest_until>now())))
+        returning ${sourceColumns}`.execute(tx);
+      for (const source of rows)
+        await this.accessChanged(tx, tenant, source, "denied");
+    });
+  }
+
   // Runs one piece of work. Returns false when the tenant has nothing to do.
   async step(tenant: string) {
     const document = await this.claimDocument(tenant);
@@ -139,6 +157,7 @@ export class SourceWorker {
       }
       return true;
     }
+    await this.hideUnchecked(tenant);
     const source = await this.claimSource(tenant);
     if (!source) return false;
     try {

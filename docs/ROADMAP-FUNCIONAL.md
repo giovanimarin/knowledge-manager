@@ -28,7 +28,12 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 
 **Pronto quando:** um PDF, um repositório e uma transcrição em bucket respondem no chat com a fonte original citada, sem ninguém abrir a wiki.
 
-**No radar, sem data:** transcrições direto do Google Meet, que ficam no Google Drive e não em bucket, e do Microsoft Teams, que exige consentimento do administrador na Microsoft. Os dois dependem de decisão do proprietário.
+**Aceita pelo proprietário em 28/12/2026**, com dois complementos:
+
+- [x] Fonte de quem saiu ou perdeu a permissão sai das respostas depois de 24 horas sem conferir a origem.
+- [ ] Leitura de uma pasta do Google Drive, só leitura, para as transcrições do Google Meet.
+
+**No radar, sem data:** transcrições do Microsoft Teams, que exigem consentimento do administrador na Microsoft.
 
 ## Fase 3: entrada sem ajuda
 
