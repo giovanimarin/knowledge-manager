@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
 import { audit, changeEpoch, type Sessions } from "../identity/sessions.js";
-import { localMember, requirePermission } from "../identity/policy.js";
+import {
+  localMember,
+  requirePermission,
+  requireStepUp,
+} from "../identity/policy.js";
 import {
   digest,
   email,
@@ -370,8 +374,8 @@ export class Federation {
     if (auth)
       return this.sessions.withActor(auth, async (tx, ownTenant, actor) => {
         const member = localMember(actor);
-        if (tenant !== ownTenant || !member.stepped_up)
-          throw new IdentityError(403);
+        if (tenant !== ownTenant) throw new IdentityError(403);
+        requireStepUp(member);
         return make(tx, { member: member.id, sessionId: member.session_id });
       });
     if (invitation !== undefined) {
@@ -761,8 +765,8 @@ export class Federation {
         where e.member_id=${member} order by c.name,e.id`.execute(tx)
         ).rows;
       }
-      if (method !== "DELETE" || !key || !current.stepped_up)
-        throw new IdentityError(403);
+      if (method !== "DELETE" || !key) throw new IdentityError(403);
+      requireStepUp(current);
       await sql`select pg_advisory_xact_lock(71189021,hashtext(${tenant}))`.execute(
         tx,
       );

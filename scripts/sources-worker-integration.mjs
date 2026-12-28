@@ -30,12 +30,16 @@ async function undone(work) {
         { inTenant: (_, run) => run(tx) },
         {
           drive: {
-            list: async () => ({
-              cursor: randomUUID(),
-              identity: "pasta-ensaio",
-              files: origin.files,
-              skipped: 0,
-            }),
+            // As the real one: an unchanged folder is not listed again.
+            list: async ({ cursor: seen }) => {
+              const cursor = JSON.stringify(origin.files);
+              return {
+                cursor,
+                identity: "pasta-ensaio",
+                files: seen === cursor ? null : origin.files,
+                skipped: 0,
+              };
+            },
             read: async () => {
               if (!origin.readable) throw new SourceProblem("unavailable");
               return Buffer.from("texto");
@@ -200,4 +204,32 @@ await undone(async (c) => {
   assert.equal(rows.length, 1);
 });
 console.log("a restrição volta quando outra pasta traz o mesmo arquivo");
+
+await undone(async (c) => {
+  const file = { key: "id-comum", name: "ata.txt", version: "1", url: null };
+  c.origin.files = [file];
+  await c.sync();
+  const other = randomUUID();
+  await sql`insert into km.ingest_sources(tenant_id,id,space_id,title,provider,direct,created_by,target,next_sync_at)
+    values(${tenant},${other},${c.space},'Pasta acima','drive',true,${member},'pasta-acima',now())`.execute(
+    c.tx,
+  );
+  const holders = async () => {
+    const { rows } =
+      await sql`select * from km.ingest_sources where id=${other}`.execute(
+        c.tx,
+      );
+    await c.worker.synchronize(tenant, rows[0]);
+    return (
+      await sql`select source_id from km.ingest_objects where remote_key='id-comum'
+      and source_id in(${c.source},${other})`.execute(c.tx)
+    ).rows.map((row) => row.source_id);
+  };
+  assert.deepEqual(await holders(), [c.source]);
+  await sql`update km.ingest_sources set access_state='denied' where id=${c.source}`.execute(
+    c.tx,
+  );
+  assert.deepEqual(await holders(), [other]);
+});
+console.log("duas pastas com o mesmo arquivo guardam uma cópia só");
 process.exit(0);

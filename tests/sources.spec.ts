@@ -43,11 +43,11 @@ async function signIn(page: Page) {
 async function ask(page: Page, space: string, question: string) {
   const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
   await chat.getByRole("button", { name: "Nova conversa" }).first().click();
-  await chat.getByText("Opções de recuperação").click();
+  await chat.getByText("Onde procurar").click();
   await chat
     .getByRole("combobox", { name: "Espaço" })
     .selectOption({ label: space });
-  await chat.getByText("Opções de recuperação").click();
+  await chat.getByText("Onde procurar").click();
   await chat.getByLabel("Mensagem").fill(question);
   await chat.getByRole("button", { name: "Enviar mensagem" }).click();
   const sources = chat.getByRole("region", { name: "Fontes da resposta" });
@@ -117,13 +117,15 @@ test("arquivo e repositório respondem no chat sem ninguém abrir a wiki", async
   await shot("conectar");
   await drawer.getByRole("button", { name: "Conectar", exact: true }).click();
   const connected = drawer.getByText("Fonte conectada.");
-  const code = drawer.getByLabel("Código do aplicativo autenticador");
+  const code = page.getByLabel("Código do aplicativo autenticador");
   await expect(connected.or(code)).toBeVisible();
   if (await code.isVisible())
     await expect(async () => {
       const { totp } = JSON.parse(readFileSync(fixture!, "utf8"));
       await code.fill(URI.parse(totp).generate());
-      await drawer.getByRole("button", { name: "Confirmar" }).click();
+      await page
+        .getByRole("button", { name: "Confirmar", exact: true })
+        .click();
       await expect(connected).toBeVisible({ timeout: 3000 });
     }).toPass({ intervals: [10000], timeout: 70000 });
   await page.getByRole("button", { name: "Fechar painel de ações" }).click();

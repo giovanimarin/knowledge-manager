@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { parse } from "csv-parse/sync";
 import { sql, type TenantTransaction } from "@km/foundation";
 import { action, assess, requirePermission, type Action } from "./policy.js";
-import { audit, changeEpoch, type Actor } from "./sessions.js";
+import { audit, changeEpoch, member, type Actor } from "./sessions.js";
 import {
   digest,
   email,
@@ -51,14 +51,134 @@ export class Management {
     const address = email(data.email);
     const display = string(data.name);
     const guestUntil =
-      data.guestUntil === undefined ? null : date(data.guestUntil);
-    const proof = token(tenant, "i");
-    await sql`insert into km.proofs (tenant_id,digest,kind,payload,expires_at)
-      values (${tenant},${digest(proof)},'invite',${JSON.stringify({ email: address, name: display, guestUntil })}::jsonb,now()+interval '1 day')`.execute(
+      data.guestUntil === undefined || data.guestUntil === null
+        ? null
+        : date(data.guestUntil);
+    const role =
+      data.roleId === undefined || data.roleId === null
+        ? null
+        : id(data.roleId);
+    if (role && !(await this.mayInviteAs(tx, tenant, actor, role)))
+      throw new IdentityError(403, "role_not_delegable");
+    const existing =
+      await sql`select from km.memberships where tenant_id=${tenant} and email=${address}`.execute(
+        tx,
+      );
+    if (existing.rows.length) throw new IdentityError(409, "already_member");
+    // Only the newest link of each address works.
+    await sql`delete from km.proofs where tenant_id=${tenant} and kind='invite'
+      and payload->>'email'=${address} and not payload ? 'provisionAdmin'`.execute(
       tx,
     );
-    await audit(tx, tenant, current.id, "identity.invited");
-    return { proof, expiresIn: 86400 };
+    const proof = token(tenant, "i");
+    const key = randomUUID();
+    const payload = {
+      id: key,
+      email: address,
+      name: display,
+      guestUntil,
+      roleId: role,
+      invitedBy: current.id,
+    };
+    await sql`insert into km.proofs (tenant_id,digest,kind,payload,expires_at)
+      values (${tenant},${digest(proof)},'invite',${JSON.stringify(payload)}::jsonb,now()+interval '1 day')`.execute(
+      tx,
+    );
+    await audit(tx, tenant, current.id, "identity.invited", "success", key);
+    return { id: key, proof, expiresIn: 86400 };
+  }
+
+  // The same rule as granting the role directly.
+  private async mayInviteAs(
+    tx: TenantTransaction,
+    tenant: string,
+    actor: Actor,
+    role: string,
+  ) {
+    return (
+      (await assess(tx, tenant, actor, {
+        action: "identity.policy.manage",
+        resource: null,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      })) && (await this.canGrantRole(tx, tenant, actor, role, null))
+    );
+  }
+
+  async invitations(tx: TenantTransaction, tenant: string, actor: Actor) {
+    await requirePermission(tx, tenant, actor, "identity.members.manage");
+    const pending = (
+      await sql`select p.payload->>'id' id,p.payload->>'name' name,p.payload->>'email' email,
+        r.name role,p.expires_at "expiresAt",p.expires_at<=now() expired
+      from km.proofs p left join km.identity_roles r
+        on r.tenant_id=p.tenant_id and r.id::text=p.payload->>'roleId'
+      where p.tenant_id=${tenant} and p.kind='invite' and p.payload ? 'id'
+        and p.expires_at>now()-interval '30 days'
+      order by p.expires_at desc limit 100`.execute(tx)
+    ).rows;
+    const roles = (
+      await sql<{
+        id: string;
+        name: string;
+      }>`select id,name from km.identity_roles where tenant_id=${tenant} order by name,id limit 100`.execute(
+        tx,
+      )
+    ).rows;
+    const offered = [];
+    for (const role of roles)
+      if (await this.mayInviteAs(tx, tenant, actor, role.id))
+        offered.push(role);
+    return { pending, roles: offered };
+  }
+
+  // A new link replaces the previous one, which stops working.
+  async replaceInvitation(
+    tx: TenantTransaction,
+    tenant: string,
+    actor: Actor,
+    key: string,
+    resend: boolean,
+  ) {
+    const current = await requirePermission(
+      tx,
+      tenant,
+      actor,
+      "identity.members.manage",
+      true,
+    );
+    const removed = (
+      await sql<{
+        payload: Record<string, unknown>;
+      }>`delete from km.proofs where tenant_id=${tenant} and kind='invite'
+        and payload->>'id'=${key} returning payload`.execute(tx)
+    ).rows[0];
+    if (!removed) throw new IdentityError(404);
+    if (resend) return this.invite(tx, tenant, actor, removed.payload);
+    await audit(
+      tx,
+      tenant,
+      current.id,
+      "identity.invitation-cancelled",
+      "success",
+      key,
+    );
+    return { id: key };
+  }
+
+  async preview(data: Record<string, unknown>) {
+    const t = parseToken(data.proof, ["i"]);
+    await this.sessions.limit(t.tenant, `invite-preview:${t.digest}`, 30);
+    return this.sessions.dependencies.inTenant(t.tenant, async (tx) => {
+      const found = (
+        await sql`select o.name organization,p.payload->>'name' name,p.payload->>'email' email
+        from km.proofs p join km.organizations o using(tenant_id)
+        where p.tenant_id=${t.tenant} and p.digest=${t.digest} and p.kind='invite'
+          and p.expires_at>now() and o.state='active'`.execute(tx)
+      ).rows[0];
+      if (!found) throw new IdentityError(401);
+      return found;
+    });
   }
 
   async bulkInvite(
@@ -112,6 +232,8 @@ export class Management {
           name: string;
           guestUntil: string | null;
           provisionAdmin?: boolean;
+          roleId?: string | null;
+          invitedBy?: string;
         };
       }>`
       delete from km.proofs where tenant_id=${t.tenant}
@@ -123,13 +245,30 @@ export class Management {
     if (proof.payload.provisionAdmin && termsRevision !== "v1")
       throw new IdentityError(400);
     const memberId = randomUUID();
-    const { email, name, guestUntil } = proof.payload;
+    const { email, name, guestUntil, roleId, invitedBy } = proof.payload;
+    if (invitedBy) await this.stillInvites(tx, t.tenant, invitedBy, roleId);
     const inserted =
       await sql`insert into km.memberships (tenant_id,id,email,name,password_hash,guest_until,admin)
       values (${t.tenant},${memberId},${email},${name},${encoded},${guestUntil},${proof.payload.provisionAdmin === true})
       on conflict (tenant_id,email) do nothing returning id`.execute(tx);
     if (inserted.rows.length === 0) throw new IdentityError(409);
     await audit(tx, t.tenant, memberId, "identity.invitation-accepted");
+    if (roleId) {
+      const grantId = randomUUID();
+      await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,effect)
+        values(${t.tenant},${grantId},${roleId},${memberId},'allow')`.execute(
+        tx,
+      );
+      await changeEpoch(tx, t.tenant);
+      await audit(
+        tx,
+        t.tenant,
+        invitedBy ?? null,
+        "identity.grant-created",
+        "success",
+        grantId,
+      );
+    }
     if (proof.payload.provisionAdmin) {
       await sql`insert into km.identity_grants
         (tenant_id,id,role_id,member_id,effect)
@@ -141,6 +280,33 @@ export class Management {
       await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
     }
     return { id: memberId };
+  }
+
+  // An invitation is worth what the person who sent it may still give.
+  private async stillInvites(
+    tx: TenantTransaction,
+    tenant: string,
+    invitedBy: string,
+    role: string | null | undefined,
+  ) {
+    const inviter = await member(tx, tenant, "id", invitedBy);
+    if (!inviter) throw new IdentityError(401);
+    // The code was confirmed when the invitation was sent.
+    const actor: Actor = {
+      kind: "member",
+      member: { ...inviter, session_id: "", stepped_up: true },
+    };
+    if (
+      !(await assess(tx, tenant, actor, {
+        action: "identity.members.manage",
+        resource: null,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      })) ||
+      (role && !(await this.mayInviteAs(tx, tenant, actor, role)))
+    )
+      throw new IdentityError(401);
   }
 
   async changeMember(

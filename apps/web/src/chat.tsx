@@ -496,6 +496,14 @@ export function ChatWeb({
     });
   }
 
+  function begin() {
+    return act(async () => {
+      const row = await call<Conversation>(token, "/conversations", "POST", {});
+      await load(row.id);
+      await refreshList();
+    });
+  }
+
   return (
     <section aria-labelledby="chat-title" className="chat">
       <h2 id="chat-title" className="km-visually-hidden">
@@ -503,21 +511,7 @@ export function ChatWeb({
       </h2>
       <div className="chat-grid">
         <ContextRail title="Histórico de conversas">
-          <button
-            disabled={busy}
-            onClick={() =>
-              void act(async () => {
-                const row = await call<Conversation>(
-                  token,
-                  "/conversations",
-                  "POST",
-                  {},
-                );
-                await load(row.id);
-                await refreshList();
-              })
-            }
-          >
+          <button disabled={busy} onClick={() => void begin()}>
             <Plus size={16} aria-hidden="true" /> Nova conversa
           </button>
           <label>
@@ -574,7 +568,18 @@ export function ChatWeb({
             <div className="km-module-empty">
               <MessageCircle size={26} aria-hidden="true" />
               <strong>Inicie uma conversa</strong>
-              <p>Crie uma conversa ou retome uma anterior no histórico.</p>
+              <p>
+                Pergunte com suas palavras. A resposta mostra de onde veio cada
+                informação.
+              </p>
+              <button
+                type="button"
+                className="km-primary-action"
+                disabled={busy}
+                onClick={() => void begin()}
+              >
+                Fazer uma pergunta
+              </button>
             </div>
           ) : (
             <>
@@ -1000,46 +1005,8 @@ export function ChatWeb({
                   </label>
                   <div className="km-composer-actions">
                     <details className="km-composer-options">
-                      <summary>Opções de recuperação</summary>
+                      <summary>Onde procurar</summary>
                       <div className="km-composer-menu">
-                        {models.some((model) => model.allows_general) && (
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={answerMode === "general"}
-                              onChange={(event) => {
-                                pending.current = null;
-                                setAnswerMode(
-                                  event.currentTarget.checked
-                                    ? "general"
-                                    : "corporate",
-                                );
-                              }}
-                            />{" "}
-                            Complemento geral local
-                          </label>
-                        )}
-
-                        {models.length > 0 && (
-                          <label>
-                            Modelo{" "}
-                            <select
-                              value={modelRevision}
-                              onChange={(event) => {
-                                pending.current = null;
-                                setModelRevision(event.currentTarget.value);
-                              }}
-                            >
-                              <option value="">Padrão do escopo</option>
-                              {models.map((model) => (
-                                <option key={model.id} value={model.id}>
-                                  {model.model} ({model.provider})
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-
                         <label>
                           Espaço{" "}
                           <select
@@ -1059,20 +1026,63 @@ export function ChatWeb({
                             ))}
                           </select>
                         </label>
-                        <label>
-                          Modo{" "}
-                          <select
-                            value={mode}
-                            onChange={(event) => {
-                              pending.current = null;
-                              setMode(event.currentTarget.value);
-                            }}
-                          >
-                            <option value="hybrid">Híbrido</option>
-                            <option value="lexical">Lexical</option>
-                            <option value="semantic">Semântico</option>
-                          </select>
-                        </label>
+                        <details>
+                          <summary>Avançado</summary>
+                          {models.some((model) => model.allows_general) && (
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={answerMode === "general"}
+                                onChange={(event) => {
+                                  pending.current = null;
+                                  setAnswerMode(
+                                    event.currentTarget.checked
+                                      ? "general"
+                                      : "corporate",
+                                  );
+                                }}
+                              />{" "}
+                              Complemento geral local
+                            </label>
+                          )}
+
+                          {models.length > 0 && (
+                            <label>
+                              Modelo{" "}
+                              <select
+                                value={modelRevision}
+                                onChange={(event) => {
+                                  pending.current = null;
+                                  setModelRevision(event.currentTarget.value);
+                                }}
+                              >
+                                <option value="">Padrão do escopo</option>
+                                {models.map((model) => (
+                                  <option key={model.id} value={model.id}>
+                                    {model.model} ({model.provider})
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+
+                          <label>
+                            Modo de busca{" "}
+                            <select
+                              value={mode}
+                              onChange={(event) => {
+                                pending.current = null;
+                                setMode(event.currentTarget.value);
+                              }}
+                            >
+                              <option value="hybrid">
+                                Palavras e significado
+                              </option>
+                              <option value="lexical">Só palavras</option>
+                              <option value="semantic">Só significado</option>
+                            </select>
+                          </label>
+                        </details>
                       </div>
                     </details>
                     <label className="km-attachment-action">

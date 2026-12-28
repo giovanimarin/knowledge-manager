@@ -1,3 +1,4 @@
+import { localMember, requireStepUp } from "../identity/policy.js";
 import { connectorEnabled } from "@km/foundation";
 import { randomUUID } from "node:crypto";
 import { snsConfig, pubsubConfig } from "./storage-hooks.js";
@@ -106,8 +107,7 @@ export async function manageConnection(
       revoked: !!connection.revoked_at,
       ...(connection.runner_id ? { managed: true } : {}),
     };
-  if (store.actor.kind !== "member" || !store.actor.member.stepped_up)
-    throw new IdentityError(403);
+  requireStepUp(localMember(store.actor));
   if (connection.revoked_at) throw new IdentityError(409);
   if (method === "PUT") {
     const provider = string(body.provider, 30);

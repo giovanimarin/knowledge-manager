@@ -35,6 +35,17 @@ export function localMember(actor: Actor) {
   return actor.member;
 }
 
+export function requireStepUp(member: {
+  stepped_up: boolean;
+  totp_secret: string | null;
+}) {
+  if (!member.stepped_up)
+    throw new IdentityError(
+      403,
+      member.totp_secret ? "step_up_required" : "authenticator_required",
+    );
+}
+
 type PolicyActor =
   | Extract<Actor, { kind: "service" }>
   | {
@@ -212,16 +223,21 @@ export async function requirePermission(
   step = false,
 ) {
   const current = localMember(actor);
-  if (
-    (step && !current.stepped_up) ||
-    !(await assess(tx, tenant, actor, {
-      action: permission,
-      resource: null,
-      channel: "web",
-      purpose: "default",
-      external: false,
-    }))
-  )
-    throw new IdentityError(403);
-  return current;
+  const allowed = (member: typeof current) =>
+    assess(
+      tx,
+      tenant,
+      { kind: "member", member },
+      {
+        action: permission,
+        resource: null,
+        channel: "web",
+        purpose: "default",
+        external: false,
+      },
+    );
+  if ((!step || current.stepped_up) && (await allowed(current))) return current;
+  // The code is asked only from who would be allowed after giving it.
+  if (await allowed({ ...current, stepped_up: true })) requireStepUp(current);
+  throw new IdentityError(403);
 }

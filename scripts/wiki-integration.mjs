@@ -34,7 +34,14 @@ const db = (query) =>
     ],
     { encoding: "utf8" },
   ).trim();
-async function request(method, path, body, token = adminA, expected = 200) {
+async function request(
+  method,
+  path,
+  body,
+  token = adminA,
+  expected = 200,
+  reason = undefined,
+) {
   const response = await fetch(
     new URL(
       path.startsWith("/v1/") ? path : "/v1/wiki" + path,
@@ -53,7 +60,10 @@ async function request(method, path, body, token = adminA, expected = 200) {
   assert.equal(response.status, expected, method + " " + path);
   const result = await response.json();
   if (expected >= 400) {
-    assert.deepEqual(Object.keys(result).sort(), [
+    // Nothing else may leak. A reason appears only where it is expected.
+    const { code, ...problem } = result;
+    assert.equal(code, reason, method + " " + path);
+    assert.deepEqual(Object.keys(problem).sort(), [
       "correlationId",
       "status",
       "title",
@@ -360,6 +370,7 @@ await request(
   { kind: "page", confirm: child.id },
   adminA,
   403,
+  "step_up_required",
 );
 await request("POST", "/pages/" + child.id + "/restore", {});
 await request("DELETE", "/spaces/" + space.id);

@@ -971,3 +971,33 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.
 - Um PDF de 300 páginas cheias leva cerca de 4 minutos para ficar disponível.
 - Restrição de documento acompanha o arquivo que volta com o mesmo nome ou, no GitHub e no envio, com o mesmo conteúdo. Arquivo renomeado e alterado ao mesmo tempo entra só com as regras do espaço.
+
+## Fase 3 — entrada sem ajuda (28/12/2026)
+
+**Entregue**
+
+- Convite por link com papel. Lista de pendentes, reenviar (o link anterior deixa de valer) e cancelar. Validade de 24 horas, uso único.
+- O papel do convite segue a regra da concessão direta: ninguém dá mais do que tem. No aceite, quem convidou precisa continuar podendo dar o papel. Sem isso, um convite sobreviveria à perda de permissão.
+- A API informa em `code` o que falta (`step_up_required`, `authenticator_required`, `already_member`, `role_not_delegable`, `member_limit`). O código só é pedido a quem teria permissão depois dele. A tela pede em um único ponto (`step-up.tsx`) e repete a ação.
+- Primeiros passos na página inicial, conforme o papel. Somem quando não resta nada.
+- "Publicar" no documento, com aviso de rascunho e de mudanças não publicadas. Só publica o texto que está na tela.
+- Pessoas, convites, empresas e auditoria em tabela, com estados e eventos em português.
+- Área "Avançado" para modelos, busca por significado, avaliação, conectores antigos, criação de papel, credenciais de serviço e opções técnicas do Chat.
+- Arquivo do Drive presente em duas pastas conectadas do mesmo espaço fica em uma cópia só, para que a restrição alcance o arquivo.
+
+**Evidência**
+
+- `tests/entry.spec.ts` no `km-dev`, em organização nova com IA local: convite, código, link trocado, senha, página inicial, publicação, resposta com fonte e colega sem acesso, que recebe "Não encontrei" e não vê o documento.
+- `scripts/identity-integration.mjs`: papel, reenvio, cancelamento, vencimento, outra organização, papel acima do permitido e perda de direito de quem convidou.
+- Revisão do `revisor-isolamento` sem elevação de privilégio nem vazamento. Os quatro problemas menores foram corrigidos.
+
+**Limites conhecidos**
+
+- O link usa o endereço aberto por quem convida. Em `127.0.0.1`, só abre no mesmo computador, e a tela avisa.
+- O produto não envia e-mail: a pessoa copia o link e manda.
+- Papel com exigência própria de segundo fator por recurso não mostra o pedido do código.
+- Pedir revisão de um documento ainda exige o identificador do revisor.
+
+**Não validado:** uso por uma pessoa de fora do projeto, sem orientação.
+
+**Aceita pelo proprietário em 28/12/2026.** A fase 4 vem antes da validação dele com um projeto próprio.

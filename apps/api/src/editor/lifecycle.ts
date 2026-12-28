@@ -269,6 +269,31 @@ export class Lifecycle {
         return { status, revision: result.revision };
       }
     }
+    // What the reader sees and what the chat uses, for the document screen.
+    if (type === "publication" && leaf === "state" && method === "GET") {
+      const live = (
+        await sql<{
+          revision: number;
+          published_at: Date;
+        }>`select revision,published_at from km.editor_publications
+          where page_id=${page.id} and withdrawn_at is null and (expires_at is null or expires_at>now())`.execute(
+          this.tx,
+        )
+      ).rows[0];
+      const approved =
+        (
+          await sql`select from km.editor_reviews where page_id=${page.id} and revision=${page.revision}
+            and status='approved'`.execute(this.tx)
+        ).rows.length > 0;
+      return {
+        revision: page.revision,
+        published: live?.revision ?? null,
+        publishedAt: live?.published_at ?? null,
+        mayPublish: await this.store.can("content.publish", page.id),
+        waitingApproval:
+          !approved && (await this.policy(page.space_id)).approval_required,
+      };
+    }
     if (type === "publication" && !leaf) {
       if (method === "GET") {
         const row = (

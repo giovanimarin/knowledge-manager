@@ -1,3 +1,4 @@
+import { requireStepUp } from "../identity/policy.js";
 import { sources } from "./sources.js";
 import { randomUUID } from "node:crypto";
 import { embeddingReleased, sql } from "@km/foundation";
@@ -23,7 +24,7 @@ export async function ingest(
         )
       ).rows;
     if (method === "POST") {
-      if (!store.actor.member.stepped_up) throw new IdentityError(403);
+      requireStepUp(store.actor.member);
       if (!embeddingReleased(store.tenant)) throw new IdentityError(409);
       const model = string(body.model, 150);
       const dimension = body.dimension;

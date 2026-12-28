@@ -11,7 +11,11 @@ import {
 import { notificationCategories } from "./notifications.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
-import { localMember, requireEnrollment } from "../identity/policy.js";
+import {
+  localMember,
+  requireEnrollment,
+  requireStepUp,
+} from "../identity/policy.js";
 import {
   IdentityError,
   digest,
@@ -544,8 +548,8 @@ export class Channels {
       const delivery =
         /^\/v1\/deliveries(?:\/([^/]+)\/(retry|attempts))?$/.exec(path);
       if (delivery) {
-        if (!member.admin || (method !== "GET" && !member.stepped_up))
-          throw new IdentityError(403);
+        if (!member.admin) throw new IdentityError(403);
+        if (method !== "GET") requireStepUp(member);
         if (method === "GET" && !delivery[1]) {
           return (
             await sql`select 'inbox' kind,state,count(*)::integer count,
@@ -584,7 +588,7 @@ export class Channels {
         path,
       );
       if (contribution && method === "POST") {
-        if (!member.stepped_up) throw new IdentityError(403);
+        requireStepUp(member);
         const link = id(contribution[1]);
         const attachment = id(body.attachmentId);
         const space = id(body.spaceId);
@@ -614,7 +618,7 @@ export class Channels {
       }
       const approval = /^\/v1\/channel-links\/([^/]+)\/approvals$/.exec(path);
       if (approval && method === "POST") {
-        if (!member.stepped_up) throw new IdentityError(403);
+        requireStepUp(member);
         if (typeof body.approved !== "boolean") throw new IdentityError(400);
         const link = id(approval[1]);
         const page = id(body.pageId);
@@ -647,7 +651,7 @@ export class Channels {
         path,
       );
       if (continuation && method === "POST") {
-        if (!member.stepped_up) throw new IdentityError(403);
+        requireStepUp(member);
         const link = id(continuation[1]);
         const conversation = id(body.conversationId);
         const proof = randomBytes(32).toString("base64url");
@@ -750,7 +754,7 @@ export class Channels {
         path,
       );
       if (target && (method === "PUT" || method === "DELETE")) {
-        if (!member.stepped_up) throw new IdentityError(403);
+        requireStepUp(member);
         const category = target[1]!;
         if (!notificationCategories.includes(category))
           throw new IdentityError(404);
@@ -790,8 +794,8 @@ export class Channels {
       if (!route) throw new IdentityError(404);
       const [, resource, key, test] = route;
       if (resource === "installations") {
-        if (!member.admin || (method !== "GET" && !member.stepped_up))
-          throw new IdentityError(403);
+        if (!member.admin) throw new IdentityError(403);
+        if (method !== "GET") requireStepUp(member);
         if (method === "GET" && !test)
           return (
             await sql`select ${publicInstallation} from km.channel_installations
@@ -939,7 +943,7 @@ export class Channels {
               tx,
             )
           ).rows;
-        if (!member.stepped_up) throw new IdentityError(403);
+        requireStepUp(member);
         if (method === "POST" && !key) {
           const installation = id(body.installationId);
           const link = randomUUID();
