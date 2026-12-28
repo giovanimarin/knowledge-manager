@@ -1,6 +1,6 @@
 import { sources } from "./sources.js";
 import { randomUUID } from "node:crypto";
-import { sql } from "@km/foundation";
+import { embeddingReleased, sql } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { IdentityError, id, string } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
@@ -24,6 +24,7 @@ export async function ingest(
       ).rows;
     if (method === "POST") {
       if (!store.actor.member.stepped_up) throw new IdentityError(403);
+      if (!embeddingReleased(store.tenant)) throw new IdentityError(409);
       const model = string(body.model, 150);
       const dimension = body.dimension;
       if (

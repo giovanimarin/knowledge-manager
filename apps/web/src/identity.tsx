@@ -811,6 +811,10 @@ export function Identity() {
               <ChatWeb
                 key={credentials.sessionId}
                 token={credentials.accessToken}
+                onOpenDocument={(id) => {
+                  setHomeDocument(id);
+                  setWorkspace("wiki");
+                }}
               />
             ) : (
               <Wiki

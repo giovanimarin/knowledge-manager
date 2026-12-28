@@ -1,0 +1,84 @@
+{
+  "claims": {
+    "S01.1": {
+      "supported": true,
+      "text": "Para verificar os serviços, use o comando make smoke.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S01.2": {
+      "supported": true,
+      "text": "Você também pode usar make status para ver a saúde dos serviços ou make logs para ver os registros.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S02.1": {
+      "supported": true,
+      "text": "O BGE-M3 fornece vetores de 1024 dimensões.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S03.1": {
+      "supported": true,
+      "text": "O modelo BGE-M3 está disponível sob a licença MIT.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S04.1": {
+      "supported": true,
+      "text": "O prazo máximo da opção \"Manter conectado\" é de 30 dias.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S05.1": {
+      "supported": true,
+      "text": "Você pode enviar até três anexos por turno no chat, e o tamanho máximo de cada um é de 48 KB.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S06.1": {
+      "supported": true,
+      "text": "O arquivo de uma conversa exportada vence em uma hora.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S07.1": {
+      "supported": true,
+      "text": "O trial dura 14 dias e permite 10 colaboradores.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S08.1": {
+      "supported": true,
+      "text": "O produto não permite links públicos anônimos, exceto por nova decisão de produto ou segurança.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S08.2": {
+      "supported": true,
+      "text": "O produto compartilha conteúdo com usuários, grupos, links internos e convidados externos identificados, mas sem links públicos anônimos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S10.1": {
+      "supported": true,
+      "text": "Para criar espaços na Wiki é exigida a permissão content.edit.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S11.1": {
+      "supported": true,
+      "text": "A tecnologia escolhida para a execução de jobs é o BullMQ.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S12.1": {
+      "supported": true,
+      "text": "O projeto usa pgvector e FTS em vez de um banco vetorial separado porque eles mantêm o filtro de ACL, os metadados e a troca de geração no mesmo banco.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S13.1": {
+      "supported": false,
+      "text": "O código do Docmost pode ser reutilizado no produto como referência funcional, pois o código, os ativos e as adaptações estão sob a licença AGPL.",
+      "reason": "O trecho está cortado. O documento diz que código e adaptações AGPL ficam bloqueados até decisão jurídica."
+    },
+    "S14.1": {
+      "supported": true,
+      "text": "O endpoint /readyz verifica o estado do PostgreSQL, das migrações, do operador pgvector, do Redis e do storage.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S16.1": {
+      "supported": true,
+      "text": "O token de acesso no navegador dura 10 minutos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    }
+  }
+}

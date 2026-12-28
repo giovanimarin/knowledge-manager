@@ -75,6 +75,9 @@ export function cacheSelection(
     selection: {
       disposition: selection.disposition,
       indices: [...selection.indices],
+      ...(selection.statements
+        ? { statements: selection.statements.map((entry) => ({ ...entry })) }
+        : {}),
     },
   });
 }

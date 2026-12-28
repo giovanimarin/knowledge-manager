@@ -1,0 +1,79 @@
+{
+  "claims": {
+    "E01.1": {
+      "supported": true,
+      "text": "O reconhecimento de texto em imagens suporta português e inglês.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E02.1": {
+      "supported": true,
+      "text": "Até 12 páginas de um PDF passam pelo reconhecimento de texto.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E04.1": {
+      "supported": true,
+      "text": "O trial oferece 1 GB de espaço de armazenamento.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E05.1": {
+      "supported": true,
+      "text": "A expiração absoluta de uma família de tokens é de 24 horas.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E07.1": {
+      "supported": true,
+      "text": "Um item externo com permissões ambíguas fica em quarentena.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E07.2": {
+      "supported": false,
+      "text": "Uma ACL desconhecida (ambígua) deixa o item em quarentena e pode inserir um bloqueio terminal na origem.",
+      "reason": "O trecho liga o bloqueio terminal à retirada de acesso, e não à permissão desconhecida."
+    },
+    "E07.3": {
+      "supported": true,
+      "text": "As permissões indiretas não comprovadas (ambíguas) seguem em quarentena.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E09.1": {
+      "supported": true,
+      "text": "O trial inclui R$20 de crédito comercial.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E10.1": {
+      "supported": true,
+      "text": "O comando `bash scripts/local.sh wiki-retention` processa as lixeiras expiradas.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E11.1": {
+      "supported": true,
+      "text": "Não, uma alteração posterior não muda o snapshot aprovado.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E12.1": {
+      "supported": true,
+      "text": "Não, a coincidência de e-mail ou telefone não basta para associar uma pessoa a um canal.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E13.1": {
+      "supported": true,
+      "text": "A interface está disponível em português do Brasil e inglês.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E14.1": {
+      "supported": true,
+      "text": "Não, um desconhecido não pode fazer consultas por um canal.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E15.1": {
+      "supported": true,
+      "text": "O limite agregado do navegador para importar arquivos na Wiki é de 8 MiB.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "E16.1": {
+      "supported": true,
+      "text": "A meta de latência p95 da API de leitura é menor ou igual a 300 ms.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    }
+  }
+}

@@ -16,8 +16,20 @@ import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
 import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
-import { knowledge } from "../knowledge/retrieval.js";
-import { turnEvents, type Answer, type TurnState } from "./protocol.js";
+import {
+  accessUnchanged,
+  knowledge,
+  sourceChanged,
+  storedSources,
+  type PageAccess,
+} from "../knowledge/retrieval.js";
+import {
+  answerSources,
+  turnEvents,
+  visibleAnswer,
+  type Answer,
+  type TurnState,
+} from "./protocol.js";
 
 type Payload = {
   message: string;
@@ -104,12 +116,13 @@ export class Chat {
     store: EditorStore,
     record: Turn,
     fresh: AuthCheck,
+    // Reading an old answer accepts a replaced source. Sharing it does not.
+    reading?: PageAccess,
   ) {
     if (!(await fresh()) || record.state !== "completed" || !record.result)
       return null;
     const epoch = await this.epoch(store);
     if (!epoch) return null;
-    const invoke = modelBudget(this.sessions.dependencies, store.tenant);
     if (
       record.payload.answerMode === "general" &&
       !(await assess(store.tx, store.tenant, store.actor, {
@@ -133,22 +146,6 @@ export class Chat {
           record.conversation_id,
           record.payload.attachmentIds,
         );
-      for (const citation of record.result.citations) {
-        await knowledge(
-          store,
-          "GET",
-          "/v1/knowledge/citations/" +
-            citation.pageId +
-            "/" +
-            citation.publicationId +
-            "/" +
-            citation.id,
-          {},
-          new URLSearchParams(),
-          fresh,
-          invoke,
-        );
-      }
     } catch (error) {
       if (
         error instanceof IdentityError &&
@@ -157,9 +154,27 @@ export class Chat {
         return null;
       throw error;
     }
-    return (await fresh()) && epoch === (await this.epoch(store))
-      ? record.result
-      : null;
+    const states = await storedSources(
+      store,
+      fresh,
+      answerSources(record.result),
+      reading,
+    );
+    if (
+      !states ||
+      (!reading && [...states.values()].includes("changed")) ||
+      !(await fresh()) ||
+      epoch !== (await this.epoch(store))
+    )
+      return null;
+    return {
+      ...record.result,
+      changed: [...states.values()].includes("changed"),
+      citations: record.result.citations.map((citation) => ({
+        ...citation,
+        changed: sourceChanged(states, citation),
+      })),
+    };
   }
 
   async attachChannelDocument(
@@ -229,7 +244,7 @@ export class Chat {
       return null;
     const epoch = await this.epoch(store);
     try {
-      for (const citation of turn.result.citations) {
+      for (const citation of answerSources(turn.result)) {
         await knowledge(
           store,
           "GET",
@@ -362,8 +377,14 @@ export class Chat {
           const previous = rows.length > 40 ? rows[39]!.id : null;
           if (previous) rows.pop();
           const turns = [];
+          const access: PageAccess = { pages: new Map() };
           for (const turn of rows.reverse()) {
-            const answer = await this.authorizedAnswer(store, turn, fresh);
+            const answer = await this.authorizedAnswer(
+              store,
+              turn,
+              fresh,
+              access,
+            );
             turns.push({
               id: turn.id,
               parentId: turn.parent_id,
@@ -375,9 +396,15 @@ export class Chat {
                 turn.state === "completed" && !answer
                   ? "unavailable"
                   : turn.state,
-              answer,
+              answer: answer && visibleAnswer(answer),
             });
           }
+          if (!(await accessUnchanged(store, fresh, access)))
+            for (const turn of turns)
+              if (turn.answer) {
+                turn.answer = null;
+                turn.state = "unavailable";
+              }
           return { ...detail, turns, previous };
         }
         if (method === "PATCH" && !route[2]) {
@@ -667,8 +694,18 @@ export class Chat {
       ).rows.length;
     });
     if (!claimed) return;
-    try {
-      await this.withStore(auth, async (store, fresh) => {
+    // A local model can take longer than the lease. Renewing it keeps other
+    // replicas from starting over and still frees the turn if this one stops.
+    const lease = setInterval(() => {
+      void this.withStore(auth, async (store) => {
+        await sql`update km.conversation_turns set lease_until=clock_timestamp()+interval '30 seconds'
+          where id=${key} and fence=${fence} and state='running'`.execute(
+          store.tx,
+        );
+      }).catch(() => {});
+    }, 10000);
+    const answer = () =>
+      this.withStore(auth, async (store, fresh) => {
         const row = await this.turn(store, key);
         const labels = (
           await sql<{
@@ -722,6 +759,9 @@ export class Chat {
             attachmentText,
             labels.classification === "internal",
             context,
+            "web",
+            undefined,
+            true,
           )) as Answer;
         const result =
           row.payload.answerMode === "general"
@@ -737,6 +777,12 @@ export class Chat {
                   new URLSearchParams(),
                   live,
                   modelBudget(this.sessions.dependencies, store.tenant),
+                  "",
+                  true,
+                  "",
+                  "web",
+                  undefined,
+                  true,
                 )) as { text: string };
                 return {
                   state: "general",
@@ -757,13 +803,33 @@ export class Chat {
           store.tx,
         );
       });
-    } catch {
+    try {
+      await answer().catch((error) => {
+        // A step-up that expires during a slow answer changes the principal, so
+        // the attempt is discarded. A new one authorizes everything again, and a
+        // revoked session is refused right away.
+        if (error instanceof IdentityError && error.status === 401)
+          return answer();
+        throw error;
+      });
+    } catch (error) {
+      // The cause is logged without the question, the answer or any message.
+      console.error(
+        JSON.stringify({
+          service: "api",
+          event: "chat_turn_failed",
+          reason: error instanceof Error ? error.name : "unknown",
+          status: error instanceof IdentityError ? error.status : null,
+        }),
+      );
       await this.withStore(auth, async (store) => {
         await this.turn(store, key);
         await sql`update km.conversation_turns set state='error',fence=null where id=${key} and fence=${fence} and state='running'`.execute(
           store.tx,
         );
       });
+    } finally {
+      clearInterval(lease);
     }
   }
 
@@ -794,7 +860,9 @@ export class Chat {
           const current = await this.turn(store, turn);
           const answer =
             current.state === "completed"
-              ? await this.authorizedAnswer(store, current, fresh)
+              ? await this.authorizedAnswer(store, current, fresh, {
+                  pages: new Map(),
+                })
               : null;
           return { state: current.state, answer };
         });
@@ -840,7 +908,7 @@ export class Chat {
       !(await this.authorizedAnswer(store, turn, fresh))
     )
       return false;
-    for (const citation of turn.result?.citations ?? []) {
+    for (const citation of turn.result ? answerSources(turn.result) : []) {
       if (
         !(await assess(store.tx, store.tenant, store.actor, {
           action: "content.read",
@@ -908,7 +976,7 @@ export class Chat {
         parentId: turn.parent_id,
         message: turn.payload.message,
         state: turn.state,
-        answer: turn.result,
+        answer: turn.result && visibleAnswer(turn.result),
       })),
     };
   }
@@ -964,18 +1032,27 @@ export class Chat {
     const answer = await this.authorizedAnswer(store, turn, fresh);
     if (!answer?.answer.length || !answer.citations.length)
       throw new IdentityError(404);
+    const source = answer.citations[0]!.pageId;
+    // Written text may reflect anything the model read. The draft inherits the
+    // access of one page, so it keeps that text only when nothing else was
+    // read. Otherwise it carries the literal quotes of the cited page.
+    const single = answerSources(answer).every(
+      ({ pageId }) => pageId === source,
+    );
+    const lines =
+      single || answer.state !== "answered"
+        ? answer.answer.map(({ text, citation }) => ({ text, citation }))
+        : answer.citations.flatMap(({ quotes }, index) =>
+            (quotes ?? []).map((text) => ({ text, citation: index + 1 })),
+          );
     const content =
-      answer.answer
-        .map((line) => line.text + " [" + line.citation + "]")
-        .join("\n\n") +
+      lines.map((line) => line.text + " [" + line.citation + "]").join("\n\n") +
       "\n\n" +
       answer.citations
         .map((citation, i) => "[" + (i + 1) + "] " + citation.href)
         .join("\n");
     if (body.confirm !== true) return { content, classification: "restricted" };
-    const source = answer.citations[0]!.pageId;
-    // The new draft inherits authorization from the single source. Moving it
-    // elsewhere requires the normal Wiki review and ACL workflow.
+    // Moving the draft elsewhere requires the normal Wiki review and ACL workflow.
     if (!answer.citations.every((citation) => citation.pageId === source))
       throw new IdentityError(409);
     const { rows } = await sql<{

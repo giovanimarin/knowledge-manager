@@ -1,6 +1,6 @@
 import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
 import { createHash, randomUUID } from "node:crypto";
-import { sql } from "@km/foundation";
+import { sql, synthetic } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { requirePermission } from "../identity/policy.js";
 import {
@@ -18,8 +18,9 @@ import {
   credentialPurpose,
   generateSelection,
   modelEvidenceMode,
-  modelRolloutAllowed,
 } from "./model.js";
+import { administeredModel } from "./authorized.js";
+import { modelAllowed } from "./rollout.js";
 import {
   modelDefaults,
   providers,
@@ -33,6 +34,9 @@ type Scope = { scope: "tenant" | "space" | "channel"; scope_key: string };
 type ProfileRow = ModelProfile &
   Scope & { state: string; tested_at?: Date | null };
 const modelProjection = sql`id,model,provider,endpoint_alias,credential_fingerprint,settings,scope,scope_key,state,restored_from,created_at`;
+
+// Outside the disposable lab only local models are eligible.
+const localOnly = sql`(${synthetic} or provider='ollama')`;
 
 function modelEligibility(space: string | null) {
   const matching = sql`(scope='tenant' or (scope='space' and scope_key=${space}) or (scope='channel' and scope_key='web'))`;
@@ -48,11 +52,11 @@ export async function selectableModels(
   store: EditorStore,
   space: string | null,
 ) {
-  if (!modelRolloutAllowed) return [];
+  if (!modelAllowed(store.tenant)) return [];
   const { matching, activeScope, approved } = modelEligibility(space);
   return (
     await sql`select p.id,p.model,p.provider,(p.state='active' and p.provider='ollama' and p.settings->>'allowGeneralComplement'='true') as allows_general
-    from km.knowledge_model_profiles p where ${matching} and p.scope=(${activeScope})
+    from km.knowledge_model_profiles p where ${matching} and ${localOnly} and p.scope=(${activeScope})
     and (p.state='active' or (p.state='validated' and p.settings->>'allowOverride'='true'))
     and ${approved} order by (p.state='active') desc,p.created_at desc,p.id limit 30`.execute(
       store.tx,
@@ -65,12 +69,13 @@ export async function activeConfiguration(
   space: string | null,
   userPreferences: unknown,
   requestedRevision: string | null = null,
+  webChat = false,
 ) {
   const { matching, activeScope, approved } = modelEligibility(space);
   const model = (
     await sql<ModelProfile>`select id,model,provider,endpoint_alias,credential_ciphertext,settings
       from km.knowledge_model_profiles p
-      where ${modelRolloutAllowed} and ${matching} and
+      where ${modelAllowed(store.tenant, "ollama", webChat)} and ${localOnly} and ${matching} and
         ((${requestedRevision}::uuid is null and state='active') or
          (id=${requestedRevision} and scope=(${activeScope}) and
             (state='active' or (state='validated' and settings->>'allowOverride'='true'))))
@@ -128,7 +133,7 @@ function settingsFrom(value: unknown, previous?: Partial<ModelSettings>) {
     typeof settings.allowOverride !== "boolean" ||
     !Number.isInteger(settings.timeoutMs) ||
     settings.timeoutMs < 500 ||
-    settings.timeoutMs > 12000 ||
+    settings.timeoutMs > 180000 ||
     !Array.isArray(settings.allowedClassifications) ||
     !settings.allowedClassifications.every((item) =>
       ["public", "internal", "confidential"].includes(item),
@@ -234,6 +239,7 @@ export async function configureKnowledge(
   path: string,
   body: Record<string, unknown>,
   reserveBudget: ReserveBudget,
+  stillAuthenticated: () => Promise<boolean>,
   query = new URLSearchParams(),
 ) {
   const route =
@@ -257,7 +263,8 @@ export async function configureKnowledge(
   const projection = models ? modelProjection : sql`*`;
   const operated = route[2] ? id(route[2]) : null;
   const action = route[3];
-  if (method !== "GET") await store.lock();
+  const testing = models && action === "connection-tests";
+  if (method !== "GET" && !testing) await store.lock();
   const revision = operated
     ? (
         await sql<
@@ -338,21 +345,45 @@ export async function configureKnowledge(
     action === "connection-tests" &&
     revision
   ) {
-    if (revision.state !== "draft") throw new IdentityError(409);
+    if (
+      revision.state !== "draft" ||
+      !modelAllowed(store.tenant, revision.provider)
+    )
+      throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant, true);
-    const probe = await generateSelection(
-      store.tenant,
+    const probe = await administeredModel(
+      store,
+      stillAuthenticated,
       revision,
-      "Question intentionally has no authorized evidence.",
-      [],
-      null,
-      { reserveBudget },
+      (cancellation) =>
+        generateSelection(
+          store.tenant,
+          revision,
+          "Question intentionally has no authorized evidence.",
+          [],
+          null,
+          { reserveBudget, cancellation },
+        ),
     );
     if (probe.disposition !== "abstained" || probe.indices.length)
       throw new IdentityError(409);
-    await sql`update ${table} set state='validated' where id=${operated}`.execute(
-      store.tx,
-    );
+    // The draft may have changed while the model was answering.
+    await store.lock();
+    if (
+      !(await stillAuthenticated()) ||
+      !(await store.canGovern(
+        revision.scope === "space" ? revision.scope_key : null,
+      ))
+    )
+      throw new IdentityError(403);
+    const validated =
+      await sql`update ${table} set state='validated' where id=${operated} and state='draft'
+        and (model,provider,settings)=(${revision.model},${revision.provider},${JSON.stringify(revision.settings)}::jsonb)
+        and endpoint_alias is not distinct from ${revision.endpoint_alias}
+        and credential_ciphertext is not distinct from ${revision.credential_ciphertext} returning id`.execute(
+        store.tx,
+      );
+    if (!validated.rows.length) throw new IdentityError(409);
   } else if (method === "POST" && !models && action === "tests" && revision) {
     const preferences = instructionPreferences(revision.preferences);
     if (revision.state === "draft")
@@ -375,7 +406,8 @@ export async function configureKnowledge(
     )
       throw new IdentityError(409);
     if (models) {
-      if (!modelRolloutAllowed) throw new IdentityError(409);
+      if (!modelAllowed(store.tenant, revision.provider))
+        throw new IdentityError(409);
       const reviewed =
         await sql`select 1 from km.knowledge_evaluation_runs where profile_id=${operated}
         and dataset_version=${datasetVersion} and metrics->>'evidenceMode'=${modelEvidenceMode} and approved_at is not null limit 1`.execute(

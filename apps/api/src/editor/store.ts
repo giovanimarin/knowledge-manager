@@ -32,6 +32,16 @@ export class EditorStore {
       this.tx,
     );
   }
+  async canGovern(space: string | null) {
+    const tenantWide = await assess(this.tx, this.tenant, this.actor, {
+      action: "knowledge.govern",
+      resource: null,
+      channel: "web",
+      purpose: "default",
+      external: false,
+    });
+    return tenantWide && (!space || this.can("knowledge.govern", space));
+  }
   async can(action: Action, resource: string) {
     return assess(this.tx, this.tenant, this.actor, {
       action,

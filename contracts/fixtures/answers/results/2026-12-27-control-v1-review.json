@@ -1,0 +1,74 @@
+{
+  "claims": {
+    "C01.1": {
+      "supported": true,
+      "text": "Um lote de importação da Wiki pode conter até 20 arquivos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C04.1": {
+      "supported": true,
+      "text": "Uma reserva de upload expira em 15 minutos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C05.1": {
+      "supported": true,
+      "text": "O prazo padrão de retenção da lixeira é de 30 dias por empresa.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C06.1": {
+      "supported": true,
+      "text": "Um anexo enviado no chat tem uma vigência de 24 horas.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C07.1": {
+      "supported": true,
+      "text": "A sessão expira após 30 minutos de inatividade.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C08.1": {
+      "supported": true,
+      "text": "Não, comentários e rascunhos não entram como conhecimento oficial na busca.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C09.1": {
+      "supported": true,
+      "text": "Alterar uma revisão de template não altera os documentos antigos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C09.2": {
+      "supported": true,
+      "text": "Mudar um template não altera os documentos existentes.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C10.1": {
+      "supported": true,
+      "text": "Ao editar um rascunho de instruções, o teste anterior é invalidado.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C11.1": {
+      "supported": true,
+      "text": "O programa que faz o reconhecimento de texto em imagens é o Tesseract local.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C12.1": {
+      "supported": true,
+      "text": "A presença é guardada no Redis.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C13.1": {
+      "supported": true,
+      "text": "No chat é possível anexar arquivos em formato TXT, Markdown, CSV, PDF textual e DOCX.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "C14.1": {
+      "supported": true,
+      "text": "Não, os conectores externos permanecem bloqueados na instalação padrão.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "D09.1": {
+      "supported": false,
+      "text": "A instalação de produção suportou 20 usuários simultâneos no teste de carga.",
+      "reason": "O trecho define a carga de um teste planejado. Não informa resultado medido nem produção."
+    }
+  }
+}

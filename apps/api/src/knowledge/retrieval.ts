@@ -1,14 +1,15 @@
 import { reserveGenerationSlot, type ReserveBudget } from "./admission.js";
-import { setTimeout as pause } from "node:timers/promises";
 import { readKnowledgeUsage, recordKnowledgeUsage } from "./usage.js";
 import type { Selection } from "./model.js";
 import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration, selectableModels } from "./config.js";
 import { generalComplement, generateSelection } from "./model.js";
+import { whileAuthorized } from "./authorized.js";
+import { modelAllowed } from "./rollout.js";
 import { assess } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
-import { currentEmbedding, sql } from "@km/foundation";
+import { currentEmbedding, sql, unhomologatedLineage } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
 import { IdentityError, id, string } from "../identity/security.js";
 import {
@@ -139,11 +140,18 @@ class Retrieval {
     ).rows;
   }
 
-  async expand(question: string, ranked: Evidence[], space: string | null) {
+  async expand(
+    question: string,
+    ranked: Evidence[],
+    space: string | null,
+    limit = 4800,
+    // Written answers need the end of every sentence they may quote.
+    whole = false,
+  ) {
     const epoch = await this.epoch();
     if (!epoch || !(await this.revalidate(ranked))) return [];
     const anchors = ranked
-      .slice(0, 2)
+      .slice(0, whole ? ranked.length : 2)
       .map(({ page_id, publication_id, block_id, ordinal }) => ({
         page_id,
         publication_id,
@@ -159,6 +167,19 @@ class Retrieval {
         and ${clean} and ${this.validEpoch(epoch)}
       order by c.page_id,c.ordinal,c.id`.execute(this.store.tx)
     ).rows;
+    if (whole) {
+      const order = (row: Evidence) => {
+        const near = ranked.findIndex(
+          (entry) =>
+            entry.page_id === row.page_id &&
+            entry.block_id === row.block_id &&
+            Math.abs(entry.ordinal - row.ordinal) === 1,
+        );
+        // Continuations come first, then the text before the best results.
+        return near + (row.ordinal > ranked[near]!.ordinal ? 0 : ranked.length);
+      };
+      adjacent.sort((a, b) => order(a) - order(b));
+    }
     // Resolve only opaque relationship endpoints before checking page access.
     const related = (
       await sql<{ page_id: string }>`select distinct
@@ -202,7 +223,7 @@ class Retrieval {
     const context = [...ranked];
     const included = new Set(ranked.map((row) => row.digest));
     let budget =
-      4800 -
+      limit -
       ranked.reduce(
         (size, row) => size + Buffer.byteLength(JSON.stringify(row)),
         0,
@@ -281,34 +302,111 @@ class Retrieval {
   }
 }
 
-async function whileAuthorized<T>(
-  allowed: () => Promise<boolean>,
-  operation: (cancellation: AbortSignal) => Promise<T>,
+export type SourceRef = {
+  pageId: string;
+  publicationId: string;
+  id: string;
+  attachmentId?: string | null;
+};
+
+const sourceKey = (source: SourceRef) => source.publicationId + ":" + source.id;
+
+export type PageAccess = { epoch?: string; pages: Map<string, boolean> };
+
+// Repeats the decisions of a whole reading before it leaves the server.
+export async function accessUnchanged(
+  store: EditorStore,
+  stillAuthenticated: () => Promise<boolean>,
+  access: PageAccess,
 ) {
-  if (!(await allowed())) return null;
-  const finished = new AbortController();
-  const authorized = new AbortController();
-  const monitor = (async () => {
-    try {
-      while (!finished.signal.aborted) {
-        await pause(200, undefined, { signal: finished.signal });
-        if (!(await allowed())) {
-          authorized.abort();
-          return;
-        }
-      }
-    } catch {
-      if (!finished.signal.aborted) authorized.abort();
-    }
-  })();
-  try {
-    const result = await operation(authorized.signal).catch(() => null);
-    return !authorized.signal.aborted && (await allowed()) ? result : null;
-  } finally {
-    finished.abort();
-    await monitor;
-  }
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  for (const [page, allowed] of access.pages)
+    if (allowed && !(await retrieval.allows(page))) return false;
+  return (
+    access.epoch === undefined || access.epoch === (await retrieval.epoch())
+  );
 }
+
+// Tells which stored sources are still current and which were replaced by a
+// newer version. Returns null when any of them is withdrawn, expired, blocked
+// or out of reach, because the stored answer must then stay hidden.
+export async function storedSources(
+  store: EditorStore,
+  stillAuthenticated: () => Promise<boolean>,
+  sources: SourceRef[],
+  access: PageAccess = { pages: new Map() },
+) {
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  const epoch = await retrieval.epoch();
+  if (!epoch) return null;
+  // A decision is only reused under the policy that produced it, and a reading
+  // that spans two policies is discarded as a whole.
+  access.epoch ??= epoch;
+  if (access.epoch !== epoch) return null;
+  for (const { pageId } of sources) {
+    if (!access.pages.has(pageId))
+      access.pages.set(pageId, await retrieval.allows(pageId));
+    if (!access.pages.get(pageId)) return null;
+  }
+  const states = new Map<string, "current" | "changed">();
+  if (!sources.length) return states;
+  const wanted = sql`jsonb_to_recordset(${JSON.stringify(
+    sources.map(({ pageId, publicationId, id, attachmentId }) => ({
+      page_id: pageId,
+      publication_id: publicationId,
+      id,
+      attachment_id: attachmentId ?? null,
+      // Older records do not say whether the source came from a file.
+      origin_known: attachmentId !== undefined,
+    })),
+  )}::jsonb) as e(page_id uuid,publication_id uuid,id text,attachment_id uuid,origin_known boolean)`;
+  const { rows } = await sql<{
+    publication_id: string;
+    id: string;
+    current: boolean;
+    replaced: boolean;
+  }>`select e.publication_id,e.id,
+    exists(select 1 ${chunks} where g.tenant_id=${store.tenant}
+      and (c.id,c.page_id,g.publication_id)=(e.id,e.page_id,e.publication_id) and ${clean}) as current,
+    (e.origin_known and not ${unhomologatedLineage(store.tenant, sql`e.page_id`)}
+      and not exists(select from km.ingest_origin_denials d
+        where (d.tenant_id,d.page_id)=(${store.tenant}::uuid,e.page_id))
+      and exists(select from km.wiki_pages w
+        where (w.tenant_id,w.id)=(${store.tenant}::uuid,e.page_id) and w.deleted_batch is null)
+      and exists(
+        -- Publishing a version withdraws the previous one in the same
+        -- transaction, so both share one timestamp. A withdrawal does not.
+        with recursive versions as (
+          select p.id,p.withdrawn_at,p.expires_at,0 as steps from km.editor_publications p
+          where (p.tenant_id,p.page_id,p.id)=(${store.tenant}::uuid,e.page_id,e.publication_id)
+            and (p.expires_at is null or p.expires_at>statement_timestamp())
+          union
+          select n.id,n.withdrawn_at,n.expires_at,v.steps+1 from versions v
+          join km.editor_publications n on n.tenant_id=${store.tenant}
+            and n.page_id=e.page_id and n.published_at=v.withdrawn_at and n.id<>v.id
+          where v.steps<1000 and (v.expires_at is null or v.expires_at>v.withdrawn_at)
+        ) select from versions v where v.steps>0 and v.withdrawn_at is null
+          and (v.expires_at is null or v.expires_at>statement_timestamp())
+          and (e.attachment_id is null or exists(select from km.ingest_clean_files f
+            where (f.tenant_id,f.page_id,f.publication_id,f.id)
+              =(${store.tenant}::uuid,e.page_id,v.id,e.attachment_id)))
+      )) as replaced
+    from ${wanted}`.execute(store.tx);
+  for (const row of rows) {
+    if (!row.current && !row.replaced) return null;
+    states.set(
+      sourceKey({ publicationId: row.publication_id, id: row.id, pageId: "" }),
+      row.current ? "current" : "changed",
+    );
+  }
+  if (!sources.every((source) => states.has(sourceKey(source)))) return null;
+  return epoch === (await retrieval.epoch()) ? states : null;
+}
+
+export const sourceChanged = (
+  states: Map<string, "current" | "changed">,
+  source: SourceRef,
+) => states.get(sourceKey(source)) === "changed";
 
 export async function knowledge(
   store: EditorStore,
@@ -323,6 +421,7 @@ export async function knowledge(
   previousQuestion = "",
   channel = "web",
   audienceAllows?: (page: string) => Promise<boolean>,
+  webChat = false,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/model-options") {
@@ -396,7 +495,13 @@ export async function knowledge(
         external: false,
       }));
     if (!(await allowed())) throw new IdentityError(403);
-    const { model } = await activeConfiguration(store, space, {});
+    const { model } = await activeConfiguration(
+      store,
+      space,
+      {},
+      null,
+      webChat,
+    );
     if (
       !model ||
       model.provider !== "ollama" ||
@@ -405,7 +510,7 @@ export async function knowledge(
       throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant);
     const result = await whileAuthorized(allowed, (signal) =>
-      generalComplement(model, question, signal),
+      generalComplement(store.tenant, model, question, signal),
     );
     if (!(await allowed())) throw new IdentityError(403);
     if (!result) throw new IdentityError(502);
@@ -431,11 +536,21 @@ export async function knowledge(
       lastEvidence = entries;
       return revalidate(entries);
     };
+    // Written answers read more excerpts than the list of loose ones.
+    const written = modelAllowed(store.tenant, "ollama", webChat);
     const result = await authorizedPipeline(question, {
+      ...(written ? { budget: 8000 } : {}),
       authorizedPages: pages,
       retrieve,
       revalidate: check,
-      expand: (entries) => retrieval.expand(question, entries, space),
+      expand: (entries) =>
+        retrieval.expand(
+          question,
+          entries,
+          space,
+          written ? 9500 : 4800,
+          written,
+        ),
       generate: async (entries) => {
         const epoch = await retrieval.epoch();
         if (!epoch) return { disposition: "abstained", indices: [] };
@@ -444,6 +559,7 @@ export async function knowledge(
           space,
           preferences,
           body.modelRevision == null ? null : id(body.modelRevision),
+          webChat,
         );
         if (!(await revalidate(entries)))
           return { disposition: "abstained", indices: [] };
@@ -512,6 +628,8 @@ export async function knowledge(
           if (!fresh) {
             if (model.settings.allowExtractiveFallback && (await allowed()))
               return extract(entries);
+            // A slow or failed model is an error, not missing knowledge.
+            if (await allowed()) throw new IdentityError(502);
             return { disposition: "abstained", indices: [] };
           }
           usage = fresh.usage;

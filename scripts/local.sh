@@ -5,7 +5,24 @@ umask 077
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-knowledge-manager}"
 env_file="${KM_ENV_FILE:-.env}"
 
+# Local AI stays off until the operator lists an organization with make ai-enable.
+ai_dir="${KM_AI_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/knowledge-manager/$COMPOSE_PROJECT_NAME}"
+ai_env="$ai_dir/ai.env"
+ai_tenants='' ai_model=''
+if [[ -f "$ai_env" ]]; then
+  ai_tenants="$(sed -n 's/^KM_AI_LOCAL_TENANTS=//p' "$ai_env")"
+  ai_model="$(sed -n 's/^KM_AI_ANSWER_MODEL=//p' "$ai_env")"
+fi
+ai_embedding=bge-m3
+ai_dimension=1024
+ai_default_model=qwen3.5:4b
+
 compose() {
+  if [[ -n "$ai_tenants" ]]; then
+    local -x KM_AI_LOCAL_TENANTS="$ai_tenants" KM_AI_SOCKET_DIR="$ai_dir/run"
+    local -x KM_RAG_MODEL_SOCKET=/km-ai/ollama.sock KM_INGEST_EMBED_SOCKET=/km-ai/ollama.sock
+    local -x KM_INGEST_EMBED_MODEL="$ai_embedding" KM_INGEST_EMBED_DIMENSION="$ai_dimension"
+  fi
   if [[ -n "${KM_BUILD_CA:-}" && -z "${COMPOSE_FILE:-}" ]]; then
     docker compose -f compose.yaml -f infra/compose.proxy.yaml --env-file "$env_file" "$@"
   else
@@ -155,12 +172,132 @@ initialize() {
   storage verify-start
   resolve_access_context
 
+  if [[ -n "$ai_tenants" ]]; then
+    echo 'Iniciando a ponte com o Ollama desta máquina'
+    ai_bridge_start || echo 'As respostas escritas ficam indisponíveis até corrigir o item acima.' >&2
+  fi
   echo 'Iniciando API, workers e interface'
   compose up -d --wait --no-build api worker web
+  if [[ -n "$ai_tenants" && -S "$ai_dir/run/ollama.sock" ]]; then
+    ai_provision start || echo 'A IA local não foi ativada. Execute make ai-status.' >&2
+  fi
   diagnose
 }
 
 setup() { initialize setup; }
+
+ollama_url="${KM_OLLAMA_URL:-http://127.0.0.1:11434}"
+
+ai_requirements() {
+  local model
+  curl --noproxy '*' -fsS --max-time 5 "$ollama_url/api/version" >/dev/null 2>&1 || {
+    echo "O Ollama desta máquina não respondeu em $ollama_url. Inicie o Ollama e repita." >&2
+    return 1
+  }
+  for model in "$ai_model" "$ai_embedding"; do
+    curl --noproxy '*' -fsS --max-time 5 "$ollama_url/api/show" \
+      -H 'Content-Type: application/json' -d "{\"model\":\"$model\"}" >/dev/null 2>&1 || {
+      echo "O modelo $model não está nesta máquina. Execute: ollama pull $model" >&2
+      return 1
+    }
+  done
+}
+
+ai_bridge_stop() {
+  local pid
+  pid="$(cat "$ai_dir/bridge.pid" 2>/dev/null || true)"
+  if [[ -n "$pid" ]] && ps -p "$pid" -o args= 2>/dev/null | grep -qF "ollama-bridge.mjs $ai_dir/run/ollama.sock"; then
+    kill "$pid"
+    for _ in {1..30}; do kill -0 "$pid" 2>/dev/null || break; sleep .1; done
+  fi
+  rm -f -- "$ai_dir/bridge.pid"
+}
+
+ai_bridge_start() {
+  ai_requirements
+  ai_bridge_stop
+  mkdir -p "$ai_dir/run"
+  # Other users stop at the private parent. Containers mount only this folder.
+  chmod 700 "$ai_dir"
+  chmod 711 "$ai_dir/run"
+  # The lock belongs to this command, not to the bridge that outlives it.
+  KM_OLLAMA_URL="$ollama_url" setsid nohup node scripts/ollama-bridge.mjs \
+    "$ai_dir/run/ollama.sock" "$ai_model" "$ai_embedding" \
+    >>"$ai_dir/bridge.log" 2>&1 </dev/null 9>&- &
+  echo $! > "$ai_dir/bridge.pid"
+  for _ in {1..50}; do [[ -S "$ai_dir/run/ollama.sock" ]] && return 0; sleep .1; done
+  echo "A ponte com o Ollama não iniciou. Veja $ai_dir/bridge.log" >&2
+  return 1
+}
+
+ai_provision() {
+  local organization
+  for organization in ${ai_tenants//,/ }; do
+    echo "Preparando busca por significado e respostas da organização $organization"
+    compose exec -T api node /app/api/dist/knowledge/provision.js \
+      "$1" "$organization" "$ai_model" "$ai_embedding" "$ai_dimension"
+  done
+}
+
+ai_organization() {
+  local organization="${1:-}" known
+  if [[ -z "$organization" ]]; then
+    organization="$(db -Atc "SELECT CASE WHEN count(*)=1 THEN min(tenant_id::text) END FROM km.organizations WHERE state='active'")"
+    [[ -n "$organization" ]] || { echo 'Informe ORG=<ID da organização>' >&2; return 1; }
+  fi
+  [[ "$organization" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || { echo 'ID de organização inválido' >&2; return 1; }
+  known="$(db -Atc "SELECT count(*) FROM km.organizations WHERE tenant_id='$organization' AND state='active'")"
+  [[ "$known" == 1 ]] || { echo 'Organização ativa não encontrada' >&2; return 1; }
+  printf '%s' "$organization"
+}
+
+ai_save() {
+  mkdir -p "$ai_dir"
+  printf 'KM_AI_LOCAL_TENANTS=%s\nKM_AI_ANSWER_MODEL=%s\n' "$ai_tenants" "$ai_model" > "$ai_env"
+}
+
+ai_enable() {
+  local organization
+  organization="$(ai_organization "${1:-}")"
+  ai_model="${2:-${ai_model:-$ai_default_model}}"
+  [[ "$ai_model" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$ ]] || { echo 'Modelo inválido' >&2; return 1; }
+  ai_requirements
+  [[ ",$ai_tenants," == *",$organization,"* ]] || ai_tenants="${ai_tenants:+$ai_tenants,}$organization"
+  ai_save
+  ai_bridge_start
+  resolve_access_context
+  compose up -d --wait --no-build api worker web
+  ai_provision enable
+}
+
+ai_disable() {
+  local organization entry kept=''
+  [[ -n "$ai_tenants" ]] || { echo 'A IA local já está desligada'; return 0; }
+  organization="$(ai_organization "${1:-}")"
+  compose exec -T api node /app/api/dist/knowledge/provision.js disable "$organization"
+  for entry in ${ai_tenants//,/ }; do
+    [[ "$entry" == "$organization" ]] || kept="${kept:+$kept,}$entry"
+  done
+  ai_tenants="$kept"
+  ai_save
+  [[ -n "$ai_tenants" ]] || ai_bridge_stop
+  resolve_access_context
+  compose up -d --wait --no-build api worker web
+  echo "IA local desligada para $organization"
+}
+
+ai_status() {
+  if [[ -z "$ai_tenants" ]]; then echo 'IA local: desligada'; return 0; fi
+  echo "IA local: ligada para $ai_tenants"
+  echo "Modelo de respostas: $ai_model. Busca: $ai_embedding"
+  ai_requirements
+  [[ -S "$ai_dir/run/ollama.sock" ]] && kill -0 "$(cat "$ai_dir/bridge.pid")" 2>/dev/null || {
+    echo 'A ponte com o Ollama está parada. Execute make start.' >&2; return 1;
+  }
+  echo 'Ponte com o Ollama: ativa'
+  db -Atc "SELECT 'Busca por significado: '||tenant_id||' '||state FROM km.ingest_profiles WHERE state IN ('building','active')"
+  db -Atc "SELECT 'Respostas: '||tenant_id||' '||model FROM km.knowledge_model_profiles WHERE state='active'"
+}
 
 upgrade() {
   local snapshot
@@ -326,7 +463,7 @@ restore() {
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance)
+  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance|ai-enable|ai-disable)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
     if command -v flock >/dev/null; then
@@ -347,7 +484,10 @@ case "$command" in
   bootstrap) bootstrap "$@" ;;
   workspace-grant) workspace_grant "$@" ;;
   start) initialize start ;;
-  stop) compose stop ;;
+  stop) compose stop; ai_bridge_stop ;;
+  ai-enable) ai_enable "$@" ;;
+  ai-disable) ai_disable "$@" ;;
+  ai-status) ai_status ;;
   status) compose ps --all ;;
   logs) compose logs --no-color "$@" ;;
   doctor) prerequisites ;;

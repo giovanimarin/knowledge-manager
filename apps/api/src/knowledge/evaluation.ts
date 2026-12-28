@@ -7,9 +7,11 @@ import { requirePermission } from "../identity/policy.js";
 import { IdentityError, id } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
 import { generateSelection, modelEvidenceMode } from "./model.js";
+import { administeredModel } from "./authorized.js";
+import { modelAllowed } from "./rollout.js";
 import { authorizedPipeline, type Evidence } from "./pipeline.js";
 
-export const datasetVersion = "model-selection-pt-en-v2";
+export const datasetVersion = "model-answer-pt-en-v3";
 const cases: {
   question: string;
   excerpt: string;
@@ -67,6 +69,7 @@ export async function evaluateKnowledge(
   path: string,
   body: Record<string, unknown>,
   reserveBudget: ReserveBudget,
+  stillAuthenticated: () => Promise<boolean>,
 ) {
   const route = /^\/v1\/evaluation-runs(?:\/([^/]+)(?:\/(approve))?)?$/.exec(
     path,
@@ -97,8 +100,8 @@ export async function evaluateKnowledge(
     return visible;
   }
   if (method !== "POST") throw new IdentityError(404);
-  await store.lock();
   if (run && route[2] === "approve") {
+    await store.lock();
     const scope = (
       await sql<{ scope: string; scope_key: string }>`
       select p.scope,p.scope_key from km.knowledge_evaluation_runs e join km.knowledge_model_profiles p
@@ -141,6 +144,39 @@ export async function evaluateKnowledge(
   )
     throw new IdentityError(404);
 
+  if (!modelAllowed(store.tenant, configured.provider))
+    throw new IdentityError(409);
+  const result = await administeredModel(
+    store,
+    stillAuthenticated,
+    configured,
+    (cancellation) =>
+      runEvaluation(store, configured, reserveBudget, cancellation),
+  );
+  await audit(
+    store.tx,
+    store.tenant,
+    actor.id,
+    "knowledge.evaluation.run",
+    "success",
+    null,
+  );
+  return result;
+}
+
+type EvaluationRun = {
+  id: string;
+  profile_id: string;
+  dataset_version: string;
+  metrics: { passed: boolean } & Record<string, unknown>;
+};
+
+export async function runEvaluation(
+  store: Pick<EditorStore, "tx" | "tenant">,
+  configured: ModelProfile,
+  reserveBudget: ReserveBudget,
+  cancellation?: AbortSignal,
+) {
   await reserveGenerationSlot(store.tx, store.tenant, true);
   const started = performance.now();
   let correct = 0;
@@ -184,7 +220,7 @@ export async function evaluateKnowledge(
           item.question,
           entries,
           null,
-          { reserveBudget },
+          { reserveBudget, ...(cancellation ? { cancellation } : {}) },
         );
         inputTokens += selection.usage.input;
         outputTokens += selection.usage.output;
@@ -224,17 +260,10 @@ export async function evaluateKnowledge(
     outputTokens,
     passed: correct === cases.length,
   };
-  const result =
-    await sql`insert into km.knowledge_evaluation_runs(tenant_id,id,profile_id,dataset_version,metrics)
-    values(${store.tenant},${randomUUID()},${profile},${datasetVersion},${JSON.stringify(metrics)}::jsonb)
+  cancellation?.throwIfAborted();
+  const { rows } =
+    await sql<EvaluationRun>`insert into km.knowledge_evaluation_runs(tenant_id,id,profile_id,dataset_version,metrics)
+    values(${store.tenant},${randomUUID()},${configured.id},${datasetVersion},${JSON.stringify(metrics)}::jsonb)
     returning id,profile_id,dataset_version,metrics`.execute(store.tx);
-  await audit(
-    store.tx,
-    store.tenant,
-    actor.id,
-    "knowledge.evaluation.run",
-    "success",
-    null,
-  );
-  return result.rows[0];
+  return rows[0]!;
 }

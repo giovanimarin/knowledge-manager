@@ -5,12 +5,42 @@ export type Citation = {
   id: string;
   excerpt: string;
   section: string[];
+  quotes?: string[];
+  attachmentId?: string | null;
+  // Filled when the answer is opened, never stored.
+  changed?: boolean;
 };
 export type Answer = {
   state: string;
   answer: { text: string; citation: number }[];
   citations: Citation[];
+  // Server only: everything the model read, cited or not.
+  // Filled when the answer is opened: some source read has a newer version.
+  changed?: boolean;
+  sources?: {
+    pageId: string;
+    publicationId: string;
+    id: string;
+    attachmentId?: string | null;
+  }[];
 };
+
+export const visibleAnswer = ({
+  state,
+  answer,
+  citations,
+  changed,
+}: Answer) => ({
+  state,
+  answer,
+  citations,
+  ...(changed ? { changed } : {}),
+});
+
+// Answers stored before the full record existed only list what they cited.
+export const answerSources = (result: Answer) =>
+  result.sources ?? result.citations;
+
 export type TurnState =
   "queued" | "running" | "completed" | "cancelled" | "error";
 
@@ -29,7 +59,10 @@ export function turnEvents(
     for (const [index, citation] of result.citations.entries())
       append("citation", { ...citation, number: index + 1 });
     if (result.state === "partial") append("partial", {});
-    append("completed", { state: result.state });
+    append("completed", {
+      state: result.state,
+      ...(result.changed ? { changed: true } : {}),
+    });
   } else if (state === "error" || state === "cancelled") {
     append(state, {});
   }

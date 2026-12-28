@@ -2,6 +2,7 @@ x-app: &app
   image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-runtime:0.1.0
   environment: &app-env
     PGHOST: db
+    KM_AI_LOCAL_TENANTS: ${KM_AI_LOCAL_TENANTS:-}
     PGDATABASE: km
     PGUSER: km_app
     PGPASSWORD: ${KM_APP_PASSWORD:?Execute make setup}
@@ -115,6 +116,10 @@ services:
         source: ${KM_OCR_DIR:-./infra}
         target: /km-ocr
         read_only: true
+      - type: bind
+        source: ${KM_AI_SOCKET_DIR:-./infra}
+        target: /km-ai
+        read_only: true
     build:
       context: .
       target: runtime
@@ -134,6 +139,10 @@ services:
       - type: bind
         source: ${KM_OCR_DIR:-./infra}
         target: /km-ocr
+        read_only: true
+      - type: bind
+        source: ${KM_AI_SOCKET_DIR:-./infra}
+        target: /km-ai
         read_only: true
     command: [node, worker/dist/main.js]
     healthcheck:

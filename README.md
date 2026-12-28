@@ -82,6 +82,23 @@ posteriores ao backup. O procedimento atual permite recuperar e inspecionar
 os dados em isolamento. A reativação dessas empresas para retomar a operação
 é uma etapa pendente da política de recuperação.
 
+## Respostas escritas pela IA local
+
+A IA vem desligada. Para ligar em uma organização, com o Ollama em execução
+nesta máquina:
+
+```bash
+ollama pull bge-m3
+ollama pull qwen3.5:4b
+make ai-enable ORG=ID_DA_ORGANIZACAO
+make ai-status
+```
+
+Com uma única organização ativa, `ORG` é opcional. O comando prepara a busca
+por significado, avalia o modelo e só o ativa se ele passar. Perguntas e
+documentos não saem da máquina. `make ai-disable ORG=ID_DA_ORGANIZACAO`
+desliga. Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
+
 ## Modelos locais e diagnóstico
 
 O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM

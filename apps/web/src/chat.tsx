@@ -1,16 +1,15 @@
 import { MessageCircle, Paperclip, Plus, Search, Send } from "lucide-react";
+import {
+  AnswerFeedback,
+  ChatAnswer,
+  type Answer,
+  type Citation,
+  type Line,
+} from "./chat-answer";
 import { ContextRail } from "./context-rail";
 import "./chat-layout.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-type Citation = {
-  number?: number;
-  href: string;
-  excerpt: string;
-  section: string[];
-};
-type Line = { text: string; citation: number };
-type Answer = { state: string; answer: Line[]; citations: Citation[] };
 type Turn = {
   id: string;
   parentId: string | null;
@@ -18,6 +17,7 @@ type Turn = {
   state: string;
   scope: string | null;
   answer: Answer | null;
+  feedback?: string | null;
 };
 type Conversation = {
   id: string;
@@ -66,7 +66,10 @@ async function replay(
   receive: (event: Event) => void,
 ) {
   let cursor = 0;
-  for (let attempt = 0; attempt < 8 && !signal.aborted; attempt++) {
+  let failures = 0;
+  // Each connection is short. A local model can take longer than one of them.
+  const deadline = Date.now() + 5 * 60000;
+  while (failures < 8 && Date.now() < deadline && !signal.aborted) {
     try {
       const response = await fetch("/v1/turns/" + turn + "/events", {
         headers: { ...auth(token), "Last-Event-ID": String(cursor) },
@@ -78,6 +81,7 @@ async function replay(
       }
       if (!response.body || !response.ok)
         throw new Error("Stream indisponível");
+      failures = 0;
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let pending = "";
@@ -114,6 +118,7 @@ async function replay(
       }
     } catch {
       if (signal.aborted) return;
+      failures++;
     }
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
@@ -128,7 +133,13 @@ const mime: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
-export function ChatWeb({ token }: { token: string }) {
+export function ChatWeb({
+  token,
+  onOpenDocument,
+}: {
+  token: string;
+  onOpenDocument: (page: string) => void;
+}) {
   const [items, setItems] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<Conversation>();
   const [filter, setFilter] = useState("");
@@ -148,8 +159,10 @@ export function ChatWeb({ token }: { token: string }) {
   const [branch, setBranch] = useState<Turn>();
   const [active, setActive] = useState<string>();
   const [draft, setDraft] = useState<Line[]>([]);
-  const [sources, setSources] = useState<Citation[]>([]);
-  const [citation, setCitation] = useState<Citation>();
+  const [citation, setCitation] = useState<{
+    turn: string;
+    source: Citation;
+  }>();
   const [proposal, setProposal] = useState<{
     turnId: string;
     content: string;
@@ -188,17 +201,16 @@ export function ChatWeb({ token }: { token: string }) {
     const controller = new AbortController();
     stream.current = controller;
     setDraft([]);
-    setSources([]);
     setShowGeneral(false);
     setActive(turn);
-    setStatus("Gerando resposta…");
+    setStatus(
+      "Lendo os documentos e conferindo as fontes. Pode levar até um minuto.",
+    );
     void replay(token, turn, controller.signal, (event) => {
       if (current.current !== conversation) return;
       if (event.type === "general") setShowGeneral(true);
       if (event.type === "delta")
         setDraft((lines) => [...lines, event.data as Line]);
-      if (event.type === "citation")
-        setSources((all) => [...all, event.data as Citation]);
       if (
         ["completed", "cancelled", "error", "revoked", "disconnected"].includes(
           event.type,
@@ -206,7 +218,6 @@ export function ChatWeb({ token }: { token: string }) {
       ) {
         setActive(undefined);
         setDraft([]);
-        setSources([]);
         setStatus(event.type === "cancelled" ? "Geração cancelada." : "");
         if (event.type === "revoked") {
           setCitation(undefined);
@@ -224,7 +235,9 @@ export function ChatWeb({ token }: { token: string }) {
           setAlert("O acesso à resposta foi revogado.");
         }
         if (event.type === "error")
-          setAlert("A resposta falhou. Use Tentar novamente no histórico.");
+          setAlert(
+            "A resposta não ficou pronta no tempo limite ou o modelo local falhou. Use Tentar novamente.",
+          );
         if (event.type === "disconnected")
           setAlert("Conexão interrompida. Reabra a conversa para retomar.");
         if (event.type !== "disconnected" && event.type !== "revoked")
@@ -240,7 +253,6 @@ export function ChatWeb({ token }: { token: string }) {
       stream.current?.abort();
       setActive(undefined);
       setDraft([]);
-      setSources([]);
       setCitation(undefined);
       setProposal(undefined);
       setBranch(undefined);
@@ -462,16 +474,24 @@ export function ChatWeb({ token }: { token: string }) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  function cite(source: Citation) {
+  function cite(turn: string, source: Citation) {
     void act(async () => {
       setCitation(undefined);
+      if (source.changed) {
+        // The server released this version together with the answer.
+        setCitation({ turn, source });
+        return;
+      }
       if (
         !/^\/v1\/knowledge\/citations\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9]{64}$/i.test(
           source.href,
         )
       )
         throw new Error("Referência inválida.");
-      setCitation(await call<Citation>(token, source.href.slice(3)));
+      setCitation({
+        turn,
+        source: await call<Citation>(token, source.href.slice(3)),
+      });
     });
   }
 
@@ -802,33 +822,17 @@ export function ChatWeb({ token }: { token: string }) {
                     </p>
                     {turn.parentId && <small>Continuação ou ramificação</small>}
                     {turn.answer ? (
-                      <div>
-                        <strong>
-                          {turn.answer.state === "general"
-                            ? "Complemento geral"
-                            : "Resposta"}
-                        </strong>
-                        {turn.answer.state === "abstained" && (
-                          <p>Não encontrei evidência autorizada suficiente.</p>
-                        )}
-                        {turn.answer.answer.map((line, index) => (
-                          <p key={index}>
-                            {line.text}{" "}
-                            {turn.answer?.citations[line.citation - 1] && (
-                              <button
-                                onClick={() =>
-                                  cite(
-                                    turn.answer!.citations[line.citation - 1]!,
-                                  )
-                                }
-                                aria-label={"Abrir citação " + line.citation}
-                              >
-                                [{line.citation}]
-                              </button>
-                            )}
-                          </p>
-                        ))}
-                      </div>
+                      <ChatAnswer
+                        answer={turn.answer}
+                        opened={
+                          citation?.turn === turn.id
+                            ? citation.source
+                            : undefined
+                        }
+                        onCite={(source) => cite(turn.id, source)}
+                        onClose={() => setCitation(undefined)}
+                        onOpenDocument={onOpenDocument}
+                      />
                     ) : turn.state === "unavailable" ? (
                       <p>Resposta indisponível.</p>
                     ) : turn.state === "error" ? (
@@ -874,25 +878,35 @@ export function ChatWeb({ token }: { token: string }) {
                             Propor rascunho
                           </button>
                         ) : null}
-                        {turn.state === "completed" &&
-                          ["helpful", "unhelpful"].map((value) => (
-                            <button
-                              key={value}
-                              onClick={() =>
-                                void act(async () => {
-                                  await call(
-                                    token,
-                                    "/turns/" + turn.id + "/feedback",
-                                    "POST",
-                                    { value },
-                                  );
-                                  setStatus("Avaliação registrada.");
-                                })
-                              }
-                            >
-                              {value === "helpful" ? "Útil" : "Pouco útil"}
-                            </button>
-                          ))}
+                        {turn.state === "completed" && (
+                          <AnswerFeedback
+                            value={turn.feedback ?? null}
+                            disabled={busy}
+                            onRate={(value) =>
+                              void act(async () => {
+                                await call(
+                                  token,
+                                  "/turns/" + turn.id + "/feedback",
+                                  "POST",
+                                  { value },
+                                );
+                                setSelected(
+                                  (previous) =>
+                                    previous && {
+                                      ...previous,
+                                      turns: (previous.turns ?? []).map(
+                                        (row) =>
+                                          row.id === turn.id
+                                            ? { ...row, feedback: value }
+                                            : row,
+                                      ),
+                                    },
+                                );
+                                setStatus("Avaliação registrada.");
+                              })
+                            }
+                          />
+                        )}
                       </div>
                     )}
                   </li>
@@ -903,11 +917,6 @@ export function ChatWeb({ token }: { token: string }) {
                   {showGeneral && <strong>Complemento geral</strong>}
                   {draft.map((line, index) => (
                     <p key={index}>{line.text}</p>
-                  ))}
-                  {sources.map((source) => (
-                    <button key={source.href} onClick={() => cite(source)}>
-                      Fonte {source.number}
-                    </button>
                   ))}
                 </div>
               )}
@@ -946,15 +955,6 @@ export function ChatWeb({ token }: { token: string }) {
                     Fechar proposta
                   </button>
                 </form>
-              )}
-              {citation && (
-                <aside aria-label="Fonte verificada" className="chat-citation">
-                  <button onClick={() => setCitation(undefined)}>
-                    Fechar fonte
-                  </button>
-                  <p>{citation.section.join(" › ")}</p>
-                  <blockquote>{citation.excerpt}</blockquote>
-                </aside>
               )}
               {!selected.shared && (
                 <form

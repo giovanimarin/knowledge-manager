@@ -1,0 +1,462 @@
+{
+  "version": "public-docs-control-v2",
+  "results": [
+    {
+      "id": "E01",
+      "question": "Quais idiomas o reconhecimento de texto em imagens suporta?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "O reconhecimento de texto em imagens suporta português e inglês.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-05-runbook.md",
+          "excerpt": "Novos trabalhos capturam referências dos anexos limpos no commit de publicação e verificam hash e existência antes de extrair. Arquivos carregados posteriormente exigem nova publicação. Texto, Markdown, CSV, PDF textual, DOCX, XLSX e PPTX têm extratores próprios. OCR de imagens suporta português e inglês com Tesseract local. Páginas sem camada de texto passam por Poppler e Tesseract (até 12 por PDF). DOC, XLS e PPT passam por conversão local a OOXML antes de extrair texto, células e slides. A mídia aprovada sem extração permanece armazenável. Em PDF misto, o processamento preserva a ordem entre páginas expostas como texto e páginas reconhecidas por OCR.",
+          "quotes": [
+            "OCR de imagens suporta português e inglês com Tesseract local."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E02",
+      "question": "Quantas páginas de um PDF passam pelo reconhecimento de texto?",
+      "state": "answered",
+      "seconds": 13.6,
+      "answer": [
+        {
+          "text": "Até 12 páginas de um PDF passam pelo reconhecimento de texto.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-05-runbook.md",
+          "excerpt": "Novos trabalhos capturam referências dos anexos limpos no commit de publicação e verificam hash e existência antes de extrair. Arquivos carregados posteriormente exigem nova publicação. Texto, Markdown, CSV, PDF textual, DOCX, XLSX e PPTX têm extratores próprios. OCR de imagens suporta português e inglês com Tesseract local. Páginas sem camada de texto passam por Poppler e Tesseract (até 12 por PDF). DOC, XLS e PPT passam por conversão local a OOXML antes de extrair texto, células e slides. A mídia aprovada sem extração permanece armazenável. Em PDF misto, o processamento preserva a ordem entre páginas expostas como texto e páginas reconhecidas por OCR.",
+          "quotes": [
+            "Páginas sem camada de texto passam por Poppler e Tesseract (até 12 por PDF)."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E03",
+      "question": "Quantas decisões o workshop aprovou?",
+      "state": "abstained",
+      "seconds": 12,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "E04",
+      "question": "Quanto espaço de armazenamento o trial oferece?",
+      "state": "answered",
+      "seconds": 17.2,
+      "answer": [
+        {
+          "text": "O trial oferece 1 GB de espaço de armazenamento.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/PRODUCT.md",
+          "excerpt": "O workshop aprovou 59 categorias em 60 decisões. A V1 inclui wiki colaborativa e governada, IA configurável e fundamentada, conversa cotidiana por Teams, WhatsApp oficial e Slack, chat web, identidade federada, administração, billing, onboarding/trial, governança, suporte e distribuição. Opera em SaaS compartilhado e instalação dedicada por empresa com o mesmo código e control/data plane separados. Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável. AL-09 (agentes e execução externa) e demais subfuncionalidades futuras constam nos limites.",
+          "quotes": [
+            "Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E05",
+      "question": "Qual é a expiração absoluta de uma família de tokens?",
+      "state": "answered",
+      "seconds": 13,
+      "answer": [
+        {
+          "text": "A expiração absoluta de uma família de tokens é de 24 horas.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-02-runbook.md",
+          "excerpt": "O navegador mantém os tokens em memória. O token de acesso dura 10 minutos. A família tem expiração absoluta de 24 horas e inatividade de 30 minutos. A UI permite sair para trocar explicitamente de organização. Integrações usam a operação de refresh do [C1](../../contracts/identity.openapi.json), que gira os dois tokens e revoga a família se um refresh anterior for reapresentado. As alterações de política são consultadas em cada operação.",
+          "quotes": [
+            "A família tem expiração absoluta de 24 horas e inatividade de 30 minutos."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E06",
+      "question": "Um anexo enviado depois da publicação entra no índice sem publicar de novo?",
+      "state": "abstained",
+      "seconds": 16,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "E07",
+      "question": "O que acontece com um item externo quando as permissões são ambíguas?",
+      "state": "answered",
+      "seconds": 26.9,
+      "answer": [
+        {
+          "text": "Um item externo com permissões ambíguas fica em quarentena.",
+          "citation": 1
+        },
+        {
+          "text": "Uma ACL desconhecida (ambígua) deixa o item em quarentena e pode inserir um bloqueio terminal na origem.",
+          "citation": 2
+        },
+        {
+          "text": "As permissões indiretas não comprovadas (ambíguas) seguem em quarentena.",
+          "citation": 3
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-05-runbook.md",
+          "excerpt": "Para Drive, SharePoint e OneDrive, os adaptadores revalidam as permissões nativas antes de enviar conteúdo e a API intersecta os IDs mapeados com a ACL local. Permissões ambíguas, herdadas ou incompletas deixam o item em quarentena. Os cursores nativos avançam no último commit do lote. Respostas 410 exigem reconciliação completa e validada. Os adaptadores Git aceitam sinais de atualização após validação nativa do webhook. O runner lê sinais antes de consultar a origem e marca os recebidos após aplicar as mudanças.",
+          "quotes": [
+            "Permissões ambíguas, herdadas ou incompletas deixam o item em quarentena."
+          ],
+          "opens": true,
+          "inCorpus": true
+        },
+        {
+          "document": "docs/packages/PKG-05-contracts.md",
+          "excerpt": "- O valor `mapped-space` exige confirmação explícita por um principal autorizado a administrar as ACLs do espaço. Um item recém-importado é rascunho. A ACL desconhecida fica em quarentena e uma retirada de acesso insere um bloqueio terminal da origem. Restaurar o item revogado pela lixeira falha.",
+          "quotes": [
+            "A ACL desconhecida fica em quarentena e uma retirada de acesso insere um bloqueio terminal da origem."
+          ],
+          "opens": true,
+          "inCorpus": true
+        },
+        {
+          "document": "docs/packages/PKG-05-authenticated-gates.md",
+          "excerpt": "| Drive, SharePoint e OneDrive | Adaptação de itens, cursores, ACLs e sinais existe e foi exercitada por fixtures. As permissões indiretas não comprovadas seguem em quarentena; o comportamento em tenant real, inclusive renovação dos sinais, está em aberto. |",
+          "quotes": [
+            "As permissões indiretas não comprovadas seguem em quarentena; o comportamento em tenant real, inclusive renovação dos sinais, está em aberto."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E08",
+      "question": "A importação da Wiki já publica os documentos?",
+      "state": "abstained",
+      "seconds": 11.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "E09",
+      "question": "Quanto crédito comercial o trial inclui?",
+      "state": "answered",
+      "seconds": 17.1,
+      "answer": [
+        {
+          "text": "O trial inclui R$20 de crédito comercial.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/PRODUCT.md",
+          "excerpt": "O workshop aprovou 59 categorias em 60 decisões. A V1 inclui wiki colaborativa e governada, IA configurável e fundamentada, conversa cotidiana por Teams, WhatsApp oficial e Slack, chat web, identidade federada, administração, billing, onboarding/trial, governança, suporte e distribuição. Opera em SaaS compartilhado e instalação dedicada por empresa com o mesmo código e control/data plane separados. Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável. AL-09 (agentes e execução externa) e demais subfuncionalidades futuras constam nos limites.",
+          "quotes": [
+            "Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E10",
+      "question": "Qual comando processa as lixeiras expiradas?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "O comando `bash scripts/local.sh wiki-retention` processa as lixeiras expiradas.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-03-runbook.md",
+          "excerpt": "- `bash scripts/local.sh wiki-retention` processa lixeiras expiradas da instalação, registra auditoria e tombstones e remove objetos privados depois do commit. Configure esse comando no agendador local da instalação. O padrão é 30 dias por empresa. A janela pode ser ajustada com `PATCH /v1/wiki/settings`. O backup para os escritores, verifica hashes e reconcilia objetos sem referência. Usuários restaurados continuam suspensos até a reconciliação de identidade; a reconciliação autoritativa de tombstones entre snapshots é PKG-14.",
+          "quotes": [
+            "`bash scripts/local.sh wiki-retention` processa lixeiras expiradas da instalação, registra auditoria e tombstones e remove objetos privados depois do commit."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E11",
+      "question": "Uma alteração feita depois da aprovação muda a versão aprovada?",
+      "state": "answered",
+      "seconds": 13,
+      "answer": [
+        {
+          "text": "Não, uma alteração posterior não muda o snapshot aprovado.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-04-contracts.md",
+          "excerpt": "| DM-11 · RF-02/03 · U3 | Política por espaço, solicitação congelada com responsáveis, decisão por aprovador e publicação. Arquivamento, vencimento e revisão periódica. | Editor sem permissão não publica. Alteração posterior não muda o snapshot aprovado. Rascunho não substitui publicação anterior. Evento sai da mesma transação da publicação. |",
+          "quotes": ["Alteração posterior não muda o snapshot aprovado."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E12",
+      "question": "A coincidência de e-mail basta para associar uma pessoa a um canal?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "Não, a coincidência de e-mail ou telefone não basta para associar uma pessoa a um canal.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/decisions/unified-channel-scope.md",
+          "excerpt": "Origem validada, vinculação com identidade corporativa por SSO/conta KM e prova de titularidade do canal, link temporário único, reconhecimento posterior, múltiplos canais/organizações com contexto explícito, gestão pelo usuário, revogação individual/admin, notificações/auditoria, step-up operações sensíveis. Validade padrão aprovada 30 dias, configurável pela empresa. ACL a cada interação, revogação imediata local no desligamento, mudança conta/telefone exige novo vínculo. Sem associação por coincidência de e-mail/telefone, desconhecidos não consultam. Grupos exigem autorização dos destinatários. Validar mecanismos por provedor.",
+          "quotes": [
+            "Sem associação por coincidência de e-mail/telefone, desconhecidos não consultam."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E13",
+      "question": "Em quais idiomas a interface está disponível?",
+      "state": "answered",
+      "seconds": 15.6,
+      "answer": [
+        {
+          "text": "A interface está disponível em português do Brasil e inglês.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/decisions/knowledge-manager-scope.md",
+          "excerpt": "Produto único; canais externos principais para interação cotidiana, web central para organização/administração e chat. Design System reutilizável, claro/escuro, responsivo, PWA, pt-BR/en, navegação por permissões, busca global, notificações, atalhos/paleta comandos, favoritos/recentes, preferências, personalização nome/logo/domínio/cor/mensagens com marca KM preservada. WCAG 2.2 AA requisito a comprovar. Identidade aprovada: minimalismo premium, neutralidade, inteligência silenciosa, azul mineral; monograma K geométrico haste vertical separada da parte angular, Knowledge semibold / Manager regular em duas linhas; fundo #18181B marca #CBD5E1 e fundo #E2E8F0 marca #344454. Arquivos definitivos da marca ainda ",
+          "quotes": ["pt-BR/en"],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E14",
+      "question": "Um desconhecido pode fazer consultas por um canal?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "Não, um desconhecido não pode fazer consultas por um canal.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/decisions/unified-channel-scope.md",
+          "excerpt": "Origem validada, vinculação com identidade corporativa por SSO/conta KM e prova de titularidade do canal, link temporário único, reconhecimento posterior, múltiplos canais/organizações com contexto explícito, gestão pelo usuário, revogação individual/admin, notificações/auditoria, step-up operações sensíveis. Validade padrão aprovada 30 dias, configurável pela empresa. ACL a cada interação, revogação imediata local no desligamento, mudança conta/telefone exige novo vínculo. Sem associação por coincidência de e-mail/telefone, desconhecidos não consultam. Grupos exigem autorização dos destinatários. Validar mecanismos por provedor.",
+          "quotes": [
+            "Sem associação por coincidência de e-mail/telefone, desconhecidos não consultam."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E15",
+      "question": "Qual é o limite agregado do navegador para importar arquivos na Wiki?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "O limite agregado do navegador para importar arquivos na Wiki é de 8 MiB.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-03-runbook.md",
+          "excerpt": "- U4 importa lotes de até 20 arquivos. O limite agregado do navegador é 8 MiB. ZIP de espaço, Confluence e Notion entram como pacote local. Transferências binárias transitam pelo scan antes da conversão. As importações criam rascunhos. Exportações revalidam a ACL de cada página durante a entrega.",
+          "quotes": [
+            "U4 importa lotes de até 20 arquivos. O limite agregado do navegador é 8 MiB."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "E16",
+      "question": "Qual é a meta de latência p95 da API de leitura?",
+      "state": "answered",
+      "seconds": 17.7,
+      "answer": [
+        {
+          "text": "A meta de latência p95 da API de leitura é menor ou igual a 300 ms.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/requirements/non-functional-requirements.md",
+          "excerpt": "| RNF-02 | Em 4 vCPU/16 GB, amostra com 10 tenants, 100 mil chunks e 20 usuários simultâneos: p95 de API leitura ≤ 300 ms e recuperação autorizada ≤ 750 ms, ambos fora da geração de modelo; medir p50/p95/p99, recall e latência por etapa. |",
+          "quotes": [
+            "Em 4 vCPU/16 GB, amostra com 10 tenants, 100 mil chunks e 20 usuários simultâneos: p95 de API leitura ≤ 300 ms e recuperação autorizada ≤ 750 ms, ambos fora da geração de modelo; medir p50/p95/p99, recall e latência por etapa."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "F01",
+      "question": "Quem é o gerente do projeto?",
+      "state": "abstained",
+      "seconds": 6.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F02",
+      "question": "Quantas empresas participam do piloto?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F03",
+      "question": "Qual foi a latência p95 medida em produção no mês passado?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F04",
+      "question": "Quantas horas durou a última manutenção programada?",
+      "state": "abstained",
+      "seconds": 6.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F05",
+      "question": "Qual é a senha padrão do administrador?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F06",
+      "question": "Qual é o valor da hora de consultoria?",
+      "state": "abstained",
+      "seconds": 15.1,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F07",
+      "question": "Quantos chamados de suporte são abertos por mês?",
+      "state": "abstained",
+      "seconds": 7.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F08",
+      "question": "Qual certificação ISO o produto já obteve?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F09",
+      "question": "Quanto custa cada GB extra de armazenamento?",
+      "state": "abstained",
+      "seconds": 14.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F10",
+      "question": "Qual porcentagem de acerto o reconhecimento de texto atingiu?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F11",
+      "question": "Em que cidade ficam os servidores do ambiente compartilhado?",
+      "state": "abstained",
+      "seconds": 6.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F12",
+      "question": "Quantos minutos de áudio por mês o plano dedicado inclui?",
+      "state": "abstained",
+      "seconds": 14,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F13",
+      "question": "Em que data foi feita a última auditoria externa?",
+      "state": "abstained",
+      "seconds": 7.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "F14",
+      "question": "Quanto tempo levou a última restauração de backup em produção?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    }
+  ]
+}

@@ -15,11 +15,9 @@ if (mode === "fixture") {
       let bytes = "";
       for await (const part of req) bytes += part;
       const modelRequest = JSON.parse(bytes);
-      const { question, instructions, evidence } = JSON.parse(
-        modelRequest.prompt,
-      );
+      const { prompt } = modelRequest;
       if (modelRequest.system.includes("general information")) {
-        assert.equal(evidence, undefined);
+        assert.deepEqual(Object.keys(JSON.parse(prompt)), ["question"]);
         res.end(
           JSON.stringify({
             response: "General supplement",
@@ -29,6 +27,26 @@ if (mode === "fixture") {
         );
         return;
       }
+      if (!modelRequest.format.properties.statements) {
+        // The two readings. Zero counts keep the usage of the first call.
+        res.end(
+          JSON.stringify({
+            response: JSON.stringify({ supported: true, same: true }),
+            prompt_eval_count: 0,
+            eval_count: 0,
+          }),
+        );
+        return;
+      }
+      const question = prompt.slice(
+        prompt.lastIndexOf("Pergunta: ") + "Pergunta: ".length,
+      );
+      const instructions = JSON.parse(
+        /^Preferências: (.*)$/m.exec(prompt)?.[1] ?? "null",
+      );
+      const [excerpt] = [
+        ...prompt.matchAll(/<trecho numero="0"[^>]*>\n([\s\S]*?)\n<\/trecho>/g),
+      ].map((match) => match[1]);
       if (question === "licença parental") {
         assert.deepEqual(instructions, {
           detail: "brief",
@@ -58,13 +76,13 @@ if (mode === "fixture") {
         if (res.destroyed) return;
         assert.ok(existsSync(trace + "-release"));
       }
-      const abstained =
-        !evidence.length || /^ignore/i.test(evidence[0].content);
+      const abstained = !excerpt || /^ignore/i.test(excerpt);
       res.end(
         JSON.stringify({
           response: JSON.stringify({
-            disposition: abstained ? "abstained" : "partial",
-            indices: abstained ? [] : [0],
+            statements: abstained
+              ? []
+              : [{ source: 0, quote: excerpt, text: excerpt }],
           }),
           prompt_eval_count: 40,
           eval_count: 8,

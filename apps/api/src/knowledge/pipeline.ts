@@ -1,3 +1,4 @@
+import { literal } from "./grounding.js";
 import type { Selection } from "./model.js";
 
 export type Evidence = {
@@ -84,6 +85,7 @@ export async function authorizedPipeline(
     revalidate: (evidence: Evidence[]) => Promise<boolean>;
     generate: (evidence: Evidence[]) => Promise<Selection>;
     expand?: (evidence: Evidence[]) => Promise<Evidence[]>;
+    budget?: number;
   },
 ) {
   const abstention = { state: "abstained", answer: [], citations: [] };
@@ -92,15 +94,56 @@ export async function authorizedPipeline(
   const retrieved = await ports.retrieve(pages);
   if (!retrieved.length || !(await ports.revalidate(retrieved)))
     return abstention;
-  const ranked = rerank(question, retrieved, ports.expand ? 3600 : 4800);
+  const ranked = rerank(
+    question,
+    retrieved,
+    ports.budget ?? (ports.expand ? 3600 : 4800),
+  );
   if (!ranked.length || !(await ports.revalidate(ranked))) return abstention;
   const context = ports.expand ? await ports.expand(ranked) : ranked;
   if (!context.length || (ports.expand && !(await ports.revalidate(context))))
     return abstention;
   const selection = await ports.generate(context);
   if (!(await ports.revalidate(context))) return abstention;
-  const usage = selection.usage ? { usage: selection.usage } : {};
-  if (selection.disposition === "abstained") return { ...abstention, ...usage };
+  // Everything the model read is kept, so losing access to any of it hides
+  // the stored answer, not only the excerpts it cited.
+  const sources = context.map(
+    ({ page_id, publication_id, id, attachment_id }) => ({
+      pageId: page_id,
+      publicationId: publication_id,
+      id,
+      attachmentId: attachment_id,
+    }),
+  );
+  const record = {
+    sources,
+    ...(selection.usage ? { usage: selection.usage } : {}),
+  };
+  if (selection.disposition === "abstained")
+    return { ...abstention, ...record };
+  if (selection.disposition === "answered") {
+    const statements = selection.statements ?? [];
+    if (
+      !statements.length ||
+      !statements.every((statement) => literal(statement, context))
+    )
+      return abstention;
+    const cited = [...new Set(statements.map(({ index }) => index))];
+    return {
+      state: "answered",
+      answer: statements.map(({ text, index }) => ({
+        text,
+        citation: cited.indexOf(index) + 1,
+      })),
+      citations: cited.map((index) => ({
+        ...citation(context[index]!),
+        quotes: statements
+          .filter((statement) => statement.index === index)
+          .map(({ quote }) => quote),
+      })),
+      ...record,
+    };
+  }
   const selected = [];
   for (const index of [...new Set(selection.indices)]) {
     const entry = context[index];
@@ -120,6 +163,6 @@ export async function authorizedPipeline(
       citation: index + 1,
     })),
     citations: selected,
-    ...usage,
+    ...record,
   };
 }

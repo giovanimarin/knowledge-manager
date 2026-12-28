@@ -352,33 +352,45 @@ export class IdentityController {
         req.headers["idempotency-key"],
       );
     if (/^\/v1\/evaluation-runs(?:\/|$)/.test(pathname))
-      return this.sessions.withActor(auth, (tx, tenant, actor) =>
-        evaluateKnowledge(
-          new EditorStore(tx, tenant, actor),
-          req.method ?? "",
-          pathname,
-          body,
-          modelBudget(this.sessions.dependencies, tenant),
-        ),
+      return this.sessions.withActor(
+        auth,
+        (tx, tenant, actor, stillAuthenticated) =>
+          evaluateKnowledge(
+            new EditorStore(tx, tenant, actor),
+            req.method ?? "",
+            pathname,
+            body,
+            modelBudget(this.sessions.dependencies, tenant),
+            stillAuthenticated,
+          ),
+        true,
+        false,
+        req.method === "POST" && pathname === "/v1/evaluation-runs",
       );
     if (
       /^\/v1\/(provider-profiles|instruction-revisions)(?:\/|$)/.test(pathname)
     )
-      return this.sessions.withActor(auth, (tx, tenant, actor) =>
-        configureKnowledge(
-          new EditorStore(tx, tenant, actor),
-          req.method ?? "",
-          pathname,
-          body,
-          modelBudget(this.sessions.dependencies, tenant),
-          new URL(req.url ?? "/", "http://localhost").searchParams,
-        ),
+      return this.sessions.withActor(
+        auth,
+        (tx, tenant, actor, stillAuthenticated) =>
+          configureKnowledge(
+            new EditorStore(tx, tenant, actor),
+            req.method ?? "",
+            pathname,
+            body,
+            modelBudget(this.sessions.dependencies, tenant),
+            stillAuthenticated,
+            new URL(req.url ?? "/", "http://localhost").searchParams,
+          ),
+        true,
+        false,
+        pathname.endsWith("/connection-tests"),
       );
     if (pathname === "/v1/search" || pathname.startsWith("/v1/knowledge/"))
       return this.sessions.withActor(
         auth,
-        (tx, tenant, actor, stillAuthenticated) =>
-          knowledge(
+        async (tx, tenant, actor, stillAuthenticated) => {
+          const result: object = await knowledge(
             new EditorStore(tx, tenant, actor),
             req.method ?? "",
             pathname,
@@ -386,7 +398,12 @@ export class IdentityController {
             new URL(req.url ?? "/", "http://localhost").searchParams,
             stillAuthenticated,
             modelBudget(this.sessions.dependencies, tenant),
-          ),
+          );
+          // What the model read but did not cite stays on the server.
+          return "sources" in result
+            ? { ...result, sources: undefined }
+            : result;
+        },
         true,
         false,
         true,
