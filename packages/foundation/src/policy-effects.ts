@@ -62,8 +62,15 @@ export async function mayStillPublish(
   tenant: string,
   member: string,
   resource: string,
+  // A connection also needs what was asked when it was made.
+  connected = false,
 ) {
-  for (const action of ["content.read", "content.edit", "content.publish"]) {
+  for (const action of [
+    "content.read",
+    "content.edit",
+    "content.publish",
+    ...(connected ? ["knowledge.govern", "content.acl.manage"] : []),
+  ]) {
     const effects = await policyEffects(
       tx,
       tenant,

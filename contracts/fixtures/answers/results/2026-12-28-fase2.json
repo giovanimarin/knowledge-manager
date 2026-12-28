@@ -98,9 +98,7 @@
         {
           "document": "README.md",
           "excerpt": "“Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.",
-          "quotes": [
-            "O prazo absoluto aceita 1 a 30 dias, com padrão de 30."
-          ],
+          "quotes": ["O prazo absoluto aceita 1 a 30 dias, com padrão de 30."],
           "opens": true,
           "inCorpus": true
         }
@@ -121,9 +119,7 @@
         {
           "document": "docs/packages/PKG-07.md",
           "excerpt": "| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |",
-          "quotes": [
-            "Até três anexos por turno, 48 KB cada."
-          ],
+          "quotes": ["Até três anexos por turno, 48 KB cada."],
           "opens": true,
           "inCorpus": true
         }
@@ -234,9 +230,7 @@
         {
           "document": "README.md",
           "excerpt": "A criação de espaços exige `content.edit`. A publicação segue a",
-          "quotes": [
-            "A criação de espaços exige `content.edit`."
-          ],
+          "quotes": ["A criação de espaços exige `content.edit`."],
           "opens": true,
           "inCorpus": true
         }
@@ -357,9 +351,7 @@
         {
           "document": "docs/packages/PKG-02-runbook.md",
           "excerpt": "O navegador mantém os tokens em memória. O token de acesso dura 10 minutos. A família tem expiração absoluta de 24 horas e inatividade de 30 minutos. A UI permite sair para trocar explicitamente de organização. Integrações usam a operação de refresh do [C1](../../contracts/identity.openapi.json), que gira os dois tokens e revoga a família se um refresh anterior for reapresentado. As alterações de política são consultadas em cada operação.",
-          "quotes": [
-            "O token de acesso dura 10 minutos."
-          ],
+          "quotes": ["O token de acesso dura 10 minutos."],
           "opens": true,
           "inCorpus": true
         }

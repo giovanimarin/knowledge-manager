@@ -159,7 +159,7 @@ export class SourceWorker {
   // publish, it pauses until someone who has it takes over.
   private async requireOwner(tenant: string, source: Source) {
     const allowed = await this.dependencies.inTenant(tenant, (tx) =>
-      mayStillPublish(tx, tenant, source.created_by, source.space_id),
+      mayStillPublish(tx, tenant, source.created_by, source.space_id, true),
     );
     if (!allowed) throw new SourceProblem("owner_access", false, 5 * minute);
   }
@@ -272,7 +272,13 @@ export class SourceWorker {
       if (
         !sent ||
         !place ||
-        !(await mayStillPublish(tx, tenant, sent.sender, place))
+        !(await mayStillPublish(
+          tx,
+          tenant,
+          sent.sender,
+          place,
+          work.provider !== "upload",
+        ))
       )
         return false;
       return finalizeDocument(

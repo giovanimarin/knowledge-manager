@@ -136,7 +136,7 @@ const sourceHelp: Record<string, string> = {
   owner_left:
     "Quem conectou esta fonte saiu da organização, e a leitura parou. Use “Atualizar agora” para assumir a conexão.",
   owner_access:
-    "Quem conectou esta fonte não pode mais publicar neste espaço, e a leitura parou. Use “Atualizar agora” para assumir a conexão.",
+    "Quem conectou esta fonte perdeu a permissão neste espaço, e a leitura parou. Use “Atualizar agora” para assumir a conexão.",
   approval_required:
     "Este espaço passou a exigir aprovação, e a leitura parou. O que já foi lido continua disponível.",
   branch_missing:

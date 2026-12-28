@@ -9,8 +9,8 @@ CREATE TABLE km.ingest_restricted_files (
  -- Published and pending contents, to recognize the file under another name.
  versions text[] NOT NULL,
  page_id uuid NOT NULL,
- -- The newest document that received the restriction. When it is erased, its
- -- own state replaces this record.
+ -- The newest document that received the restriction. When the one with the same
+ -- file name is erased, its own state replaces this record.
  inherited_by uuid,
  PRIMARY KEY(tenant_id,page_id),
  FOREIGN KEY(tenant_id,page_id) REFERENCES km.identity_resources(tenant_id,id)

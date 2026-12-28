@@ -299,6 +299,8 @@ export async function purgeDocuments(
     ), replaced as (
       delete from km.ingest_restricted_files f using erased e
         where (f.tenant_id,f.inherited_by)=(e.tenant_id,e.page_id)
+          -- A copy under another name does not speak for the original file.
+          and (f.space_id,f.provider,f.target,f.remote_key)=(e.space_id,e.provider,e.target,e.remote_key)
     ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,versions,page_id)
       select tenant_id,space_id,provider,target,remote_key,versions,page_id from erased where restricted`.execute(
     tx,

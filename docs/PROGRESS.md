@@ -952,6 +952,11 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Transcrição real de reunião em bucket. O arquivo público usado é uma transcrição de fala curta. O formato de reunião (VTT, com quem fala e horário) foi testado por envio.
 - Muitas pessoas ao mesmo tempo e fontes perto de 500 arquivos.
 
+**Aguarda decisão do proprietário**
+- Conexão pausada, porque quem conectou saiu ou perdeu permissão, para de conferir a origem. O que já foi lido continua respondendo, mesmo que a origem negue acesso nesse intervalo. Recomendação: esconder depois de 24 horas sem conferir.
+- Espaço com aprovação obrigatória não aceita arquivos nem conexões diretas.
+- Ler transcrições do Meet no Google Drive.
+
 **Limites conhecidos**
 - PDF digitalizado sem texto não é lido. Páginas sem texto ficam de fora, com aviso.
 - Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.

@@ -212,6 +212,16 @@ await settled(source);
 assert.equal(await answers(), 0);
 for (const name of ["restrito.txt", "restrito-renomeado.txt"])
   await call(a, "DELETE", `/sources/${source}/documents?key=${name}`);
+// Changing and removing the renamed copy does not free the original.
+await send("copia.txt", secret);
+await settled(source);
+await send("copia.txt", Buffer.from("Outro texto."));
+await settled(source);
+await call(a, "DELETE", `/sources/${source}/documents?key=copia.txt`);
+await send("restrito.txt", secret);
+await settled(source);
+assert.equal(await answers(), 0);
+await call(a, "DELETE", `/sources/${source}/documents?key=restrito.txt`);
 console.log("restrição acompanha o arquivo que volta");
 
 // The same name is a new version. The earlier text leaves the search.
