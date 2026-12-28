@@ -83,6 +83,8 @@ services:
       KM_CHANNEL_PUBLIC_ORIGIN: ${KM_CHANNEL_PUBLIC_ORIGIN:-}
       KM_SSO_PUBLIC_ORIGIN: ${KM_SSO_PUBLIC_ORIGIN:-}
       KM_SSO_PROVIDER_ORIGINS: ${KM_SSO_PROVIDER_ORIGINS:-}
+      KM_AI_LOCAL_TENANTS: ${KM_AI_LOCAL_TENANTS:-}
+      KM_RAG_CHECK_MODEL: ${KM_RAG_CHECK_MODEL:-}
       KM_RAG_MODEL_SOCKET: ${KM_RAG_MODEL_SOCKET:-}
       KM_RAG_REMOTE_LAB: ${KM_RAG_REMOTE_LAB:-0}
       KM_RAG_COMPATIBLE_ENDPOINTS: ${KM_RAG_COMPATIBLE_ENDPOINTS:-}
@@ -115,6 +117,10 @@ services:
         source: ${KM_OCR_DIR:-./infra}
         target: /km-ocr
         read_only: true
+      - type: bind
+        source: ${KM_AI_SOCKET_DIR:-./infra}
+        target: /km-ai
+        read_only: true
     build:
       context: .
       target: runtime
@@ -134,6 +140,10 @@ services:
       - type: bind
         source: ${KM_OCR_DIR:-./infra}
         target: /km-ocr
+        read_only: true
+      - type: bind
+        source: ${KM_AI_SOCKET_DIR:-./infra}
+        target: /km-ai
         read_only: true
     command: [node, worker/dist/main.js]
     healthcheck:

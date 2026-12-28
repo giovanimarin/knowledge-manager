@@ -1,0 +1,143 @@
+{
+  "version": "public-docs-pt-tuning-v1",
+  "purpose": "Perguntas de ajuste de modelo e instruções. Não repetem as 30 de medição e não contam para o critério da fase 1.",
+  "corpus": {
+    "commit": "d84fdfff07459d6ea00cffe34dc4be09b1d004e5",
+    "include": ["README.md", "docs/**/*.md"],
+    "exclude": ["docs/PROGRESS.md"],
+    "reason": "PROGRESS.md é o diário de execução, com mais de 140 KB."
+  },
+  "questions": [
+    {
+      "id": "T01",
+      "question": "Por quanto tempo vale a prova de um convite?",
+      "answerable": true,
+      "facts": ["24 horas"]
+    },
+    {
+      "id": "T02",
+      "question": "Quantas entradas cabem em um lote de convites por CSV?",
+      "answerable": true,
+      "facts": ["50"]
+    },
+    {
+      "id": "T03",
+      "question": "Qual é o tamanho mínimo da senha inicial do administrador?",
+      "answerable": true,
+      "facts": ["12"]
+    },
+    {
+      "id": "T04",
+      "question": "Quantas vagas interativas de geração cada empresa tem?",
+      "answerable": true,
+      "facts": ["(duas|2)"]
+    },
+    {
+      "id": "T05",
+      "question": "Qual é a licença do Keycloak?",
+      "answerable": true,
+      "facts": ["Apache"]
+    },
+    {
+      "id": "T06",
+      "question": "Quanto tempo dura o lease do worker e com que frequência ele é renovado?",
+      "answerable": true,
+      "facts": ["3 ?s", "1 ?s"]
+    },
+    {
+      "id": "T07",
+      "question": "Posso executar o rollback v2 em um banco com dados que quero preservar?",
+      "answerable": true,
+      "facts": ["(não|descartável)"]
+    },
+    {
+      "id": "T08",
+      "question": "O make backup interrompe a escrita durante a exportação?",
+      "answerable": true,
+      "facts": ["(sim|paus|interromp)"]
+    },
+    {
+      "id": "T09",
+      "question": "O que devo fazer se o manifesto de um modelo divergir?",
+      "answerable": true,
+      "facts": ["(interromp|valid)"]
+    },
+    {
+      "id": "T10",
+      "question": "Uma instalação dedicada aceita uma segunda organização?",
+      "answerable": true,
+      "facts": ["(não|recus)"]
+    },
+    {
+      "id": "T11",
+      "question": "Quais bancos o projeto comparou para busca vetorial?",
+      "answerable": true,
+      "facts": ["Qdrant", "OpenSearch"]
+    },
+    {
+      "id": "T12",
+      "question": "Qual é o CNPJ da empresa?",
+      "answerable": false
+    },
+    {
+      "id": "T13",
+      "question": "Em que horário o suporte atende por telefone?",
+      "answerable": false
+    },
+    {
+      "id": "T14",
+      "question": "Quanto custa a licença do Keycloak por usuário?",
+      "answerable": false
+    },
+    {
+      "id": "T15",
+      "question": "Qual é o salário inicial de um analista?",
+      "answerable": false
+    },
+    {
+      "id": "T16",
+      "question": "Em que cidade fica o escritório da empresa?",
+      "answerable": false
+    },
+    {
+      "id": "T17",
+      "question": "Qual foi o faturamento do produto no último trimestre?",
+      "answerable": false
+    },
+    {
+      "id": "T18",
+      "question": "Quantos incidentes de segurança ocorreram este ano?",
+      "answerable": false
+    },
+    {
+      "id": "T19",
+      "question": "Qual é a validade do certificado TLS de produção?",
+      "answerable": false
+    },
+    {
+      "id": "T20",
+      "question": "Quantas réplicas de worker devem rodar em produção?",
+      "answerable": false
+    },
+    {
+      "id": "T21",
+      "question": "Qual é o limite de mensagens por minuto no canal do Teams?",
+      "answerable": false
+    },
+    {
+      "id": "T22",
+      "question": "Qual é o preço do crédito adicional depois do trial?",
+      "answerable": false
+    },
+    {
+      "id": "T23",
+      "question": "Quantas placas de vídeo a instalação exige?",
+      "answerable": false
+    },
+    {
+      "id": "T24",
+      "question": "Qual é o prazo garantido para corrigir uma falha crítica?",
+      "answerable": false
+    }
+  ]
+}

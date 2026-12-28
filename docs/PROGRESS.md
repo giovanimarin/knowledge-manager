@@ -839,3 +839,22 @@ O escopo do produto está em [O que o produto faz](PRODUCT.md#o-que-o-produto-fa
 - Prioridade: [roadmap funcional](ROADMAP-FUNCIONAL.md), nesta ordem. A jornada 01 é retomada na fase 3.
 - Autorizada a ativação de modelo de IA na instalação do proprietário, fora do ambiente descartável, só com modelo local. O bloqueio continua para clientes e modelos remotos.
 - As decisões técnicas e as execuções no ambiente `km-dev` são do agente, que pode concluir várias features na mesma sessão. O proprietário decide produto e negócio e aceita cada fase.
+
+## Fase 1 — resposta de verdade (roadmap funcional)
+
+### IA local por configuração do operador e busca por significado (2026-12-27)
+
+Decisão do proprietário: usar o Ollama já instalado na máquina, e não um contêiner. Liberação por lista exata de organizações, vazia por padrão, só para Ollama e chat web.
+
+- **Ponte.** `scripts/ollama-bridge.mjs` atende um socket Unix montado em API e worker. Aceita só `/api/generate` e `/api/embed`, só os modelos configurados, e não registra perguntas nem documentos. A rede do Compose continua sem saída.
+- **Regra única.** `apps/api/src/knowledge/rollout.ts`. Uma entrada malformada esvazia a lista. Teste de conexão, avaliação, ativação, opções do chat e geração passam por ela. Modelos remotos seguem restritos ao laboratório descartável.
+- **Fluxo de instalação.** `make ai-enable ORG=<id>` confere Ollama e modelos, inicia a ponte, cria o índice semântico, executa a avaliação sintética e só ativa o modelo aprovado. `make start` repete a preparação e respeita um modelo desativado pela administração. A configuração fica em `~/.local/state/knowledge-manager/<projeto>`, fora do repositório e sem segredos.
+- **Placa de 6 GB.** O modelo de respostas usa a placa. O `bge-m3` roda no processador para não disputar memória.
+
+| Evidência em `km-dev` | Resultado |
+| --- | --- |
+| `make ai-status` antes da liberação | `IA local: desligada` |
+| Primeira avaliação do `qwen2.5:7b` | Reprovada por defeito da checagem de números em inglês. O modelo não foi ativado |
+| Avaliação após a correção | 8 de 8, modelo ativo |
+| Indexação de 66 documentos (1.576 trechos) | 242 s, sem falhas |
+| `node --test tests/local-ai.test.mjs` | Lista vazia, organização fora da lista, provedor remoto, canal e ponte recusados |

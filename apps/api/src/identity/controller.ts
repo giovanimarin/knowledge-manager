@@ -377,8 +377,8 @@ export class IdentityController {
     if (pathname === "/v1/search" || pathname.startsWith("/v1/knowledge/"))
       return this.sessions.withActor(
         auth,
-        (tx, tenant, actor, stillAuthenticated) =>
-          knowledge(
+        async (tx, tenant, actor, stillAuthenticated) => {
+          const result: object = await knowledge(
             new EditorStore(tx, tenant, actor),
             req.method ?? "",
             pathname,
@@ -386,7 +386,12 @@ export class IdentityController {
             new URL(req.url ?? "/", "http://localhost").searchParams,
             stillAuthenticated,
             modelBudget(this.sessions.dependencies, tenant),
-          ),
+          );
+          // What the model read but did not cite stays on the server.
+          return "sources" in result
+            ? { ...result, sources: undefined }
+            : result;
+        },
         true,
         false,
         true,

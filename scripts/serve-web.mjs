@@ -70,7 +70,14 @@ const server = createServer(async (request, response) => {
     response.once("close", () => controller.abort());
     const abort = AbortSignal.any([
       controller.signal,
-      AbortSignal.timeout(15000),
+      // Testing and evaluating a local model answers several questions.
+      AbortSignal.timeout(
+        /^\/v1\/(evaluation-runs|provider-profiles\/[^/]+\/connection-tests)$/.test(
+          upstreamPath.pathname,
+        )
+          ? 300000
+          : 15000,
+      ),
     ]);
     const limit =
       /^\/v1\/wiki\/(import-jobs|pages\/[^/]+\/(?:attachments|uploads\/[^/]+))(?:\?|$)/.test(

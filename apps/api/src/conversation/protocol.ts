@@ -10,7 +10,20 @@ export type Answer = {
   state: string;
   answer: { text: string; citation: number }[];
   citations: Citation[];
+  // Server only: everything the model read, cited or not.
+  sources?: { pageId: string; publicationId: string; id: string }[];
 };
+
+export const visibleAnswer = ({ state, answer, citations }: Answer) => ({
+  state,
+  answer,
+  citations,
+});
+
+// Answers stored before the full record existed only list what they cited.
+export const answerSources = (result: Answer) =>
+  result.sources ?? result.citations;
+
 export type TurnState =
   "queued" | "running" | "completed" | "cancelled" | "error";
 

@@ -4,13 +4,15 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 
 ## Fase 1: resposta de verdade
 
-- [ ] Ativar a IA por configuração explícita do operador, desligada por padrão, só com modelo local.
-- [ ] Ligar a busca por significado e o modelo local pelo fluxo de instalação, sem montagem manual.
+- [x] Ativar a IA por configuração explícita do operador, desligada por padrão, só com modelo local.
+- [x] Ligar a busca por significado e o modelo local pelo fluxo de instalação, sem montagem manual.
 - [ ] Resposta em português escrita pela IA, com citação em cada afirmação. Afirmação sem fonte não aparece.
 - [ ] Recusa quando a evidência não basta, em vez de trechos soltos.
 - [ ] Tela do chat com a resposta e a fonte lado a lado: documento, versão, data e link para abrir.
 - [ ] Avaliação disponível em toda resposta, inclusive nas recusas.
 - [ ] Limite de tempo por resposta adequado ao modelo local.
+
+- [ ] Antecipado da fase 4 pelo proprietário, ao fim desta fase: respostas antigas continuam abertas quando o documento ganha versão nova, com o aviso "esta fonte mudou", respeitando revogação.
 
 **Pronto quando:** em 30 perguntas sobre a documentação pública deste repositório, com pelo menos 10 sem resposta nos documentos, 95% das citações são válidas e 90% das perguntas sem resposta são recusadas. O conjunto de perguntas é definido antes de medir e não é ajustado para passar.
 
@@ -42,7 +44,7 @@ O proprietário instala o produto, guarda o conhecimento de um projeto pessoal e
 
 ## Fase 4: histórico e conflitos
 
-- [ ] Respostas antigas continuam abertas, com o aviso "esta fonte mudou" e as duas versões.
+- [ ] Mostrar as duas versões da fonte que mudou. O aviso "esta fonte mudou" foi antecipado para a fase 1.
 - [ ] Conflito mostrado no chat, com as duas fontes e as datas.
 - [ ] Conhecimento marcado como vigente, substituído ou em conflito.
 - [ ] Resposta para "o que mudou e quando".

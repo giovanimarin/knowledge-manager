@@ -121,7 +121,8 @@ export class Dependencies {
     password: required("PGPASSWORD"),
     connectionTimeoutMillis: 1500,
     query_timeout: 1500,
-    max: 4,
+    // An answer keeps one connection while the local model writes.
+    max: 8,
   });
   readonly database = new Kysely<Database>({
     dialect: new PostgresDialect({ pool: this.pool }),

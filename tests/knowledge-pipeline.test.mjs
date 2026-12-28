@@ -88,30 +88,24 @@ test("generation can reference only authorized context indices", async () => {
   assert.equal(invented.state, "abstained");
 });
 
-test("local Ollama protocol uses only the configured Unix socket and rejects invented indices", async (t) => {
+async function withModel(t, reply) {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { createServer } = await import("node:http");
-  const { localModel } = await import("../apps/api/dist/knowledge/model.js");
   const directory = await mkdtemp(join(tmpdir(), "km-model-"));
   const socket = join(directory, "ollama.sock");
   const prior = process.env.KM_RAG_MODEL_SOCKET;
   process.env.KM_RAG_MODEL_SOCKET = socket;
-  let index = 0;
+  const calls = [];
   const server = createServer(async (req, res) => {
-    assert.equal(req.url, "/api/generate");
     let body = "";
     for await (const bytes of req) body += bytes;
     const payload = JSON.parse(body);
-    assert.equal(payload.stream, false);
-    assert.equal(payload.options.num_predict, 128);
-    assert.deepEqual(JSON.parse(payload.prompt).evidence, [
-      { index: 0, content: item.content, heading: item.heading },
-    ]);
+    calls.push({ url: req.url, payload });
     res.end(
       JSON.stringify({
-        response: JSON.stringify({ disposition: "partial", indices: [index] }),
+        response: JSON.stringify(reply(payload)),
         prompt_eval_count: 75,
         eval_count: 8,
       }),
@@ -124,16 +118,184 @@ test("local Ollama protocol uses only the configured Unix socket and rejects inv
     await new Promise((resolve) => server.close(resolve));
     await rm(directory, { recursive: true });
   });
-  assert.deepEqual(await localModel("férias", [item], "fixture", null), {
-    disposition: "partial",
-    indices: [0],
-    usage: { input: 75, output: 8 },
-  });
-  index = 999;
-  await assert.rejects(
-    localModel("férias", [item], "fixture", null),
-    /Invalid local model response/,
+  return calls;
+}
+
+const policy = {
+  ...item,
+  content: "O prazo de **férias** é de 30 dias corridos por ano.",
+};
+
+test("a written statement keeps its source and literal quote after a second check", async (t) => {
+  const { localModel } = await import("../apps/api/dist/knowledge/model.js");
+  const calls = await withModel(t, (payload) =>
+    payload.format.properties.supported
+      ? { supported: true, answers: true }
+      : {
+          answerable: true,
+          statements: [
+            {
+              source: 0,
+              quote: "O prazo de férias é de 30 dias",
+              text: "As férias duram 30 dias.",
+            },
+          ],
+        },
   );
+  assert.deepEqual(
+    await localModel("Quanto duram as férias?", [policy], "fixture", null),
+    {
+      disposition: "answered",
+      indices: [0],
+      statements: [
+        {
+          index: 0,
+          quote: "O prazo de férias é de 30 dias",
+          text: "As férias duram 30 dias.",
+        },
+      ],
+      usage: { input: 150, output: 16 },
+    },
+  );
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(({ url }) => url === "/api/generate"));
+  assert.ok(calls.every(({ payload }) => payload.stream === false));
+});
+
+for (const [name, statement, verdict, expectedCalls] of [
+  [
+    "an invented quote",
+    { source: 0, quote: "Férias podem ser vendidas", text: "Pode vender." },
+    { supported: true, answers: true },
+    1,
+  ],
+  [
+    "a number missing from the quote",
+    { source: 0, quote: "dias corridos por ano", text: "São 45 dias." },
+    { supported: true, answers: true },
+    1,
+  ],
+  [
+    "a source that was not sent",
+    { source: 9, quote: "30 dias corridos", text: "São 30 dias." },
+    { supported: true, answers: true },
+    1,
+  ],
+  [
+    "a statement the excerpt does not support",
+    { source: 0, quote: "30 dias corridos", text: "Licença dura 30 dias." },
+    { supported: false, answers: true },
+    2,
+  ],
+  [
+    "a statement about something else",
+    { source: 0, quote: "30 dias corridos", text: "São 30 dias corridos." },
+    { supported: true, answers: false },
+    2,
+  ],
+]) {
+  test("the server drops " + name + " and abstains", async (t) => {
+    const { localModel } = await import("../apps/api/dist/knowledge/model.js");
+    const calls = await withModel(t, (payload) =>
+      payload.format.properties.supported
+        ? verdict
+        : { answerable: true, statements: [statement] },
+    );
+    const result = await localModel("Quanto?", [policy], "fixture", null);
+    assert.equal(result.disposition, "abstained");
+    assert.equal(result.statements, undefined);
+    assert.equal(calls.length, expectedCalls);
+  });
+}
+
+test("a second model can veto a statement the first one accepted", async (t) => {
+  const { localModel } = await import("../apps/api/dist/knowledge/model.js");
+  process.env.KM_RAG_CHECK_MODEL = "review";
+  t.after(() => delete process.env.KM_RAG_CHECK_MODEL);
+  const calls = await withModel(t, (payload) =>
+    payload.format.properties.supported
+      ? { supported: true, answers: payload.model !== "review" }
+      : {
+          answerable: true,
+          statements: [
+            { source: 0, quote: "30 dias corridos", text: "São 30 dias." },
+          ],
+        },
+  );
+  const result = await localModel("Quanto?", [policy], "fixture", null);
+  assert.equal(result.disposition, "abstained");
+  assert.deepEqual(
+    calls.map(({ payload }) => payload.model),
+    ["fixture", "fixture", "review"],
+  );
+});
+
+test("numbers written in words or in English match the quote", async () => {
+  const { literal } = await import("../apps/api/dist/knowledge/grounding.js");
+  const source = (content) => [{ ...item, content }];
+  assert.ok(
+    literal(
+      { index: 0, quote: "lasts six months", text: "Dura 6 meses." },
+      source("Parental leave lasts six months."),
+    ),
+  );
+  assert.ok(
+    literal(
+      { index: 0, quote: "vale por uma hora", text: "Vale por 1 hora." },
+      source("O link vale por uma hora."),
+    ),
+  );
+  assert.equal(
+    literal(
+      { index: 0, quote: "aceita dois arquivos", text: "Aceita três." },
+      source("O chat aceita dois arquivos."),
+    ),
+    false,
+  );
+});
+
+test("a stored answer records every source the model read, cited or not", async () => {
+  const other = { ...policy, id: "other", page_id: "page-2", digest: "d2" };
+  const ports = {
+    authorizedPages: async () => ["page", "page-2"],
+    retrieve: async () => [policy, other],
+    revalidate: async () => true,
+  };
+  const statements = [
+    { index: 0, quote: "30 dias corridos", text: "São 30 dias." },
+  ];
+  const answered = await authorizedPipeline("férias", {
+    ...ports,
+    generate: async () => ({
+      disposition: "answered",
+      indices: [],
+      statements,
+    }),
+  });
+  assert.equal(answered.state, "answered");
+  assert.deepEqual(answered.answer, [{ text: "São 30 dias.", citation: 1 }]);
+  assert.equal(answered.citations.length, 1);
+  assert.deepEqual(answered.citations[0].quotes, ["30 dias corridos"]);
+  assert.deepEqual(answered.sources.map(({ id }) => id).sort(), [
+    "chunk",
+    "other",
+  ]);
+  const refused = await authorizedPipeline("férias", {
+    ...ports,
+    generate: async () => ({ disposition: "abstained", indices: [] }),
+  });
+  assert.equal(refused.state, "abstained");
+  assert.equal(refused.sources.length, 2);
+  const forged = await authorizedPipeline("férias", {
+    ...ports,
+    generate: async () => ({
+      disposition: "answered",
+      indices: [0],
+      statements: [{ index: 0, quote: "texto inventado", text: "Inventado." }],
+    }),
+  });
+  assert.equal(forged.state, "abstained");
+  assert.deepEqual(forged.answer, []);
 });
 
 test("strict generation cache binds principal, tenant, epoch, revisions and ordered evidence", async () => {

@@ -44,10 +44,16 @@ Entregue ao proprietário, em português simples:
 Não comece a fase seguinte sem o aceite dele.
 
 ## IA local
-Use Ollama em contêiner no projeto `km-dev`, sem instalar nada com `sudo`.
-Confira memória e disco antes de baixar um modelo. Se a qualidade não
-atingir a meta, compare outros modelos locais gratuitos antes de propor um
-modelo pago.
+Use o Ollama já instalado nesta máquina, sem contêiner e sem `sudo`. Os
+serviços chegam a ele só pela ponte `scripts/ollama-bridge.mjs`, que aceita
+apenas os modelos configurados. A placa tem 6 GB: confira memória e disco
+antes de baixar um modelo. Se a qualidade não atingir a meta, compare outros
+modelos locais gratuitos que caibam na placa antes de propor um modelo pago.
+
+A IA fica desligada por padrão. `make ai-enable ORG=<id>` libera uma
+organização, `make ai-disable ORG=<id>` desliga e `make ai-status` mostra o
+estado. A liberação vale só para Ollama e chat web. Teste, avaliação e
+ativação passam pela mesma regra, em `apps/api/src/knowledge/rollout.ts`.
 
 ## Contexto barato
 - `docs/PROGRESS.md` tem mais de 140 KB. Nunca leia inteiro. Rode

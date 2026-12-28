@@ -17,7 +17,13 @@ import { modelBudget } from "../knowledge/admission.js";
 import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
 import { knowledge } from "../knowledge/retrieval.js";
-import { turnEvents, type Answer, type TurnState } from "./protocol.js";
+import {
+  answerSources,
+  turnEvents,
+  visibleAnswer,
+  type Answer,
+  type TurnState,
+} from "./protocol.js";
 
 type Payload = {
   message: string;
@@ -133,7 +139,7 @@ export class Chat {
           record.conversation_id,
           record.payload.attachmentIds,
         );
-      for (const citation of record.result.citations) {
+      for (const citation of answerSources(record.result)) {
         await knowledge(
           store,
           "GET",
@@ -229,7 +235,7 @@ export class Chat {
       return null;
     const epoch = await this.epoch(store);
     try {
-      for (const citation of turn.result.citations) {
+      for (const citation of answerSources(turn.result)) {
         await knowledge(
           store,
           "GET",
@@ -375,7 +381,7 @@ export class Chat {
                 turn.state === "completed" && !answer
                   ? "unavailable"
                   : turn.state,
-              answer,
+              answer: answer && visibleAnswer(answer),
             });
           }
           return { ...detail, turns, previous };
@@ -667,6 +673,16 @@ export class Chat {
       ).rows.length;
     });
     if (!claimed) return;
+    // A local model can take longer than the lease. Renewing it keeps other
+    // replicas from starting over and still frees the turn if this one stops.
+    const lease = setInterval(() => {
+      void this.withStore(auth, async (store) => {
+        await sql`update km.conversation_turns set lease_until=clock_timestamp()+interval '30 seconds'
+          where id=${key} and fence=${fence} and state='running'`.execute(
+          store.tx,
+        );
+      }).catch(() => {});
+    }, 10000);
     try {
       await this.withStore(auth, async (store, fresh) => {
         const row = await this.turn(store, key);
@@ -722,6 +738,9 @@ export class Chat {
             attachmentText,
             labels.classification === "internal",
             context,
+            "web",
+            undefined,
+            true,
           )) as Answer;
         const result =
           row.payload.answerMode === "general"
@@ -737,6 +756,12 @@ export class Chat {
                   new URLSearchParams(),
                   live,
                   modelBudget(this.sessions.dependencies, store.tenant),
+                  "",
+                  true,
+                  "",
+                  "web",
+                  undefined,
+                  true,
                 )) as { text: string };
                 return {
                   state: "general",
@@ -764,6 +789,8 @@ export class Chat {
           store.tx,
         );
       });
+    } finally {
+      clearInterval(lease);
     }
   }
 
@@ -840,7 +867,7 @@ export class Chat {
       !(await this.authorizedAnswer(store, turn, fresh))
     )
       return false;
-    for (const citation of turn.result?.citations ?? []) {
+    for (const citation of turn.result ? answerSources(turn.result) : []) {
       if (
         !(await assess(store.tx, store.tenant, store.actor, {
           action: "content.read",
@@ -908,7 +935,7 @@ export class Chat {
         parentId: turn.parent_id,
         message: turn.payload.message,
         state: turn.state,
-        answer: turn.result,
+        answer: turn.result && visibleAnswer(turn.result),
       })),
     };
   }

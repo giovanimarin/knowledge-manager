@@ -6,6 +6,7 @@ import { instructionPreferences } from "./instructions.js";
 import { cacheKey, cacheSelection, cachedSelection } from "./model-cache.js";
 import { activeConfiguration, selectableModels } from "./config.js";
 import { generalComplement, generateSelection } from "./model.js";
+import { modelAllowed } from "./rollout.js";
 import { assess } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
 import { currentEmbedding, sql } from "@km/foundation";
@@ -139,7 +140,12 @@ class Retrieval {
     ).rows;
   }
 
-  async expand(question: string, ranked: Evidence[], space: string | null) {
+  async expand(
+    question: string,
+    ranked: Evidence[],
+    space: string | null,
+    limit = 4800,
+  ) {
     const epoch = await this.epoch();
     if (!epoch || !(await this.revalidate(ranked))) return [];
     const anchors = ranked
@@ -202,7 +208,7 @@ class Retrieval {
     const context = [...ranked];
     const included = new Set(ranked.map((row) => row.digest));
     let budget =
-      4800 -
+      limit -
       ranked.reduce(
         (size, row) => size + Buffer.byteLength(JSON.stringify(row)),
         0,
@@ -323,6 +329,7 @@ export async function knowledge(
   previousQuestion = "",
   channel = "web",
   audienceAllows?: (page: string) => Promise<boolean>,
+  webChat = false,
 ) {
   const started = performance.now();
   if (method === "GET" && path === "/v1/knowledge/model-options") {
@@ -396,7 +403,13 @@ export async function knowledge(
         external: false,
       }));
     if (!(await allowed())) throw new IdentityError(403);
-    const { model } = await activeConfiguration(store, space, {});
+    const { model } = await activeConfiguration(
+      store,
+      space,
+      {},
+      null,
+      webChat,
+    );
     if (
       !model ||
       model.provider !== "ollama" ||
@@ -405,7 +418,7 @@ export async function knowledge(
       throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant);
     const result = await whileAuthorized(allowed, (signal) =>
-      generalComplement(model, question, signal),
+      generalComplement(store.tenant, model, question, signal),
     );
     if (!(await allowed())) throw new IdentityError(403);
     if (!result) throw new IdentityError(502);
@@ -431,11 +444,15 @@ export async function knowledge(
       lastEvidence = entries;
       return revalidate(entries);
     };
+    // Written answers read more excerpts than the list of loose ones.
+    const written = modelAllowed(store.tenant, "ollama", webChat);
     const result = await authorizedPipeline(question, {
+      ...(written ? { budget: 8000 } : {}),
       authorizedPages: pages,
       retrieve,
       revalidate: check,
-      expand: (entries) => retrieval.expand(question, entries, space),
+      expand: (entries) =>
+        retrieval.expand(question, entries, space, written ? 9500 : 4800),
       generate: async (entries) => {
         const epoch = await retrieval.epoch();
         if (!epoch) return { disposition: "abstained", indices: [] };
@@ -444,6 +461,7 @@ export async function knowledge(
           space,
           preferences,
           body.modelRevision == null ? null : id(body.modelRevision),
+          webChat,
         );
         if (!(await revalidate(entries)))
           return { disposition: "abstained", indices: [] };
@@ -512,6 +530,8 @@ export async function knowledge(
           if (!fresh) {
             if (model.settings.allowExtractiveFallback && (await allowed()))
               return extract(entries);
+            // A slow or failed model is an error, not missing knowledge.
+            if (await allowed()) throw new IdentityError(502);
             return { disposition: "abstained", indices: [] };
           }
           usage = fresh.usage;

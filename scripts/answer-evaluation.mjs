@@ -1,0 +1,261 @@
+// Measures written answers through the public chat API.
+//   prepare STATE FIXTURE   signs in, imports and publishes the frozen corpus
+//   run STATE FIXTURE OUT   asks every question once, each in a new conversation
+//   score FIXTURE OUT [REVIEW]   computes the metrics from the recorded run
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { setTimeout as pause } from "node:timers/promises";
+
+const { URI } = createRequire(
+  new URL("../apps/api/package.json", import.meta.url),
+)("otpauth");
+const [mode, ...args] = process.argv.slice(2);
+const json = (path) => JSON.parse(readFileSync(path, "utf8"));
+const save = (path, value) =>
+  writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+const base = process.env.KM_BASE_URL;
+
+const git = (...parameters) =>
+  execFileSync("git", parameters, { encoding: "utf8", maxBuffer: 2 ** 26 });
+
+function corpus({ commit, include, exclude }) {
+  assert.deepEqual(include, ["README.md", "docs/**/*.md"]);
+  return git("ls-tree", "-r", "--name-only", commit, "README.md", "docs")
+    .split("\n")
+    .filter((path) => path.endsWith(".md") && !exclude.includes(path))
+    .map((path) => ({ path, content: git("show", commit + ":" + path) }));
+}
+
+async function call(token, method, path, body, key) {
+  const response = await fetch(base + "/v1" + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(20000),
+  });
+  assert.ok(response.ok, method + " " + path + " → " + response.status);
+  return response.json();
+}
+
+// STATE holds {tenant,email,password} and gains the authenticator and session.
+async function session(state, path) {
+  if (state.refresh) {
+    const renewed = await call(null, "POST", "/sessions/refresh", {
+      refreshToken: state.refresh,
+    }).catch(() => null);
+    if (renewed) {
+      state.refresh = renewed.refreshToken;
+      save(path, state);
+      return renewed.accessToken;
+    }
+  }
+  const { tenant, email, password } = state;
+  let started = await call(null, "POST", "/sessions", {
+    orgHint: tenant,
+    email,
+    password,
+  });
+  if (!state.totp) {
+    const { uri } = await call(started.accessToken, "POST", "/mfa/enroll", {});
+    state.totp = uri;
+    save(path, state);
+    await call(started.accessToken, "POST", "/mfa/confirm", {
+      code: URI.parse(uri).generate(),
+    });
+  } else if (started.challenge)
+    started = await call(null, "POST", "/mfa/challenge", {
+      challenge: started.challenge,
+      code: URI.parse(state.totp).generate(),
+    });
+  state.refresh = started.refreshToken;
+  save(path, state);
+  return started.accessToken;
+}
+
+async function prepare(path, fixturePath) {
+  const state = json(path);
+  const token = await session(state, path);
+  const documents = corpus(json(fixturePath).corpus);
+  const space = await call(token, "POST", "/wiki/spaces", {
+    title: "Documentação pública",
+  });
+  state.space = space.id;
+  state.pages = {};
+  for (const { path: title, content } of documents) {
+    const imported = await call(token, "POST", "/wiki/import-jobs", {
+      format: "markdown",
+      spaceId: space.id,
+      items: [{ title, content }],
+    });
+    const job = await call(token, "GET", "/wiki/import-jobs/" + imported.id);
+    const page = await call(token, "GET", "/wiki/pages/" + job.items[0].id);
+    await call(token, "POST", "/editor/pages/" + page.id + "/publication", {
+      expectedRevision: page.revision,
+    });
+    state.pages[page.id] = title;
+  }
+  save(path, state);
+  console.log(documents.length + " documentos publicados");
+}
+
+async function ask(token, scope, question) {
+  const { id } = await call(token, "POST", "/conversations", {
+    title: "Medição",
+  });
+  const started = performance.now();
+  await call(
+    token,
+    "POST",
+    "/conversations/" + id + "/turns",
+    { message: question, scope },
+    randomUUID(),
+  );
+  for (;;) {
+    await pause(500);
+    const { turns } = await call(token, "GET", "/conversations/" + id);
+    const [turn] = turns;
+    if (!["queued", "running"].includes(turn.state))
+      return {
+        state: turn.state,
+        answer: turn.answer,
+        seconds: Math.round((performance.now() - started) / 100) / 10,
+      };
+  }
+}
+
+async function run(path, fixturePath, out) {
+  const state = json(path);
+  const fixture = json(fixturePath);
+  const documents = new Map(
+    corpus(fixture.corpus).map(({ path: name, content }) => [name, content]),
+  );
+  const results = [];
+  for (const { id, question } of fixture.questions) {
+    const token = await session(state, path);
+    const result = await ask(token, state.space, question);
+    const citations = [];
+    for (const source of result.answer?.citations ?? []) {
+      const opened = await call(token, "GET", source.href.slice(3)).catch(
+        () => null,
+      );
+      const document = state.pages[source.pageId];
+      citations.push({
+        document,
+        excerpt: source.excerpt,
+        quotes: source.quotes,
+        opens: opened?.excerpt === source.excerpt,
+        inCorpus: !!documents
+          .get(document)
+          ?.normalize("NFC")
+          .includes(source.excerpt),
+      });
+    }
+    results.push({
+      id,
+      question,
+      state: result.answer?.state ?? result.state,
+      seconds: result.seconds,
+      answer: result.answer?.answer ?? [],
+      citations,
+    });
+    save(out, { version: fixture.version, model: state.model, results });
+    console.log(
+      id,
+      results.at(-1).state,
+      result.seconds + "s",
+      results
+        .at(-1)
+        .answer.map(({ text }) => text)
+        .join(" | "),
+    );
+  }
+}
+
+function score(fixturePath, out, reviewPath) {
+  const fixture = json(fixturePath);
+  const { results } = json(out);
+  const review = reviewPath ? json(reviewPath).claims : null;
+  const byId = new Map(results.map((result) => [result.id, result]));
+  assert.equal(byId.size, fixture.questions.length);
+  let claims = 0;
+  let valid = 0;
+  const invalid = [];
+  for (const result of results)
+    for (const [index, { text, citation }] of result.answer.entries()) {
+      claims++;
+      const source = result.citations[citation - 1];
+      const key = result.id + "." + (index + 1);
+      const verdict = review ? review[key] : { supported: true };
+      assert.ok(verdict, "Falta a conferência de " + key);
+      if (verdict.text !== undefined) assert.equal(verdict.text, text);
+      if (source?.opens && source.inCorpus && verdict.supported) valid++;
+      else invalid.push(key);
+    }
+  const without = fixture.questions.filter(({ answerable }) => !answerable);
+  const withAnswer = fixture.questions.filter(({ answerable }) => answerable);
+  const refused = without.filter(
+    ({ id }) =>
+      byId.get(id).state === "abstained" && !byId.get(id).answer.length,
+  );
+  const answered = withAnswer.filter(({ id }) => byId.get(id).answer.length);
+  const correct = answered.filter(({ id, facts }) => {
+    const text = byId
+      .get(id)
+      .answer.map((line) => line.text)
+      .join(" ");
+    return facts.every((fact) => new RegExp(fact, "i").test(text));
+  });
+  const seconds = results.map((result) => result.seconds).sort((a, b) => a - b);
+  const rate = (part, total) =>
+    `${part}/${total} (${total ? ((100 * part) / total).toFixed(1) : "0.0"}%)`;
+  console.log(
+    review ? "Trechos conferidos por leitura" : "Sem conferência por leitura",
+  );
+  console.log("Citações válidas:", rate(valid, claims), invalid.join(" "));
+  console.log(
+    "Sem resposta e recusadas:",
+    rate(refused.length, without.length),
+  );
+  console.log(
+    "Com resposta e respondidas:",
+    rate(answered.length, withAnswer.length),
+    "não respondidas:",
+    withAnswer
+      .filter((question) => !answered.includes(question))
+      .map(({ id }) => id)
+      .join(" "),
+  );
+  console.log(
+    "Com os fatos esperados:",
+    rate(correct.length, withAnswer.length),
+    "sem os fatos:",
+    answered
+      .filter((question) => !correct.includes(question))
+      .map(({ id }) => id)
+      .join(" "),
+  );
+  console.log(
+    `Tempo por resposta: mediana ${seconds[seconds.length >> 1]} s, máximo ${seconds.at(-1)} s`,
+  );
+  const { targets } = fixture.protocol ?? {};
+  if (targets && review) {
+    const passed =
+      claims > 0 &&
+      valid / claims >= targets.validCitations &&
+      refused.length / without.length >= targets.refusedWithoutAnswer;
+    console.log("Critério da fase 1:", passed ? "ATINGIDO" : "NÃO ATINGIDO");
+    if (!passed) process.exitCode = 1;
+  }
+}
+
+if (mode === "prepare") await prepare(...args);
+else if (mode === "run") await run(...args);
+else if (mode === "score") score(...args);
+else throw new Error("Use prepare, run ou score");
