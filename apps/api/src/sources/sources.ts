@@ -368,10 +368,11 @@ export class Sources {
 
   private async documents(key: string | undefined) {
     const source = await this.source(key);
-    const view = await this.view(source);
+    const before = await this.view(source);
     // Nothing of an origin that stopped allowing access is shown, not even names.
-    if (view.state === "denied" || view.state === "disabled")
-      return { source: view, documents: [] };
+    const closed = ({ state }: { state: string }) =>
+      state === "denied" || state === "disabled";
+    if (closed(before)) return { source: before, documents: [] };
     const hidden = new Set(await this.hidden(source.id));
     const { rows } = await sql<{
       key: string;
@@ -398,7 +399,10 @@ export class Sources {
         changedAt: changed_at,
       });
     }
-    return { source: view, documents };
+    // A file may become ready during the reading, so the summary comes last and
+    // never says that a file already listed as ready is still being processed.
+    const view = await this.view(await this.source(key));
+    return { source: view, documents: closed(view) ? [] : documents };
   }
 
   private async upload(body: unknown, query: URLSearchParams) {

@@ -293,7 +293,12 @@ export async function localModel(
       for (const statement of statements) {
         if (page(statement) === page(other) || statement === other) continue;
         if (conflicting.has(statement) && conflicting.has(other)) continue;
-        if (await disagree(statement, other)) {
+        // The small model may answer by position, so a conflict only counts
+        // when it is seen with the documents in either order.
+        if (
+          (await disagree(statement, other)) &&
+          (await disagree(other, statement))
+        ) {
           conflicting.add(statement).add(other);
           if (!statements.includes(other)) statements.push(other);
           break;
