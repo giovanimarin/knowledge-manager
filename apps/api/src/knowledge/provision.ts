@@ -85,6 +85,9 @@ async function enableAnswers(
     process.exitCode = 3;
     return console.error("O modelo não passou na avaliação e não foi ativado");
   }
+  await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
+    tx,
+  );
   await sql`update km.knowledge_evaluation_runs set approved_at=now() where id=${run.id}`.execute(
     tx,
   );

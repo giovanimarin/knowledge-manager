@@ -16,7 +16,11 @@ import type { Sessions } from "../identity/sessions.js";
 import { modelBudget } from "../knowledge/admission.js";
 import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
-import { knowledge } from "../knowledge/retrieval.js";
+import {
+  knowledge,
+  sourceChanged,
+  storedSources,
+} from "../knowledge/retrieval.js";
 import {
   answerSources,
   turnEvents,
@@ -110,12 +114,13 @@ export class Chat {
     store: EditorStore,
     record: Turn,
     fresh: AuthCheck,
+    // Reading an old answer accepts a replaced source. Sharing it does not.
+    reading?: Map<string, boolean>,
   ) {
     if (!(await fresh()) || record.state !== "completed" || !record.result)
       return null;
     const epoch = await this.epoch(store);
     if (!epoch) return null;
-    const invoke = modelBudget(this.sessions.dependencies, store.tenant);
     if (
       record.payload.answerMode === "general" &&
       !(await assess(store.tx, store.tenant, store.actor, {
@@ -139,22 +144,6 @@ export class Chat {
           record.conversation_id,
           record.payload.attachmentIds,
         );
-      for (const citation of answerSources(record.result)) {
-        await knowledge(
-          store,
-          "GET",
-          "/v1/knowledge/citations/" +
-            citation.pageId +
-            "/" +
-            citation.publicationId +
-            "/" +
-            citation.id,
-          {},
-          new URLSearchParams(),
-          fresh,
-          invoke,
-        );
-      }
     } catch (error) {
       if (
         error instanceof IdentityError &&
@@ -163,9 +152,26 @@ export class Chat {
         return null;
       throw error;
     }
-    return (await fresh()) && epoch === (await this.epoch(store))
-      ? record.result
-      : null;
+    const states = await storedSources(
+      store,
+      fresh,
+      answerSources(record.result),
+      reading,
+    );
+    if (
+      !states ||
+      (!reading && [...states.values()].includes("changed")) ||
+      !(await fresh()) ||
+      epoch !== (await this.epoch(store))
+    )
+      return null;
+    return {
+      ...record.result,
+      citations: record.result.citations.map((citation) => ({
+        ...citation,
+        changed: sourceChanged(states, citation),
+      })),
+    };
   }
 
   async attachChannelDocument(
@@ -368,8 +374,14 @@ export class Chat {
           const previous = rows.length > 40 ? rows[39]!.id : null;
           if (previous) rows.pop();
           const turns = [];
+          const access = new Map<string, boolean>();
           for (const turn of rows.reverse()) {
-            const answer = await this.authorizedAnswer(store, turn, fresh);
+            const answer = await this.authorizedAnswer(
+              store,
+              turn,
+              fresh,
+              access,
+            );
             turns.push({
               id: turn.id,
               parentId: turn.parent_id,
@@ -821,7 +833,7 @@ export class Chat {
           const current = await this.turn(store, turn);
           const answer =
             current.state === "completed"
-              ? await this.authorizedAnswer(store, current, fresh)
+              ? await this.authorizedAnswer(store, current, fresh, new Map())
               : null;
           return { state: current.state, answer };
         });
@@ -991,18 +1003,27 @@ export class Chat {
     const answer = await this.authorizedAnswer(store, turn, fresh);
     if (!answer?.answer.length || !answer.citations.length)
       throw new IdentityError(404);
+    const source = answer.citations[0]!.pageId;
+    // Written text may reflect anything the model read. The draft inherits the
+    // access of one page, so it keeps that text only when nothing else was
+    // read. Otherwise it carries the literal quotes of the cited page.
+    const single = answerSources(answer).every(
+      ({ pageId }) => pageId === source,
+    );
+    const lines =
+      single || answer.state !== "answered"
+        ? answer.answer.map(({ text, citation }) => ({ text, citation }))
+        : answer.citations.flatMap(({ quotes }, index) =>
+            (quotes ?? []).map((text) => ({ text, citation: index + 1 })),
+          );
     const content =
-      answer.answer
-        .map((line) => line.text + " [" + line.citation + "]")
-        .join("\n\n") +
+      lines.map((line) => line.text + " [" + line.citation + "]").join("\n\n") +
       "\n\n" +
       answer.citations
         .map((citation, i) => "[" + (i + 1) + "] " + citation.href)
         .join("\n");
     if (body.confirm !== true) return { content, classification: "restricted" };
-    const source = answer.citations[0]!.pageId;
-    // The new draft inherits authorization from the single source. Moving it
-    // elsewhere requires the normal Wiki review and ACL workflow.
+    // Moving the draft elsewhere requires the normal Wiki review and ACL workflow.
     if (!answer.citations.every((citation) => citation.pageId === source))
       throw new IdentityError(409);
     const { rows } = await sql<{

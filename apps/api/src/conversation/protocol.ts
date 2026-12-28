@@ -5,13 +5,22 @@ export type Citation = {
   id: string;
   excerpt: string;
   section: string[];
+  quotes?: string[];
+  attachmentId?: string | null;
+  // Filled when the answer is opened, never stored.
+  changed?: boolean;
 };
 export type Answer = {
   state: string;
   answer: { text: string; citation: number }[];
   citations: Citation[];
   // Server only: everything the model read, cited or not.
-  sources?: { pageId: string; publicationId: string; id: string }[];
+  sources?: {
+    pageId: string;
+    publicationId: string;
+    id: string;
+    attachmentId?: string | null;
+  }[];
 };
 
 export const visibleAnswer = ({ state, answer, citations }: Answer) => ({

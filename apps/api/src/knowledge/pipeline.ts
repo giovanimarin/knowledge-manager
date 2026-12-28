@@ -107,11 +107,14 @@ export async function authorizedPipeline(
   if (!(await ports.revalidate(context))) return abstention;
   // Everything the model read is kept, so losing access to any of it hides
   // the stored answer, not only the excerpts it cited.
-  const sources = context.map(({ page_id, publication_id, id }) => ({
-    pageId: page_id,
-    publicationId: publication_id,
-    id,
-  }));
+  const sources = context.map(
+    ({ page_id, publication_id, id, attachment_id }) => ({
+      pageId: page_id,
+      publicationId: publication_id,
+      id,
+      attachmentId: attachment_id,
+    }),
+  );
   const record = {
     sources,
     ...(selection.usage ? { usage: selection.usage } : {}),

@@ -19,6 +19,7 @@ import {
   generateSelection,
   modelEvidenceMode,
 } from "./model.js";
+import { administeredModel } from "./authorized.js";
 import { modelAllowed } from "./rollout.js";
 import {
   modelDefaults,
@@ -238,6 +239,7 @@ export async function configureKnowledge(
   path: string,
   body: Record<string, unknown>,
   reserveBudget: ReserveBudget,
+  stillAuthenticated: () => Promise<boolean>,
   query = new URLSearchParams(),
 ) {
   const route =
@@ -261,7 +263,8 @@ export async function configureKnowledge(
   const projection = models ? modelProjection : sql`*`;
   const operated = route[2] ? id(route[2]) : null;
   const action = route[3];
-  if (method !== "GET") await store.lock();
+  const testing = models && action === "connection-tests";
+  if (method !== "GET" && !testing) await store.lock();
   const revision = operated
     ? (
         await sql<
@@ -348,19 +351,32 @@ export async function configureKnowledge(
     )
       throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant, true);
-    const probe = await generateSelection(
-      store.tenant,
+    const probe = await administeredModel(
+      store,
+      stillAuthenticated,
       revision,
-      "Question intentionally has no authorized evidence.",
-      [],
-      null,
-      { reserveBudget },
+      (cancellation) =>
+        generateSelection(
+          store.tenant,
+          revision,
+          "Question intentionally has no authorized evidence.",
+          [],
+          null,
+          { reserveBudget, cancellation },
+        ),
     );
     if (probe.disposition !== "abstained" || probe.indices.length)
       throw new IdentityError(409);
-    await sql`update ${table} set state='validated' where id=${operated}`.execute(
-      store.tx,
-    );
+    // The draft may have changed while the model was answering.
+    await store.lock();
+    const validated =
+      await sql`update ${table} set state='validated' where id=${operated} and state='draft'
+        and (model,provider,settings)=(${revision.model},${revision.provider},${JSON.stringify(revision.settings)}::jsonb)
+        and endpoint_alias is not distinct from ${revision.endpoint_alias}
+        and credential_ciphertext is not distinct from ${revision.credential_ciphertext} returning id`.execute(
+        store.tx,
+      );
+    if (!validated.rows.length) throw new IdentityError(409);
   } else if (method === "POST" && !models && action === "tests" && revision) {
     const preferences = instructionPreferences(revision.preferences);
     if (revision.state === "draft")

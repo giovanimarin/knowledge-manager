@@ -1,6 +1,7 @@
 // Measures written answers through the public chat API.
 //   prepare STATE FIXTURE   signs in, imports and publishes the frozen corpus
 //   run STATE FIXTURE OUT   asks every question once, each in a new conversation
+//   isolate STATE OTHER   checks access loss, new versions and a second organization
 //   score FIXTURE OUT [REVIEW]   computes the metrics from the recorded run
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -29,7 +30,7 @@ function corpus({ commit, include, exclude }) {
     .map((path) => ({ path, content: git("show", commit + ":" + path) }));
 }
 
-async function call(token, method, path, body, key) {
+async function call(token, method, path, body, key, status) {
   const response = await fetch(base + "/v1" + path, {
     method,
     headers: {
@@ -40,7 +41,10 @@ async function call(token, method, path, body, key) {
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(20000),
   });
-  assert.ok(response.ok, method + " " + path + " → " + response.status);
+  assert.ok(
+    status ? response.status === status : response.ok,
+    method + " " + path + " → " + response.status,
+  );
   return response.json();
 }
 
@@ -106,23 +110,29 @@ async function prepare(path, fixturePath) {
 }
 
 async function ask(token, scope, question) {
-  const { id } = await call(token, "POST", "/conversations", {
+  const { id: conversation } = await call(token, "POST", "/conversations", {
     title: "Medição",
   });
   const started = performance.now();
   await call(
     token,
     "POST",
-    "/conversations/" + id + "/turns",
+    "/conversations/" + conversation + "/turns",
     { message: question, scope },
     randomUUID(),
   );
   for (;;) {
     await pause(500);
-    const { turns } = await call(token, "GET", "/conversations/" + id);
+    const { turns } = await call(
+      token,
+      "GET",
+      "/conversations/" + conversation,
+    );
     const [turn] = turns;
     if (!["queued", "running"].includes(turn.state))
       return {
+        conversation,
+        turn: turn.id,
         state: turn.state,
         answer: turn.answer,
         seconds: Math.round((performance.now() - started) / 100) / 10,
@@ -176,6 +186,170 @@ async function run(path, fixturePath, out) {
         .join(" | "),
     );
   }
+}
+
+async function isolate(path, otherPath) {
+  const state = json(path);
+  const other = json(otherPath);
+  const token = await session(state, path);
+  const foreign = await session(other, otherPath);
+  await call(token, "POST", "/mfa/step-up", {
+    code: URI.parse(state.totp).generate(),
+  });
+  const passed = (label) => console.log("ok  " + label);
+  const me = await call(token, "GET", "/me");
+  const publish = async (page, content) => {
+    if (content) {
+      const { revision } = await call(token, "GET", "/wiki/pages/" + page);
+      await call(token, "PATCH", "/wiki/pages/" + page, { revision, content });
+    }
+    const { revision } = await call(token, "GET", "/wiki/pages/" + page);
+    await call(token, "POST", "/editor/pages/" + page + "/publication", {
+      expectedRevision: revision,
+    });
+  };
+  const space = await call(token, "POST", "/wiki/spaces", {
+    title: "Ensaio de acesso " + randomUUID().slice(0, 8),
+  });
+  const page = async (title, content) => {
+    const { id } = await call(token, "POST", "/wiki/pages", {
+      spaceId: space.id,
+      title,
+      content,
+    });
+    await publish(id);
+    return id;
+  };
+  const cited = await page(
+    "Visitas",
+    "Cada sala permite dois visitantes por vez.",
+  );
+  const uncited = await page(
+    "Salas e visitas",
+    "As salas de visitas ficam no segundo andar.",
+  );
+  const question = "Quantos visitantes cada sala permite por vez?";
+  const indexed = async (text) => {
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const found = await call(token, "POST", "/search", {
+        query: text,
+        scope: space.id,
+      });
+      if (JSON.stringify(found).includes(text)) return;
+      await pause(1000);
+    }
+    assert.fail("Não indexado: " + text);
+  };
+  await indexed("Cada sala permite dois visitantes por vez.");
+  await indexed("As salas de visitas ficam no segundo andar.");
+  const asked = await ask(token, space.id, question);
+  assert.equal(asked.answer?.state, "answered");
+  assert.deepEqual(
+    [...new Set(asked.answer.citations.map(({ pageId }) => pageId))],
+    [cited],
+  );
+  assert.equal(asked.answer.sources, undefined);
+  assert.ok(!JSON.stringify(asked.answer).includes("segundo andar"));
+  passed("a resposta cita só a página usada e não expõe as demais lidas");
+  const read = async () => {
+    const { turns } = await call(
+      token,
+      "GET",
+      "/conversations/" + asked.conversation,
+    );
+    return turns[0];
+  };
+  for (const value of ["helpful", "unhelpful"])
+    await call(token, "POST", "/turns/" + asked.turn + "/feedback", { value });
+  assert.equal((await read()).feedback, "unhelpful");
+  passed("avaliação registrada na resposta");
+
+  const role = await call(token, "POST", "/roles", {
+    name: "Leitura " + randomUUID().slice(0, 8),
+    actions: ["content.read"],
+  });
+  const deny = await call(token, "POST", "/grants", {
+    roleId: role.id,
+    memberId: me.id,
+    resourceId: uncited,
+    effect: "deny",
+  });
+  const hidden = await read();
+  assert.equal(hidden.answer, null);
+  assert.ok(!JSON.stringify(hidden).includes("dois visitantes"));
+  passed("perder acesso a uma fonte lida e não citada esconde a resposta");
+  await call(token, "DELETE", "/grants/" + deny.id);
+  assert.equal((await read()).answer?.state, "answered");
+  passed("a resposta volta com o acesso");
+
+  await publish(cited, "Cada sala permite quatro visitantes por vez.");
+  const changed = await read();
+  assert.equal(changed.answer?.citations[0].changed, true);
+  assert.match(changed.answer.answer[0].text, /dois|2/i);
+  passed("versão nova: a resposta antiga abre com o aviso de fonte alterada");
+  await indexed("Cada sala permite quatro visitantes por vez.");
+  const renewed = await ask(token, space.id, question);
+  assert.match(renewed.answer.answer[0].text, /quatro|4/i);
+  assert.equal(renewed.answer.citations[0].changed, false);
+  passed("nova pergunta usa a versão nova, sem aviso");
+
+  const live = await call(token, "GET", "/wiki/pages/" + cited);
+  await call(token, "DELETE", "/editor/pages/" + cited + "/publication", {
+    expectedRevision: live.revision,
+  });
+  assert.equal((await read()).answer, null);
+  passed("retirar a publicação esconde também a resposta antiga");
+  await publish(cited);
+  assert.equal((await read()).answer, null);
+  passed("publicar de novo depois da retirada não reabre a resposta antiga");
+
+  const refusal = await ask(token, space.id, "Qual é o telefone da portaria?");
+  assert.equal(refusal.answer?.state, "abstained");
+  await call(token, "POST", "/turns/" + refusal.turn + "/feedback", {
+    value: "unhelpful",
+  });
+  passed("recusa também aceita avaliação");
+
+  await call(
+    foreign,
+    "GET",
+    "/conversations/" + asked.conversation,
+    null,
+    null,
+    404,
+  );
+  await call(foreign, "GET", "/wiki/pages/" + cited, null, null, 404);
+  await call(
+    foreign,
+    "POST",
+    "/turns/" + asked.turn + "/feedback",
+    { value: "helpful" },
+    null,
+    404,
+  );
+  const outside = await ask(foreign, undefined, question);
+  assert.ok(!outside.answer?.answer.length);
+  passed("outra organização não lê conversa, página, avaliação nem resposta");
+  await call(foreign, "POST", "/mfa/step-up", {
+    code: URI.parse(other.totp).generate(),
+  });
+  const draft = await call(foreign, "POST", "/provider-profiles", {
+    model: "qwen2.5:7b",
+  });
+  await call(
+    foreign,
+    "POST",
+    "/provider-profiles/" + draft.id + "/connection-tests",
+    {},
+    null,
+    409,
+  );
+  await call(foreign, "DELETE", "/provider-profiles/" + draft.id);
+  assert.equal(
+    (await call(foreign, "GET", "/knowledge/model-options")).length,
+    0,
+  );
+  passed("organização fora da lista não testa nem escolhe modelo");
 }
 
 function score(fixturePath, out, reviewPath) {
@@ -257,5 +431,6 @@ function score(fixturePath, out, reviewPath) {
 
 if (mode === "prepare") await prepare(...args);
 else if (mode === "run") await run(...args);
+else if (mode === "isolate") await isolate(...args);
 else if (mode === "score") score(...args);
-else throw new Error("Use prepare, run ou score");
+else throw new Error("Use prepare, run, isolate ou score");
