@@ -405,13 +405,14 @@ export class Sessions {
       });
     }
     return this.dependencies.inTenant(t.tenant, async (tx) => {
-      const resolve = async (lock: boolean) =>
+      const resolve = async (lock: boolean, session?: string) =>
         (
           await sql<Identity>`select m.*,(o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,s.id as session_id,
           coalesce(s.step_until>clock_timestamp(),false) as stepped_up
         from km.session_families s join km.memberships m on (m.tenant_id,m.id)=(s.tenant_id,s.member_id)
         join km.organizations o on o.tenant_id=s.tenant_id
-        where s.tenant_id=${t.tenant} and s.access_digest=${t.digest} and s.revoked_at is null
+        where s.tenant_id=${t.tenant} and s.revoked_at is null
+          and ${session ? sql`s.id=${session}` : sql`s.access_digest=${t.digest}`}
           and (not s.browser_persistent or ${localAuth})
           and s.expires_at>clock_timestamp() and s.access_until>clock_timestamp() and s.last_seen>clock_timestamp()-interval '30 minutes'
           and o.state='active' and m.state='active' and (m.guest_until is null or m.guest_until>clock_timestamp())
@@ -424,10 +425,12 @@ export class Sessions {
           tx,
         );
       const stillAuthenticated = async () => {
-        const current = await resolve(false);
+        // The browser may renew the token or confirm a code meanwhile. It is
+        // still the same session, unless it was revoked or lost something.
+        const current = await resolve(false, principal.session_id);
         return (
           current?.session_id === principal.session_id &&
-          current.stepped_up === principal.stepped_up &&
+          (current.stepped_up || !principal.stepped_up) &&
           current.require_mfa === principal.require_mfa &&
           current.totp_secret === principal.totp_secret
         );
@@ -440,7 +443,7 @@ export class Sessions {
         stillAuthenticated,
       );
       if (observeRevocation) {
-        const current = await resolve(true);
+        const current = await resolve(true, principal.session_id);
         if (
           current?.session_id !== principal.session_id ||
           !(await stillAuthenticated())

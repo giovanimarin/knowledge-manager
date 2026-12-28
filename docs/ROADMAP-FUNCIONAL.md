@@ -56,10 +56,12 @@ Decidido pelo proprietário em 28/12/2026: a fase 4 vem antes desta validação.
 
 ## Fase 4: histórico e conflitos
 
-- [ ] Mostrar as duas versões da fonte que mudou. O aviso "esta fonte mudou" foi antecipado para a fase 1.
-- [ ] Conflito mostrado no chat, com as duas fontes e as datas.
-- [ ] Conhecimento marcado como vigente, substituído ou em conflito.
-- [ ] Resposta para "o que mudou e quando".
+- [x] Mostrar as duas versões da fonte que mudou. O aviso "esta fonte mudou" foi antecipado para a fase 1.
+- [x] Conflito mostrado no chat, com as duas fontes e as datas. Em pares de teste separados, 11 de 12 classificados certo; o Chat pode deixar passar algum.
+- [x] Conhecimento marcado como vigente, substituído ou em conflito. O substituído sai das respostas e pode voltar.
+- [x] Resposta para "o que mudou e quando", com o texto de antes, o de depois e a data.
+
+Evidência na seção "Fase 4" do `PROGRESS.md`. Aguarda o aceite do proprietário.
 
 ## Fase 5: lacunas que viram conhecimento
 
