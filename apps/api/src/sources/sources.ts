@@ -18,6 +18,7 @@ import {
   type SourceOwner,
 } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
+import { mayEraseDocuments } from "../identity/policy.js";
 import { id, IdentityError, string } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
 
@@ -537,6 +538,7 @@ export class Sources {
     const source = await this.managed(key);
     if (source.provider === "upload") throw missing();
     // Whoever asks for a new reading takes over a connection left behind.
+    if (source.paused === "owner_left") this.stepUp();
     await sql`update km.ingest_sources s set created_by=${this.store.member} where s.id=${source.id}
       and ${source.paused === "owner_left"}`.execute(this.tx);
     await sql`update km.ingest_sources set next_sync_at=now() where id=${source.id}
@@ -587,6 +589,14 @@ export class Sources {
   private async remove(key: string | undefined) {
     const source = await this.managed(key);
     if (source.provider === "upload") throw missing();
+    const pages = (
+      await sql<{ page_id: string }>`select page_id from km.ingest_objects
+        where source_id=${source.id} and page_id is not null`.execute(this.tx)
+    ).rows.map(({ page_id }) => page_id);
+    if (
+      !(await mayEraseDocuments(this.tx, this.tenant, this.store.actor, pages))
+    )
+      throw missing();
     this.stepUp();
     for (const file of await purgeDocuments(
       this.tx,

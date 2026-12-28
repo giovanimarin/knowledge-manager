@@ -23,6 +23,11 @@ const clean = sql`(c.attachment_id is null or exists (
   select from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
     =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))`;
 
+// Ranking is slow and gives zero without a match, so matches are found first.
+const relevance = (question: string) =>
+  sql`case when c.words @@ plainto_tsquery('simple',${question})
+    then ts_rank_cd(c.words,plainto_tsquery('simple',${question})) else 0 end`;
+
 const chunks = sql`from km.ingest_eligible g join km.ingest_chunks c using (tenant_id,page_id)
   join km.editor_publications p on (p.tenant_id,p.page_id,p.id)=(g.tenant_id,g.page_id,g.publication_id)`;
 
@@ -125,8 +130,7 @@ class Retrieval {
     return (
       await sql<Evidence>`
       with candidates as materialized (
-        select ${columns}, ts_rank_cd(to_tsvector('simple',c.content),
-          plainto_tsquery('simple',${question})) lexical,
+        select ${columns}, ${relevance(question)} lexical,
           coalesce(1 - (v.embedding <=> ${vector}::public.vector),0) similarity
         ${chunks}
         join km.ingest_vectors v on (c.tenant_id,c.profile,c.digest)=(v.tenant_id,v.profile,v.digest)
@@ -222,7 +226,7 @@ class Retrieval {
       ${chunks}
       where g.tenant_id=${this.store.tenant} and c.page_id=any(${linked}::uuid[])
         and ${clean} and ${this.validEpoch(linkedEpoch)}
-      order by c.page_id, ts_rank_cd(to_tsvector('simple',c.content),plainto_tsquery('simple',${question})) desc, c.ordinal,c.id
+      order by c.page_id, ${relevance(question)} desc, c.ordinal,c.id
     `.execute(this.store.tx)
           ).rows
         : [];

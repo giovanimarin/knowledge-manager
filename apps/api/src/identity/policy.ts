@@ -69,6 +69,8 @@ export async function assess(
     purpose: string;
     external: boolean;
     allowedExternalClassifications?: readonly string[];
+    // Only to erase: a document whose origin denies access can still be removed.
+    ignoreOrigin?: boolean;
   },
 ) {
   requireEnrollment(actor);
@@ -89,7 +91,7 @@ export async function assess(
     ) select g.effect from km.identity_grants g join km.identity_roles r on (g.tenant_id,g.role_id)=(r.tenant_id,r.id)
     where not exists(select 1 from km.ingest_origin_denials d join lineage l on l.id=d.page_id
        where d.tenant_id=${tenant})
-    and not ${unhomologatedLineage(tenant, sql`${request.resource}::uuid`)}
+    and (${request.ignoreOrigin ?? false} or not ${unhomologatedLineage(tenant, sql`${request.resource}::uuid`)})
     and not exists(select from km.ingest_origin_acl a join lineage l on l.id=a.page_id
       join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
       where a.tenant_id=${tenant} and (s.revoked_at is not null or
@@ -146,6 +148,34 @@ export async function decisionGroups(
         and (o.state<>'direct' or o.proof_required or o.source_id is distinct from p.source_id))
       then r.id end`.execute(tx);
   return rows.map(({ members }) => members);
+}
+
+// Source documents follow their space, except those with rules of their own.
+export async function mayEraseDocuments(
+  tx: TenantTransaction,
+  tenant: string,
+  actor: PolicyActor,
+  pages: string[],
+) {
+  const { rows } = await sql<{ resource_id: string }>`
+    select distinct resource_id from km.identity_grants
+    where tenant_id=${tenant} and resource_id=any(${pages}::uuid[])`.execute(
+    tx,
+  );
+  for (const { resource_id: resource } of rows)
+    for (const action of ["content.read", "content.acl.manage"] as const)
+      if (
+        !(await assess(tx, tenant, actor, {
+          action,
+          resource,
+          channel: "web",
+          purpose: "default",
+          external: false,
+          ignoreOrigin: true,
+        }))
+      )
+        return false;
+  return true;
 }
 
 async function verifyPrivateLineage(

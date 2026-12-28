@@ -926,7 +926,8 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 | Origem negada, de volta, esvaziada, chave recusada e desconexão | Conteúdo e respostas antigas escondidos e devolvidos como esperado |
 | `tests/sources.spec.ts` | Da página inicial à resposta, sem abrir a Wiki |
 | 301 arquivos em sequência | 301 aceitos em 10 s |
-| Busca com 604 documentos | De 12,7 s para 1,6 s |
+| Busca com cerca de 600 documentos e 4 mil trechos | De 12,7 s para 1,3 s. Cinco ao mesmo tempo, até 2,0 s |
+| PDF de 300 páginas cheias | Disponível em 242 s. Frase da página 212 achada e citada em "Páginas 212 a 213" |
 | Permissão por grupo comparada à individual | 80 comparações com regras variadas, nenhuma diferença |
 | `pnpm verify` | 125 testes, nenhuma falha |
 
@@ -937,6 +938,9 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 
 - Segunda revisão, sobre permissão por grupo e fila: nenhum vazamento. Três ajustes: falhas não se acumulam entre partes, a limpeza não espera a fila inteira, e uma conexão pausada durante a leitura não publica.
 
+- Revisão automática do commit: cinco pontos médios corrigidos. Restrição de documento some com o arquivo e agora volta com ele (migração 46). Aprovação e saída de quem enviou são reconferidas ao publicar. Assumir uma conexão pede segundo fator. Apagar fonte ou espaço respeita regra que nega acesso a um documento.
+- A busca recalculava as palavras de cada trecho e passava do limite de 1,5 s do banco com a máquina ocupada (erro 503). As palavras agora ficam guardadas, e a relevância só é calculada quando há correspondência.
+
 **Não validado**
 - Repositório privado e bucket privado com chaves reais. A troca de chave por acesso foi testada só com respostas simuladas.
 - Transcrição real de reunião em bucket. O arquivo público usado é uma transcrição de fala curta. O formato de reunião (VTT, com quem fala e horário) foi testado por envio.
@@ -945,4 +949,5 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 **Limites conhecidos**
 - PDF digitalizado sem texto não é lido. Páginas sem texto ficam de fora, com aviso.
 - Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.
-- Um PDF de 300 páginas cheias leva alguns minutos para ficar disponível.
+- Um PDF de 300 páginas cheias leva cerca de 4 minutos para ficar disponível.
+- Restrição de documento acompanha o arquivo que volta com o mesmo nome ou, no GitHub e no envio, com o mesmo conteúdo. Arquivo renomeado e alterado ao mesmo tempo entra só com as regras do espaço.

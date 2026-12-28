@@ -153,6 +153,8 @@ const documentHelp: Record<string, string> = {
     "O antivírus encontrou uma ameaça. O arquivo não foi guardado. Envie uma versão limpa.",
   no_text:
     "O arquivo não tem texto que possa ser lido, como em páginas digitalizadas. Envie uma versão com texto.",
+  not_allowed:
+    "O espaço passou a exigir aprovação, ou quem enviou saiu da organização. Escolha outro espaço ou peça a quem pode publicar para enviar de novo.",
   encrypted: "O arquivo tem senha. Remova a senha e envie de novo.",
   too_large: "O arquivo é grande demais. Divida em partes menores.",
   unreadable:

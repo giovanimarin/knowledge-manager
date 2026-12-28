@@ -68,9 +68,10 @@ ALTER TABLE km.proofs DROP COLUMN IF EXISTS external_identity_id;
 DROP VIEW IF EXISTS km.effective_group_members;
 DROP TABLE IF EXISTS km.sso_attempts,km.sso_replays,km.federated_group_members,km.external_identities,km.idp_connections;
 DELETE FROM km.migrations WHERE version IN (21,22);
+DROP TABLE IF EXISTS km.ingest_restricted_files;
 DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.identity_grants, km.service_tokens,
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46);
 COMMIT;

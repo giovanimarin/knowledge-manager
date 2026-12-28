@@ -63,6 +63,15 @@ export const running = (tenant: string) =>
     and exists(select from km.wiki_spaces w where (w.tenant_id,w.id)=(s.tenant_id,s.space_id)
       and w.deleted_batch is null)`;
 
+// What a person sent is checked again when it is published: the space may have
+// started to require approval, or the person may have left meanwhile.
+export const publishable = (tenant: string) =>
+  sql`${running(tenant)} and (s.provider<>'upload' or (
+    not exists(select from km.editor_space_policy e
+      where (e.tenant_id,e.space_id)=(s.tenant_id,s.space_id) and e.approval_required)
+    and exists(select from km.memberships m where (m.tenant_id,m.id)=(o.tenant_id,coalesce(o.sent_by,s.created_by))
+      and m.state='active' and (m.guest_until is null or m.guest_until>now()))))`;
+
 async function opened<T extends Source>(tenant: string, source: T) {
   if (!source.credential) return source;
   try {
@@ -240,7 +249,7 @@ export class SourceWorker {
     }
     if (!content?.text.trim())
       return this.reject(tenant, work, attachment, "error", "no_text");
-    await this.dependencies.inTenant(tenant, (tx) =>
+    const published = await this.dependencies.inTenant(tenant, (tx) =>
       finalizeDocument(
         tx,
         tenant,
@@ -248,9 +257,11 @@ export class SourceWorker {
         key,
         attachment,
         content.unread,
-        running(tenant),
+        publishable(tenant),
       ),
     );
+    if (!published && work.provider === "upload")
+      await this.reject(tenant, work, attachment, "error", "not_allowed");
   }
 
   private async reject(

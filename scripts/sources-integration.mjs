@@ -180,6 +180,40 @@ assert.ok(
 await call(a, "DELETE", "/grants/" + rule.id);
 console.log("restrição do documento vale para ler, trocar e excluir");
 
+// The restriction belongs to the file: it survives an exclusion followed by a
+// new sending, with the same name or with another one.
+const secret = Buffer.from(`O apelido do projeto ${word} e Jacaranda.`);
+const silence = await call(a, "POST", "/roles", {
+  body: { name: "Fora da busca " + word, actions: ["knowledge.query"] },
+});
+const answers = async () =>
+  (await search(a, "apelido do projeto " + word)).filter(({ excerpt }) =>
+    excerpt.includes("Jacaranda"),
+  ).length;
+await send("restrito.txt", secret);
+await settled(source);
+assert.equal(await answers(), 1);
+const restricted = (
+  await call(a, "GET", `/sources/${source}/documents`)
+).documents.find(({ title }) => title === "restrito.txt");
+await call(a, "POST", "/grants", {
+  body: {
+    memberId: a.member,
+    roleId: silence.id,
+    resourceId: restricted.id,
+    effect: "deny",
+  },
+});
+assert.equal(await answers(), 0);
+await call(a, "DELETE", `/sources/${source}/documents?key=restrito.txt`);
+await send("restrito.txt", secret);
+await send("restrito-renomeado.txt", secret);
+await settled(source);
+assert.equal(await answers(), 0);
+for (const name of ["restrito.txt", "restrito-renomeado.txt"])
+  await call(a, "DELETE", `/sources/${source}/documents?key=${name}`);
+console.log("restrição acompanha o arquivo que volta");
+
 // The same name is a new version. The earlier text leaves the search.
 await send(
   "manual.pdf",

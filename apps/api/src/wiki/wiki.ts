@@ -12,7 +12,12 @@ import { putObject, readObject, removeObject } from "./objects.js";
 import { attachmentInput, scanAttachment } from "./attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
-import { assess, localMember, type Action } from "../identity/policy.js";
+import {
+  assess,
+  localMember,
+  mayEraseDocuments,
+  type Action,
+} from "../identity/policy.js";
 import { id, input, string, IdentityError } from "../identity/security.js";
 import { audit, changeEpoch, type Actor } from "../identity/sessions.js";
 
@@ -117,6 +122,16 @@ export class Wiki {
   }
   private async require(action: Action, resource: string | null) {
     if (!(await this.can(action, resource))) throw missing();
+  }
+  private async requireErasure(
+    pages: { id: string; source_id: string | null }[],
+  ) {
+    const direct = [];
+    for (const { id, source_id } of pages)
+      if (source_id) direct.push(id);
+      else await this.require("content.acl.manage", id);
+    if (!(await mayEraseDocuments(this.tx, this.tenant, this.actor, direct)))
+      throw missing();
   }
   private get member() {
     return this.actor.kind === "member" ? this.actor.member.id : null;
@@ -444,9 +459,7 @@ export class Wiki {
       )
     ).rows;
     if (restore) await this.assertRestorable(children.map((child) => child.id));
-    // Source documents follow their space, even while their origin is hidden.
-    for (const child of children)
-      if (!child.source_id) await this.require("content.acl.manage", child.id);
+    await this.requireErasure(children);
     await sql`update km.wiki_pages set deleted_batch=case when ${restore} then null else ${key}::uuid end,
       deleted_at=case when ${restore} then null else now() end where id=any(${children.map((c) => c.id)}::uuid[])`.execute(
       this.tx,
@@ -988,8 +1001,7 @@ export class Wiki {
         this.tx,
       )
     ).rows;
-    for (const row of affected)
-      if (!row.source_id) await this.require("content.acl.manage", row.id);
+    await this.requireErasure(affected);
     const pages = affected.map((row) => row.id);
     const tombstones = space ? [key, ...pages] : pages;
     await sql`insert into km.wiki_tombstones (tenant_id,id)

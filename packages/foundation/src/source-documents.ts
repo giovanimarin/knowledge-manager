@@ -40,6 +40,38 @@ async function discard(
   );
 }
 
+// A restriction belongs to the file. It follows the same name or, when the
+// origin identifies content, the same content under another name.
+async function restoreRestrictions(
+  tx: TenantTransaction,
+  tenant: string,
+  source: string,
+  page: string,
+  file: { key: string; version: string },
+) {
+  const earlier = (
+    await sql<{ page_id: string }>`select r.page_id
+      from km.ingest_restricted_files r join km.ingest_sources s on (s.tenant_id,s.space_id,s.provider)
+        =(r.tenant_id,r.space_id,r.provider) and lower(coalesce(s.target,''))=r.target
+      where r.tenant_id=${tenant} and s.id=${source}
+        and (r.remote_key=${file.key} or r.version=${file.version})`.execute(tx)
+  ).rows.map(({ page_id }) => page_id);
+  if (!earlier.length) return;
+  await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,
+      valid_from,valid_until,purpose,channel,require_step_up)
+    select tenant_id,gen_random_uuid(),role_id,member_id,group_id,client_id,${page},effect,
+      valid_from,valid_until,purpose,channel,require_step_up from km.identity_grants
+    where tenant_id=${tenant} and resource_id=any(${earlier}::uuid[]) and effect='deny'
+      and (valid_until is null or valid_until>now())`.execute(tx);
+  await sql`update km.identity_resources r set classification=strictest.classification
+    from (select classification from km.identity_resources
+      where tenant_id=${tenant} and (id=any(${earlier}::uuid[]) or id=${page})
+      order by array_position(${classifications}::text[],classification) desc limit 1) strictest
+    where r.tenant_id=${tenant} and r.id=${page}`.execute(tx);
+}
+
+const classifications = ["public", "internal", "confidential", "restricted"];
+
 // Registers bytes that are already stored. Nothing can read the document until
 // the worker checks the file and publishes it. Returns the objects to erase.
 export async function stageDocument(
@@ -79,6 +111,7 @@ export async function stageDocument(
       values(${tenant},${page},${source.space_id},${file.title},${source.id})`.execute(
       tx,
     );
+    await restoreRestrictions(tx, tenant, source.id, page, file);
   }
   if (prior?.pending_attachment)
     await discard(tx, tenant, prior.pending_attachment);
@@ -231,6 +264,22 @@ export async function purgeDocuments(
   keys: string[] | null,
 ) {
   await lock(tx, tenant);
+  await sql`with erased as (
+      select s.tenant_id,s.space_id,s.provider,lower(coalesce(s.target,'')) target,o.remote_key,o.version,o.page_id,
+        exists(select from km.identity_grants g where (g.tenant_id,g.resource_id)=(o.tenant_id,o.page_id) and g.effect='deny')
+          or r.classification<>p.classification restricted
+      from km.ingest_objects o join km.ingest_sources s on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
+      join km.identity_resources r on (r.tenant_id,r.id)=(o.tenant_id,o.page_id)
+      join km.identity_resources p on (p.tenant_id,p.id)=(s.tenant_id,s.space_id)
+      where o.tenant_id=${tenant} and o.source_id=${source}
+        and (${keys}::text[] is null or o.remote_key=any(${keys}::text[]))
+    ), lifted as (
+      delete from km.ingest_restricted_files f using erased e where not e.restricted
+        and (f.tenant_id,f.space_id,f.provider,f.target,f.remote_key)=(e.tenant_id,e.space_id,e.provider,e.target,e.remote_key)
+    ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,version,page_id)
+      select tenant_id,space_id,provider,target,remote_key,version,page_id from erased where restricted
+      on conflict(tenant_id,space_id,provider,target,remote_key) do update
+        set version=excluded.version,page_id=excluded.page_id`.execute(tx);
   const removed = (
     await sql<{
       page_id: string | null;
