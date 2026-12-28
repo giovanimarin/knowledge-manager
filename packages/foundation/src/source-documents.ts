@@ -61,11 +61,8 @@ async function restoreRestrictions(
     )
   ).rows.map(({ page_id }) => page_id);
   if (!earlier.length) return;
-  await sql`update km.ingest_restricted_files r set inherited_by=${page} from km.ingest_sources s
-    where r.tenant_id=${tenant} and (s.tenant_id,s.space_id,s.provider)=(r.tenant_id,r.space_id,r.provider)
-      and lower(coalesce(s.target,''))=r.target and s.id=${source} and r.remote_key=${file.key}`.execute(
-    tx,
-  );
+  await sql`update km.ingest_restricted_files set inherited_by=${page}
+    where tenant_id=${tenant} and page_id=any(${earlier}::uuid[])`.execute(tx);
   await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,
       valid_from,valid_until,purpose,channel,require_step_up)
     select tenant_id,gen_random_uuid(),role_id,member_id,group_id,client_id,${page},effect,
@@ -299,14 +296,11 @@ export async function purgeDocuments(
       join km.identity_resources p on (p.tenant_id,p.id)=(s.tenant_id,s.space_id)
       where o.tenant_id=${tenant} and o.source_id=${source}
         and (${keys}::text[] is null or o.remote_key=any(${keys}::text[]))
-    ), lifted as (
-      delete from km.ingest_restricted_files f using erased e where not e.restricted
-        and (f.tenant_id,f.space_id,f.provider,f.target,f.remote_key)=(e.tenant_id,e.space_id,e.provider,e.target,e.remote_key)
-        and f.inherited_by=e.page_id
+    ), replaced as (
+      delete from km.ingest_restricted_files f using erased e
+        where (f.tenant_id,f.inherited_by)=(e.tenant_id,e.page_id)
     ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,versions,page_id)
-      select tenant_id,space_id,provider,target,remote_key,versions,page_id from erased where restricted
-      on conflict(tenant_id,space_id,provider,target,remote_key) do update
-        set versions=excluded.versions,page_id=excluded.page_id,inherited_by=null`.execute(
+      select tenant_id,space_id,provider,target,remote_key,versions,page_id from erased where restricted`.execute(
     tx,
   );
   const removed = (

@@ -9,11 +9,13 @@ CREATE TABLE km.ingest_restricted_files (
  -- Published and pending contents, to recognize the file under another name.
  versions text[] NOT NULL,
  page_id uuid NOT NULL,
- -- The document that received the restriction. Only it can lift the record.
+ -- The newest document that received the restriction. When it is erased, its
+ -- own state replaces this record.
  inherited_by uuid,
- PRIMARY KEY(tenant_id,space_id,provider,target,remote_key),
+ PRIMARY KEY(tenant_id,page_id),
  FOREIGN KEY(tenant_id,page_id) REFERENCES km.identity_resources(tenant_id,id)
 );
+CREATE INDEX ingest_restricted_files_key ON km.ingest_restricted_files(tenant_id,space_id,provider,target);
 ALTER TABLE km.ingest_restricted_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE km.ingest_restricted_files FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_scope ON km.ingest_restricted_files

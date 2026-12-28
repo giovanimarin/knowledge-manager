@@ -931,6 +931,8 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 | Permissão por grupo comparada à individual | 80 comparações com regras variadas, nenhuma diferença |
 | `pnpm verify` | 125 testes, nenhuma falha |
 
+**Regressão da fase 1.** As 30 perguntas foram repetidas com o código novo: 30 de 30 respostas e citações idênticas às da rodada aceita. Citações 16/16, recusas 12/12, com resposta 14/18, mediana de 11,4 s.
+
 **Defeitos achados nos ensaios e corrigidos**
 - Travas em ordem inversa entre envio e trabalhador recusavam envios simultâneos.
 - O indexador fazia um documento a cada 0,65 s, e um documento longo segurava a fila da organização. Agora segue enquanto há fila e prepara documentos longos em partes de 15 s.

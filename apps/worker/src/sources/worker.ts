@@ -155,7 +155,17 @@ export class SourceWorker {
     return true;
   }
 
+  // A connection reads in the name of who made it. Without the permission to
+  // publish, it pauses until someone who has it takes over.
+  private async requireOwner(tenant: string, source: Source) {
+    const allowed = await this.dependencies.inTenant(tenant, (tx) =>
+      mayStillPublish(tx, tenant, source.created_by, source.space_id),
+    );
+    if (!allowed) throw new SourceProblem("owner_access", false, 5 * minute);
+  }
+
   private async document(tenant: string, work: Work) {
+    if (work.provider !== "upload") await this.requireOwner(tenant, work);
     const key = work.remote_key;
     const filename = key.split("/").at(-1)!.slice(-180);
     let attachment = work.pending_attachment;
@@ -251,19 +261,20 @@ export class SourceWorker {
     if (!content?.text.trim())
       return this.reject(tenant, work, attachment, "error", "no_text");
     const published = await this.dependencies.inTenant(tenant, async (tx) => {
-      if (work.provider === "upload") {
-        const sent = (
-          await sql<{ page_id: string; sender: string }>`select page_id,
-              coalesce(sent_by,${work.created_by}) sender from km.ingest_objects
-            where tenant_id=${tenant} and source_id=${work.id} and remote_key=${key}
-              and pending_attachment=${attachment}`.execute(tx)
-        ).rows[0];
-        if (
-          !sent ||
-          !(await mayStillPublish(tx, tenant, sent.sender, sent.page_id))
-        )
-          return false;
-      }
+      const sent = (
+        await sql<{ page_id: string; sender: string }>`select page_id,
+            coalesce(sent_by,${work.created_by}) sender from km.ingest_objects
+          where tenant_id=${tenant} and source_id=${work.id} and remote_key=${key}
+            and pending_attachment=${attachment}`.execute(tx)
+      ).rows[0];
+      // A connection answers for its space. A rule on one document does not stop it.
+      const place = work.provider === "upload" ? sent?.page_id : work.space_id;
+      if (
+        !sent ||
+        !place ||
+        !(await mayStillPublish(tx, tenant, sent.sender, place))
+      )
+        return false;
       return finalizeDocument(
         tx,
         tenant,
@@ -387,6 +398,7 @@ export class SourceWorker {
   private async synchronize(tenant: string, claimed: Source) {
     const provider = this.connected[claimed.provider];
     if (!provider) throw new Error("Unknown provider");
+    await this.requireOwner(tenant, claimed);
     const source = await opened(tenant, claimed);
     // Listing alone does not prove that the content can still be read.
     const confirm = provider.separateRead || source.access_state !== "ok";

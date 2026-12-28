@@ -538,9 +538,11 @@ export class Sources {
     const source = await this.managed(key);
     if (source.provider === "upload") throw missing();
     // Whoever asks for a new reading takes over a connection left behind.
-    if (source.paused === "owner_left") this.stepUp();
+    const abandoned =
+      source.paused === "owner_left" || source.sync_error === "owner_access";
+    if (abandoned) this.stepUp();
     await sql`update km.ingest_sources s set created_by=${this.store.member} where s.id=${source.id}
-      and ${source.paused === "owner_left"}`.execute(this.tx);
+      and ${abandoned}`.execute(this.tx);
     await sql`update km.ingest_sources set next_sync_at=now() where id=${source.id}
       and (synced_at is null or synced_at<now()-interval '1 minute' or sync_error is not null)`.execute(
       this.tx,

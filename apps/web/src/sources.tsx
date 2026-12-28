@@ -135,6 +135,8 @@ const sourceHelp: Record<string, string> = {
     "Há outra origem com o mesmo nome no lugar da que foi conectada. Desconecte e conecte de novo se for a correta.",
   owner_left:
     "Quem conectou esta fonte saiu da organização, e a leitura parou. Use “Atualizar agora” para assumir a conexão.",
+  owner_access:
+    "Quem conectou esta fonte não pode mais publicar neste espaço, e a leitura parou. Use “Atualizar agora” para assumir a conexão.",
   approval_required:
     "Este espaço passou a exigir aprovação, e a leitura parou. O que já foi lido continua disponível.",
   branch_missing:

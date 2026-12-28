@@ -229,6 +229,14 @@ node -e '
   writeFileSync(process.argv[2], JSON.stringify({ base: process.env.KM_BASE_URL, a: { token: f.adminA, member: f.adminMemberA }, b: { token: f.adminB }, marker: "KM-WIKI-LOCAL-SIGNATURE" }), { mode: 0o600 });
 ' "$scratch/identity" "$scratch/sources"
 node scripts/sources-integration.mjs "$scratch/sources"
+# The next checks revoke access, so nothing granted here may remain.
+db -q -v "tenant=$sources_tenant" <<'SQL'
+DELETE FROM km.identity_grants WHERE tenant_id=:'tenant' AND role_id IN
+  (SELECT id FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture');
+DELETE FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture';
+UPDATE km.organizations SET policy_epoch=policy_epoch+1 WHERE tenant_id=:'tenant';
+UPDATE km.session_families SET step_until=NULL WHERE tenant_id=:'tenant';
+SQL
 compose up -d --wait --no-build --scale api=2 --scale worker=2
 for index in 1 2; do
   compose exec -T --index "$index" api node -e 'fetch("http://127.0.0.1:3000/readyz").then(r=>{if(!r.ok) process.exit(1)})'
