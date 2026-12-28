@@ -249,7 +249,7 @@ export function ChatAnswer({
         {answer.state === "abstained" && (
           <p>
             Não encontrei essa informação nos documentos que você pode ver.
-            Tente outras palavras ou avalie a resposta para registrar a lacuna.
+            Tente outras palavras ou envie a pergunta a quem conhece o assunto.
           </p>
         )}
         {answer.changed && (

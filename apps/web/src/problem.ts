@@ -10,6 +10,8 @@ const byCode: Record<string, string> = {
     "Você não pode dar este papel, porque ele permite mais do que o seu. Escolha outro ou peça a quem administra.",
   already_replaced:
     "Um dos documentos já está marcado como substituído. Abra o histórico dele para conferir.",
+  another_approver:
+    "Este espaço pede a aprovação de outra pessoa, que possa aprovar e publicar.",
   member_limit:
     "O plano chegou ao limite de pessoas. Suspenda um acesso ou aumente o limite.",
 };

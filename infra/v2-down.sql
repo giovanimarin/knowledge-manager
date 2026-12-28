@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
+DROP TABLE IF EXISTS km.knowledge_gap_questions,km.knowledge_gaps;
 DROP TABLE IF EXISTS km.knowledge_marks,km.knowledge_version_parts,km.knowledge_versions;
 -- The isolated lab runs rollback with the bootstrap operator; the runtime role lacks DDL.
 ALTER TABLE IF EXISTS km.conversation_turns DROP COLUMN IF EXISTS channel_link_id;
@@ -74,5 +75,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48);
 COMMIT;

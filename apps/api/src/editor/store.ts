@@ -54,7 +54,11 @@ export class EditorStore {
   async require(action: Action, resource: string) {
     if (!(await this.can(action, resource))) throw missing();
   }
-  async canReview(member: string, key: string) {
+  canReview(member: string, key: string) {
+    return this.memberCan(member, ["content.read", "content.approve"], key);
+  }
+  // Whether another member may do all of it, without confirming a code now.
+  async memberCan(member: string, actions: readonly Action[], key: string) {
     const target = (
       await sql<{
         id: string;
@@ -77,7 +81,7 @@ export class EditorStore {
       kind: "member" as const,
       member: { ...target, stepped_up: false },
     };
-    for (const action of ["content.read", "content.approve"] as const) {
+    for (const action of actions) {
       if (
         !(await assess(this.tx, this.tenant, actor, {
           action,

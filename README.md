@@ -135,6 +135,10 @@ O Chat avisa quando duas fontes discordam e responde a perguntas como "o que
 mudou no prazo de reembolso e quando?". O modelo local escolhe quais mudanças
 interessam. Os textos e as datas vêm das versões guardadas.
 
+## Perguntas sem resposta
+
+Quando o Chat não encontra a resposta, "Enviar a quem conhece o assunto" manda o texto da pergunta a quem pode editar o espaço, sem o nome de quem perguntou. Em "Conhecimento › Lacunas de conhecimento", a pessoa escreve a resposta, que vira um rascunho da Wiki. O Chat só usa a resposta depois de aprovada e publicada. Perguntas parecidas são reunidas quando a IA local está ligada.
+
 ## Modelos locais e diagnóstico
 
 O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM

@@ -1047,3 +1047,40 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Em organização com muitos documentos, abrir a árvore da Wiki e a lista de fontes leva cerca de 1 s.
 
 **Não validado:** uso com documentos reais do proprietário e com muitas pessoas ao mesmo tempo.
+
+## Fase 5 — lacunas que viram conhecimento (28/12/2026)
+
+**Entregue**
+
+- No Chat, "Enviar a quem conhece o assunto" aparece quando não há resposta ou quando a pessoa a avalia como pouco útil. Ela confere o texto e o espaço antes de enviar.
+- Perguntas que a mesma resposta atende ficam juntas. A proximidade de significado escolhe até três candidatas e o modelo local decide. Sem IA, só junta texto igual.
+- A pergunta vai para quem cuida dos documentos mais próximos. Sem documento próximo, vai para quem mais publica no espaço.
+- "Conhecimento › Lacunas de conhecimento": responder, encaminhar, juntar, separar, encerrar com motivo, aprovar ou devolver.
+- A resposta é um rascunho comum da Wiki. Depois de publicada, entra na base e quem perguntou é avisado.
+
+**Decisões**
+
+- Nada sai da conversa sozinho. O AL-11 pede privacidade das conversas, e falta de resposta pode ser falta de acesso.
+- Quem responde não vê a autoria, nem pela auditoria. Quem pergunta não fica sabendo que outra pessoa já perguntou.
+- O estado da lacuna vem do documento: sem ele, aberta; sem publicação, em aprovação; publicado, respondida. Publicar pela Wiki também resolve, e apagar o documento reabre.
+- Espaço com aprovação obrigatória pede outra pessoa, que não tenha editado o texto. Nos demais, quem publica pode aprovar a própria resposta, senão uma organização de uma pessoa não teria como usar.
+- O modelo roda antes de qualquer trava. A gravação confere tudo de novo, em transação curta.
+- O título do rascunho não vem preenchido com a pergunta, porque quem lê o espaço vê os rascunhos.
+
+**Evidência**
+
+- `scripts/question-grouping-evaluation.mjs`: 19 de 20 em pares separados, nenhuma união errada, 2,3 s por comparação. No ajuste, 30 de 32, contando as duas ordens de cada par.
+- `scripts/gaps-integration.mjs`, também no CI: outra organização, papéis, autoria, rascunho, aprovação, perda de acesso, envio e retirada simultâneos, documento apagado.
+- `tests/gaps.spec.ts` no navegador, com três pessoas e IA local: "vale-refeição" e "VR" reunidas, respondidas, aprovadas e citadas no Chat.
+- O `revisor-isolamento` leu o código, não achou vazamento entre organizações e apontou onze problemas. Dez foram corrigidos; o restante está nos limites.
+- `infra/migrate.sql` não reconhecia a migração nova na segunda instalação. Corrigido, e `tests/migrations.test.mjs` cobre todas as versões.
+
+**Limites conhecidos**
+
+- Pode deixar separadas duas perguntas iguais. Dá para juntar na tela.
+- Só pelo Chat web. Pergunta feita por canal externo não tem o botão.
+- O produto não envia e-mail: o aviso fica em Notificações.
+- Em equipe muito pequena, dá para deduzir quem perguntou pelo assunto.
+- Pelo editor da Wiki, uma pessoa que escreveu ainda pode aprovar o próprio texto se outra pedir a revisão a ela (anterior a esta fase).
+
+**Não validado:** perguntas reais, muitas pessoas ao mesmo tempo e organização com centenas de lacunas abertas.

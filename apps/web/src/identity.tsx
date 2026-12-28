@@ -19,6 +19,7 @@ import { NotificationPreferences, Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
+import { Questions } from "./questions";
 import { Sources } from "./sources";
 import { AcceptInvitation } from "./accept-invitation";
 import { refusal } from "./problem";
@@ -322,7 +323,8 @@ export function Identity() {
           profile?.ssoAdmin ||
           (workspace === "channels"
             ? entry.id !== "installations"
-            : workspace !== "knowledge" || entry.id === "sources"),
+            : workspace !== "knowledge" ||
+              ["sources", "gaps"].includes(entry.id)),
       )
     : [];
   const pane =
@@ -726,9 +728,21 @@ export function Identity() {
               onWiki={() => setWorkspace("wiki")}
             />
           )}
+          {!onboarding && workspace === "knowledge" && pane === "gaps" && (
+            <Questions
+              key={"gaps" + credentials.sessionId}
+              token={credentials.accessToken}
+              onOpenDocument={(id) => {
+                setHomeDocument(id);
+                setWorkspace("wiki");
+              }}
+              onChat={() => setWorkspace("chat")}
+            />
+          )}
           {!onboarding &&
             workspace === "knowledge" &&
             pane !== "sources" &&
+            pane !== "gaps" &&
             profile.ssoAdmin && (
               <>
                 {pane === "overview" ? (
@@ -872,6 +886,10 @@ export function Identity() {
                 <Notifications
                   key={credentials.sessionId}
                   request={notificationRequest}
+                  onQuestions={() => {
+                    setSelectedPane({ module: "knowledge", id: "gaps" });
+                    setWorkspace("knowledge");
+                  }}
                 />
               )
             ) : workspace === "chat" ? (

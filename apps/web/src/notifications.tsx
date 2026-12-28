@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 type Notification = {
   id: string;
   category: string;
+  about?: string | null;
   critical: boolean;
   created_at: string;
   read_at: string | null;
@@ -22,9 +23,24 @@ const labels: Record<string, string> = {
   budget: "Orçamento",
 };
 
+// What happened to a question, in the words of who receives the notice.
+const questions: Record<string, string> = {
+  "gap-assigned": "Uma pergunta sem resposta espera por você",
+  "gap-approval": "Uma resposta espera a sua aprovação",
+  "gap-returned": "Sua resposta voltou com um pedido de ajuste",
+  "gap-answered": "Uma pergunta que você enviou foi respondida",
+  "gap-dismissed": "Uma pergunta que você enviou foi encerrada",
+};
+
 type Load = (path: string, method?: string) => Promise<unknown>;
 
-export function Notifications({ request }: { request: Load }) {
+export function Notifications({
+  request,
+  onQuestions,
+}: {
+  request: Load;
+  onQuestions: () => void;
+}) {
   const [items, setItems] = useState<Notification[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [retry, setRetry] = useState(0);
@@ -92,7 +108,11 @@ export function Notifications({ request }: { request: Load }) {
       <ul>
         {items.map((item) => (
           <li key={item.id}>
-            <strong>{labels[item.category] ?? "Notificação"}</strong>{" "}
+            <strong>
+              {questions[item.about ?? ""] ??
+                labels[item.category] ??
+                "Notificação"}
+            </strong>{" "}
             <time dateTime={item.created_at}>
               {new Intl.DateTimeFormat("pt-BR", {
                 dateStyle: "short",
@@ -100,6 +120,11 @@ export function Notifications({ request }: { request: Load }) {
               }).format(new Date(item.created_at))}
             </time>{" "}
             {item.critical && <span>Crítica </span>}
+            {questions[item.about ?? ""] && (
+              <button type="button" onClick={onQuestions}>
+                Abrir perguntas
+              </button>
+            )}{" "}
             {item.read_at ? (
               <span>Lida</span>
             ) : (

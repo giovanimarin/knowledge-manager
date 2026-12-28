@@ -23,7 +23,8 @@ export class IdentityError extends Error {
       | "authenticator_required"
       | "already_member"
       | "role_not_delegable"
-      | "already_replaced",
+      | "already_replaced"
+      | "another_approver",
   ) {
     super(problem[status]);
   }

@@ -1,4 +1,5 @@
 import { recordNotification } from "../channels/notifications.js";
+import { announceAnswer } from "../gaps/announce.js";
 import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import { IdentityError, id } from "../identity/security.js";
@@ -59,6 +60,7 @@ export class Lifecycle {
       });
     }
     if (kind === "published" && publication) {
+      await announceAnswer(this.tx, this.tenant, page);
       const owner = (
         await sql<{
           owner_id: string | null;

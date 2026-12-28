@@ -1,4 +1,5 @@
 import { recordNotification } from "../channels/notifications.js";
+import { sentQuestions } from "../gaps/gaps.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { setTimeout as pause } from "node:timers/promises";
@@ -391,6 +392,10 @@ export class Chat {
           if (previous) rows.pop();
           const turns = [];
           const access: PageAccess = { pages: new Map() };
+          const sent = await sentQuestions(
+            store,
+            rows.map(({ id }) => id),
+          );
           for (const turn of rows.reverse()) {
             const answer = await this.authorizedAnswer(
               store,
@@ -404,6 +409,7 @@ export class Chat {
               origin: turn.origin,
               message: turn.payload.message,
               feedback: turn.feedback,
+              ...(sent.has(turn.id) ? { sent: sent.get(turn.id) } : {}),
               scope: turn.payload.scope,
               state:
                 turn.state === "completed" && !answer

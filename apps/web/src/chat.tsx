@@ -6,6 +6,7 @@ import {
   type Citation,
   type Line,
 } from "./chat-answer";
+import { SendQuestion, type QuestionState } from "./questions";
 import { openOriginal } from "./sources";
 import { ContextRail } from "./context-rail";
 import "./chat-layout.css";
@@ -19,6 +20,7 @@ type Turn = {
   scope: string | null;
   answer: Answer | null;
   feedback?: string | null;
+  sent?: QuestionState;
 };
 type Conversation = {
   id: string;
@@ -925,6 +927,22 @@ export function ChatWeb({
                             }
                           />
                         )}
+                        {turn.state === "completed" &&
+                          (turn.sent ||
+                            turn.answer?.state === "abstained" ||
+                            turn.feedback === "unhelpful") && (
+                            <SendQuestion
+                              token={token}
+                              turn={turn.id}
+                              state={turn.sent}
+                              onSent={() =>
+                                void act(async () => {
+                                  await load(selected.id);
+                                  setStatus("Pergunta enviada.");
+                                })
+                              }
+                            />
+                          )}
                       </div>
                     )}
                   </li>

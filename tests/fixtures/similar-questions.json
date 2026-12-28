@@ -1,0 +1,174 @@
+{
+  "tuning": [
+    [
+      "Qual é o prazo para pedir reembolso de viagem?",
+      "Em quantos dias preciso solicitar o reembolso de uma viagem?",
+      true
+    ],
+    [
+      "Como configuro a impressora do segundo andar?",
+      "Qual o passo a passo para instalar a impressora do 2º andar?",
+      true
+    ],
+    [
+      "Quem aprova férias?",
+      "Para quem mando meu pedido de férias aprovar?",
+      true
+    ],
+    [
+      "O escritório abre aos sábados?",
+      "Dá para trabalhar no escritório no sábado?",
+      true
+    ],
+    ["Qual o valor do vale-refeição?", "Quanto é o VR por dia?", true],
+    [
+      "Como recupero minha senha da VPN?",
+      "Esqueci a senha da VPN, o que faço?",
+      true
+    ],
+    [
+      "Existe desconto para pagamento à vista?",
+      "Cliente que paga à vista ganha desconto?",
+      true
+    ],
+    [
+      "Onde ficam guardados os contratos assinados?",
+      "Em que pasta encontro contratos já assinados?",
+      true
+    ],
+    [
+      "Qual é o prazo para pedir reembolso de viagem?",
+      "Qual é o prazo para pedir reembolso de curso?",
+      false
+    ],
+    [
+      "Qual o valor do vale-refeição?",
+      "Qual o valor do vale-transporte?",
+      false
+    ],
+    [
+      "Como recupero minha senha da VPN?",
+      "Como recupero minha senha do e-mail?",
+      false
+    ],
+    ["Quem aprova férias?", "Quem aprova compras?", false],
+    [
+      "O escritório abre aos sábados?",
+      "O escritório abre nos feriados?",
+      false
+    ],
+    [
+      "Quantos dias de férias eu tenho?",
+      "Com quanta antecedência peço férias?",
+      false
+    ],
+    [
+      "Como cadastro um cliente novo?",
+      "Como excluo o cadastro de um cliente?",
+      false
+    ],
+    [
+      "Existe desconto para pagamento à vista?",
+      "Quais formas de pagamento são aceitas?",
+      false
+    ]
+  ],
+  "measurement": [
+    [
+      "Qual a garantia do produto?",
+      "Por quanto tempo o produto tem garantia?",
+      true
+    ],
+    [
+      "Posso levar o notebook da empresa para casa?",
+      "É permitido usar o notebook corporativo fora do escritório?",
+      true
+    ],
+    [
+      "Como abro um chamado no suporte?",
+      "Onde registro um chamado para a equipe de suporte?",
+      true
+    ],
+    [
+      "Qual é a multa por cancelamento do contrato?",
+      "Quanto o cliente paga se cancelar o contrato?",
+      true
+    ],
+    [
+      "Quando sai o pagamento do salário?",
+      "Em que dia do mês a gente recebe?",
+      true
+    ],
+    [
+      "Temos plano de saúde para dependentes?",
+      "Meu filho pode entrar no plano de saúde da empresa?",
+      true
+    ],
+    [
+      "Como emito uma nota fiscal de serviço?",
+      "Qual o procedimento para gerar NF de serviço?",
+      true
+    ],
+    [
+      "Com que frequência é feito o backup?",
+      "De quanto em quanto tempo os dados são copiados no backup?",
+      true
+    ],
+    ["Quem é o responsável pelo estoque?", "Quem cuida do estoque?", true],
+    [
+      "Qual o limite de despesa com hotel?",
+      "Até quanto posso gastar com hospedagem?",
+      true
+    ],
+    [
+      "Qual a garantia do produto?",
+      "Qual o prazo de entrega do produto?",
+      false
+    ],
+    [
+      "Posso levar o notebook da empresa para casa?",
+      "Posso instalar programas no notebook da empresa?",
+      false
+    ],
+    [
+      "Como abro um chamado no suporte?",
+      "Como cancelo um chamado no suporte?",
+      false
+    ],
+    [
+      "Qual é a multa por cancelamento do contrato?",
+      "Qual é a multa por atraso no pagamento?",
+      false
+    ],
+    [
+      "Quando sai o pagamento do salário?",
+      "Quando sai o pagamento do décimo terceiro?",
+      false
+    ],
+    [
+      "Temos plano de saúde para dependentes?",
+      "Temos plano odontológico para dependentes?",
+      false
+    ],
+    [
+      "Como emito uma nota fiscal de serviço?",
+      "Como cancelo uma nota fiscal de serviço?",
+      false
+    ],
+    [
+      "Com que frequência é feito o backup?",
+      "Quem é responsável pelo backup?",
+      false
+    ],
+    [
+      "Quem é o responsável pelo estoque?",
+      "Quem é o responsável pelo financeiro?",
+      false
+    ],
+    [
+      "Qual o limite de despesa com hotel?",
+      "Qual o limite de despesa com alimentação?",
+      false
+    ]
+  ]
+}

@@ -65,7 +65,7 @@ const topics = [
   ],
   [
     "Lacunas de conhecimento",
-    "Perguntas recorrentes sem uma fonte suficiente são candidatas à revisão. Registre a dúvida e atribua a revisão a alguém responsável pelo espaço.",
+    "Quando o Chat não souber responder, envie a pergunta a quem conhece o assunto. A resposta vira um rascunho e entra na base depois da aprovação.",
   ],
   [
     "Permissões",
@@ -458,16 +458,16 @@ export const modulePanes = {
       description: "Adicione conhecimento e acompanhe o estado de cada origem.",
     },
     {
+      id: "gaps",
+      title: "Lacunas de conhecimento",
+      description:
+        "Perguntas que o Chat não soube responder. A resposta aprovada entra na base.",
+    },
+    {
       id: "overview",
       title: "Visão geral",
       group: "Inteligência",
       description: "Veja como o conteúdo publicado chega à busca e ao Chat.",
-    },
-    {
-      id: "gaps",
-      title: "Lacunas de conhecimento",
-      group: "Inteligência",
-      description: "Identifique assuntos que precisam de revisão editorial.",
     },
     {
       id: "questions",

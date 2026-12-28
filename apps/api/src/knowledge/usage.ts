@@ -5,7 +5,7 @@ import { modelEvidenceMode, type Selection } from "./model.js";
 
 export async function recordKnowledgeUsage(
   store: EditorStore,
-  operation: "search" | "answer",
+  operation: "search" | "answer" | "grouping",
   started: number,
   usage?: Selection["usage"],
   modelRevision?: string,
