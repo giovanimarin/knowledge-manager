@@ -25,10 +25,16 @@ export type Answer = {
   }[];
 };
 
-export const visibleAnswer = ({ state, answer, citations }: Answer) => ({
+export const visibleAnswer = ({
   state,
   answer,
   citations,
+  changed,
+}: Answer) => ({
+  state,
+  answer,
+  citations,
+  ...(changed ? { changed } : {}),
 });
 
 // Answers stored before the full record existed only list what they cited.
@@ -53,7 +59,10 @@ export function turnEvents(
     for (const [index, citation] of result.citations.entries())
       append("citation", { ...citation, number: index + 1 });
     if (result.state === "partial") append("partial", {});
-    append("completed", { state: result.state });
+    append("completed", {
+      state: result.state,
+      ...(result.changed ? { changed: true } : {}),
+    });
   } else if (state === "error" || state === "cancelled") {
     append(state, {});
   }

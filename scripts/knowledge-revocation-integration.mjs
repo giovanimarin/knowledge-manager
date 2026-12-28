@@ -27,11 +27,11 @@ if (mode === "fixture") {
         );
         return;
       }
-      if (modelRequest.format.properties.supported) {
-        // The second reading. Zero counts keep the usage of the first call.
+      if (!modelRequest.format.properties.statements) {
+        // The two readings. Zero counts keep the usage of the first call.
         res.end(
           JSON.stringify({
-            response: JSON.stringify({ supported: true, answers: true }),
+            response: JSON.stringify({ supported: true, same: true }),
             prompt_eval_count: 0,
             eval_count: 0,
           }),

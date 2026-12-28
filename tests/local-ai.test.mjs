@@ -82,7 +82,6 @@ test("the bridge forwards only configured models and the two operations", async 
   const bridge = createBridge({
     endpoint: "http://127.0.0.1:" + ollama.address().port,
     answerModel: "answers",
-    checkModel: "review",
     embedModel: "search",
   });
   await new Promise((resolve) => bridge.listen(socketPath, resolve));

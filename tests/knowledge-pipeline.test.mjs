@@ -129,8 +129,8 @@ const policy = {
 test("a written statement keeps its source and literal quote after a second check", async (t) => {
   const { localModel } = await import("../apps/api/dist/knowledge/model.js");
   const calls = await withModel(t, (payload) =>
-    payload.format.properties.supported
-      ? { supported: true, answers: true }
+    !payload.format.properties.statements
+      ? { supported: true, same: true }
       : {
           answerable: true,
           statements: [
@@ -154,10 +154,10 @@ test("a written statement keeps its source and literal quote after a second chec
           text: "As férias duram 30 dias.",
         },
       ],
-      usage: { input: 150, output: 16 },
+      usage: { input: 225, output: 24 },
     },
   );
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.ok(calls.every(({ url }) => url === "/api/generate"));
   assert.ok(calls.every(({ payload }) => payload.stream === false));
 });
@@ -166,38 +166,38 @@ for (const [name, statement, verdict, expectedCalls] of [
   [
     "an invented quote",
     { source: 0, quote: "Férias podem ser vendidas", text: "Pode vender." },
-    { supported: true, answers: true },
+    { supported: true, same: true },
     1,
   ],
   [
     "a number missing from the quote",
     { source: 0, quote: "dias corridos por ano", text: "São 45 dias." },
-    { supported: true, answers: true },
+    { supported: true, same: true },
     1,
   ],
   [
     "a source that was not sent",
     { source: 9, quote: "30 dias corridos", text: "São 30 dias." },
-    { supported: true, answers: true },
+    { supported: true, same: true },
     1,
   ],
   [
     "a statement the excerpt does not support",
     { source: 0, quote: "30 dias corridos", text: "Licença dura 30 dias." },
-    { supported: false, answers: true },
-    2,
+    { supported: false, same: true },
+    3,
   ],
   [
     "a statement about something else",
     { source: 0, quote: "30 dias corridos", text: "São 30 dias corridos." },
-    { supported: true, answers: false },
+    { supported: true, same: false },
     2,
   ],
 ]) {
   test("the server drops " + name + " and abstains", async (t) => {
     const { localModel } = await import("../apps/api/dist/knowledge/model.js");
     const calls = await withModel(t, (payload) =>
-      payload.format.properties.supported
+      !payload.format.properties.statements
         ? verdict
         : { answerable: true, statements: [statement] },
     );
@@ -208,26 +208,21 @@ for (const [name, statement, verdict, expectedCalls] of [
   });
 }
 
-test("a second model can veto a statement the first one accepted", async (t) => {
+test("the first reading never sees the statement and can veto it", async (t) => {
   const { localModel } = await import("../apps/api/dist/knowledge/model.js");
-  process.env.KM_RAG_CHECK_MODEL = "review";
-  t.after(() => delete process.env.KM_RAG_CHECK_MODEL);
-  const calls = await withModel(t, (payload) =>
-    payload.format.properties.supported
-      ? { supported: true, answers: payload.model !== "review" }
-      : {
-          answerable: true,
+  const calls = await withModel(t, ({ format }) =>
+    format.properties.statements
+      ? {
           statements: [
             { source: 0, quote: "30 dias corridos", text: "São 30 dias." },
           ],
-        },
+        }
+      : { same: false, supported: true },
   );
   const result = await localModel("Quanto?", [policy], "fixture", null);
   assert.equal(result.disposition, "abstained");
-  assert.deepEqual(
-    calls.map(({ payload }) => payload.model),
-    ["fixture", "fixture", "review"],
-  );
+  assert.equal(calls.length, 2);
+  assert.ok(!calls[1].payload.prompt.includes("São 30 dias."));
 });
 
 test("numbers written in words or in English match the quote", async () => {

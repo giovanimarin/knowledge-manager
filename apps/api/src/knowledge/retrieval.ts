@@ -324,9 +324,10 @@ export async function storedSources(
   const retrieval = new Retrieval(store, stillAuthenticated);
   const epoch = await retrieval.epoch();
   if (!epoch) return null;
-  // A decision is only reused under the policy that produced it.
-  if (access.epoch !== epoch) access.pages.clear();
-  access.epoch = epoch;
+  // A decision is only reused under the policy that produced it, and a reading
+  // that spans two policies is discarded as a whole.
+  access.epoch ??= epoch;
+  if (access.epoch !== epoch) return null;
   for (const { pageId } of sources) {
     if (!access.pages.has(pageId))
       access.pages.set(pageId, await retrieval.allows(pageId));

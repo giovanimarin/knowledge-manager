@@ -9,16 +9,12 @@ const operations = {
   "/api/embed": { limit: 32000, timeout: 14000 },
 };
 
-export function bridgeRequest(
-  path,
-  input,
-  { answerModel, checkModel, embedModel },
-) {
+export function bridgeRequest(path, input, { answerModel, embedModel }) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   if (path === "/api/embed") {
     if (input.model !== embedModel || typeof input.input !== "string")
       return null;
-    // The card is reserved for writing. Search and review use the processor.
+    // The card is reserved for writing. Search uses the processor.
     return {
       model: input.model,
       input: input.input,
@@ -29,7 +25,7 @@ export function bridgeRequest(
   }
   if (
     path !== "/api/generate" ||
-    ![answerModel, checkModel].includes(input.model) ||
+    input.model !== answerModel ||
     input.stream !== false ||
     typeof input.prompt !== "string" ||
     typeof input.system !== "string"
@@ -48,7 +44,6 @@ export function bridgeRequest(
       num_predict: Math.min(num_predict, 1024),
       num_ctx: Math.min(num_ctx ?? 8192, 8192),
       seed: 7,
-      ...(input.model === answerModel ? {} : { num_gpu: 0 }),
     },
     keep_alive: "2h",
   };
@@ -117,14 +112,13 @@ export function createBridge({ endpoint, ...models }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [socket, answerModel, checkModel, embedModel] = process.argv.slice(2);
+  const [socket, answerModel, embedModel] = process.argv.slice(2);
   const endpoint = new URL(
     process.env.KM_OLLAMA_URL || "http://127.0.0.1:11434",
   );
   if (
     !socket?.startsWith("/") ||
     !answerModel ||
-    !checkModel ||
     !embedModel ||
     endpoint.protocol !== "http:" ||
     !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)
@@ -135,7 +129,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const server = createBridge({
     endpoint,
     answerModel,
-    checkModel,
     embedModel,
   });
   rmSync(socket, { force: true });

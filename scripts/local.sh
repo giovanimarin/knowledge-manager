@@ -15,14 +15,12 @@ if [[ -f "$ai_env" ]]; then
 fi
 ai_embedding=bge-m3
 ai_dimension=1024
-ai_default_model=qwen2.5:7b
-ai_check_model=qwen3:4b
+ai_default_model=qwen3.5:4b
 
 compose() {
   if [[ -n "$ai_tenants" ]]; then
     local -x KM_AI_LOCAL_TENANTS="$ai_tenants" KM_AI_SOCKET_DIR="$ai_dir/run"
     local -x KM_RAG_MODEL_SOCKET=/km-ai/ollama.sock KM_INGEST_EMBED_SOCKET=/km-ai/ollama.sock
-    local -x KM_RAG_CHECK_MODEL="$ai_check_model"
     local -x KM_INGEST_EMBED_MODEL="$ai_embedding" KM_INGEST_EMBED_DIMENSION="$ai_dimension"
   fi
   if [[ -n "${KM_BUILD_CA:-}" && -z "${COMPOSE_FILE:-}" ]]; then
@@ -196,7 +194,7 @@ ai_requirements() {
     echo "O Ollama desta máquina não respondeu em $ollama_url. Inicie o Ollama e repita." >&2
     return 1
   }
-  for model in "$ai_model" "$ai_check_model" "$ai_embedding"; do
+  for model in "$ai_model" "$ai_embedding"; do
     curl --noproxy '*' -fsS --max-time 5 "$ollama_url/api/show" \
       -H 'Content-Type: application/json' -d "{\"model\":\"$model\"}" >/dev/null 2>&1 || {
       echo "O modelo $model não está nesta máquina. Execute: ollama pull $model" >&2
@@ -224,7 +222,7 @@ ai_bridge_start() {
   chmod 711 "$ai_dir/run"
   # The lock belongs to this command, not to the bridge that outlives it.
   KM_OLLAMA_URL="$ollama_url" setsid nohup node scripts/ollama-bridge.mjs \
-    "$ai_dir/run/ollama.sock" "$ai_model" "$ai_check_model" "$ai_embedding" \
+    "$ai_dir/run/ollama.sock" "$ai_model" "$ai_embedding" \
     >>"$ai_dir/bridge.log" 2>&1 </dev/null 9>&- &
   echo $! > "$ai_dir/bridge.pid"
   for _ in {1..50}; do [[ -S "$ai_dir/run/ollama.sock" ]] && return 0; sleep .1; done
@@ -291,7 +289,7 @@ ai_disable() {
 ai_status() {
   if [[ -z "$ai_tenants" ]]; then echo 'IA local: desligada'; return 0; fi
   echo "IA local: ligada para $ai_tenants"
-  echo "Modelo de respostas: $ai_model. Conferência: $ai_check_model. Busca: $ai_embedding"
+  echo "Modelo de respostas: $ai_model. Busca: $ai_embedding"
   ai_requirements
   [[ -S "$ai_dir/run/ollama.sock" ]] && kill -0 "$(cat "$ai_dir/bridge.pid")" 2>/dev/null || {
     echo 'A ponte com o Ollama está parada. Execute make start.' >&2; return 1;

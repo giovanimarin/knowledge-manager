@@ -89,8 +89,7 @@ nesta máquina:
 
 ```bash
 ollama pull bge-m3
-ollama pull qwen2.5:7b
-ollama pull qwen3:4b
+ollama pull qwen3.5:4b
 make ai-enable ORG=ID_DA_ORGANIZACAO
 make ai-status
 ```

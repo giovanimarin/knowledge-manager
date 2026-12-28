@@ -188,14 +188,25 @@ async function run(path, fixturePath, out) {
   }
 }
 
+// A code is accepted once, so the next one may be needed after a sign-in.
+async function stepUp(token, { totp }) {
+  for (let attempt = 0; ; attempt++) {
+    const accepted = await call(token, "POST", "/mfa/step-up", {
+      code: URI.parse(totp).generate(),
+    }).catch((error) => {
+      if (attempt === 4) throw error;
+    });
+    if (accepted) return;
+    await pause(10000);
+  }
+}
+
 async function isolate(path, otherPath) {
   const state = json(path);
   const other = json(otherPath);
   const token = await session(state, path);
   const foreign = await session(other, otherPath);
-  await call(token, "POST", "/mfa/step-up", {
-    code: URI.parse(state.totp).generate(),
-  });
+  await stepUp(token, state);
   const passed = (label) => console.log("ok  " + label);
   const me = await call(token, "GET", "/me");
   const publish = async (page, content) => {
@@ -341,9 +352,7 @@ async function isolate(path, otherPath) {
   const outside = await ask(foreign, undefined, question);
   assert.ok(!outside.answer?.answer.length);
   passed("outra organização não lê conversa, página, avaliação nem resposta");
-  await call(foreign, "POST", "/mfa/step-up", {
-    code: URI.parse(other.totp).generate(),
-  });
+  await stepUp(foreign, other);
   const draft = await call(foreign, "POST", "/provider-profiles", {
     model: "qwen2.5:7b",
   });
