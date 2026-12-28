@@ -7,7 +7,7 @@ import { activeConfiguration, selectableModels } from "./config.js";
 import { generalComplement, generateSelection } from "./model.js";
 import { whileAuthorized } from "./authorized.js";
 import { modelAllowed } from "./rollout.js";
-import { assess } from "../identity/policy.js";
+import { assess, decisionGroups } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
 import { currentEmbedding, sql, unhomologatedLineage } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
@@ -81,6 +81,19 @@ class Retrieval {
     );
   }
 
+  private async allowed(pages: string[]) {
+    const { tx, tenant } = this.store;
+    const groups =
+      this.channel === "web"
+        ? await decisionGroups(tx, tenant, pages)
+        : pages.map((page) => [page]);
+    const allowed = new Set<string>();
+    for (const group of groups)
+      if (await this.allows(group[0]!))
+        for (const page of group) allowed.add(page);
+    return pages.filter((page) => allowed.has(page));
+  }
+
   async pages(
     space: string | null,
     category: string | null,
@@ -94,10 +107,7 @@ class Retrieval {
         and (${category}::text is null or p.category=${category})
         and (${tag}::text is null or ${tag}=any(p.tags))
       order by g.page_id`.execute(this.store.tx);
-    const pages = [];
-    for (const { page_id } of candidates.rows)
-      if (await this.allows(page_id)) pages.push(page_id);
-    return pages;
+    return this.allowed(candidates.rows.map(({ page_id }) => page_id));
   }
 
   async retrieve(question: string, pages: string[], mode: SearchMode) {
@@ -109,9 +119,7 @@ class Retrieval {
     // Recheck authorization after query embedding and before loading any evidence.
     const epoch = await this.epoch();
     if (!epoch) return [];
-    const authorized = [];
-    for (const page of pages)
-      if (await this.allows(page)) authorized.push(page);
+    const authorized = await this.allowed(pages);
     if (!authorized.length) return [];
 
     return (
@@ -302,6 +310,34 @@ class Retrieval {
   }
 }
 
+type Cited = { attachmentId?: string | null };
+type Origin = { provider: string; title: string; url: string | null };
+
+// Tells where the text of a cited source document came from. It runs last, so
+// the extra data never competes with excerpts for the space of the model.
+export async function withOrigins<T extends Cited>(
+  store: EditorStore,
+  citations: T[],
+): Promise<(T & { origin?: Origin })[]> {
+  const files = citations.flatMap(({ attachmentId }) =>
+    attachmentId ? [attachmentId] : [],
+  );
+  if (!files.length) return citations;
+  const { rows } = await sql<
+    Origin & { id: string }
+  >`select a.id,s.provider,s.title,a.origin_url url from km.wiki_attachments a
+    join km.wiki_pages w on (w.tenant_id,w.id)=(a.tenant_id,a.page_id)
+    join km.ingest_sources s on (s.tenant_id,s.id)=(w.tenant_id,w.source_id)
+    where a.tenant_id=${store.tenant} and a.id=any(${files}::uuid[])`.execute(
+    store.tx,
+  );
+  const origins = new Map(rows.map(({ id, ...origin }) => [id, origin]));
+  return citations.map((entry) => {
+    const origin = entry.attachmentId && origins.get(entry.attachmentId);
+    return origin ? { ...entry, origin } : entry;
+  });
+}
+
 export type SourceRef = {
   pageId: string;
   publicationId: string;
@@ -389,7 +425,13 @@ export async function storedSources(
           and (v.expires_at is null or v.expires_at>statement_timestamp())
           and (e.attachment_id is null or exists(select from km.ingest_clean_files f
             where (f.tenant_id,f.page_id,f.publication_id,f.id)
-              =(${store.tenant}::uuid,e.page_id,v.id,e.attachment_id)))
+              =(${store.tenant}::uuid,e.page_id,v.id,e.attachment_id))
+            -- Each version of a source document is a new file. The one that was
+            -- read must still be stored and approved by the scanner.
+            or exists(select from km.wiki_attachments a
+              join km.wiki_pages w on (w.tenant_id,w.id)=(a.tenant_id,a.page_id)
+              where (a.tenant_id,a.page_id,a.id)=(${store.tenant}::uuid,e.page_id,e.attachment_id)
+                and a.scan_state='clean' and w.source_id is not null))
       )) as replaced
     from ${wanted}`.execute(store.tx);
   for (const row of rows) {
@@ -650,7 +692,10 @@ export async function knowledge(
     if (result.citations.length && !(await revalidate(lastEvidence))) {
       return { state: "abstained", answer: [], citations: [] };
     }
-    return result;
+    return {
+      ...result,
+      citations: await withOrigins(store, result.citations),
+    };
   }
   const authorized = await pages();
   const results = authorized.length ? await retrieve(authorized) : [];
@@ -661,6 +706,8 @@ export async function knowledge(
   await recordKnowledgeUsage(store, "search", started);
   return {
     results:
-      ranked.length && (await revalidate(ranked)) ? ranked.map(citation) : [],
+      ranked.length && (await revalidate(ranked))
+        ? await withOrigins(store, ranked.map(citation))
+        : [],
   };
 }

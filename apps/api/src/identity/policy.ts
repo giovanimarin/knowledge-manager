@@ -124,6 +124,30 @@ export async function assess(
   return remote === null || (remote && allowed(await localEffects()));
 }
 
+// Groups resources that always receive the same decision from assess: same
+// parent, classification and direct source, and nothing that names the resource
+// itself. A resource with a rule, a denial or an origin of its own stays alone.
+// Any new condition of assess about one resource must also separate it here.
+export async function decisionGroups(
+  tx: TenantTransaction,
+  tenant: string,
+  resources: string[],
+) {
+  const { rows } = await sql<{ members: string[] }>`
+    select array_agg(r.id::text order by r.id) members
+    from km.identity_resources r
+    left join km.wiki_pages p on (p.tenant_id,p.id)=(r.tenant_id,r.id)
+    where r.tenant_id=${tenant} and r.id=any(${resources}::uuid[])
+    group by r.parent_id,r.classification,p.source_id,case when r.parent_id is null
+      or exists(select from km.identity_grants g where g.tenant_id=${tenant} and g.resource_id=r.id)
+      or exists(select from km.ingest_origin_denials d where d.tenant_id=${tenant} and d.page_id=r.id)
+      or exists(select from km.ingest_origin_acl a where a.tenant_id=${tenant} and a.page_id=r.id)
+      or exists(select from km.ingest_objects o where o.tenant_id=${tenant} and o.page_id=r.id
+        and (o.state<>'direct' or o.proof_required or o.source_id is distinct from p.source_id))
+      then r.id end`.execute(tx);
+  return rows.map(({ members }) => members);
+}
+
 async function verifyPrivateLineage(
   tx: TenantTransaction,
   tenant: string,

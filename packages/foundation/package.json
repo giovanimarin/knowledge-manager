@@ -13,6 +13,7 @@
     "dist"
   ],
   "dependencies": {
+    "jose": "6.2.18",
     "kysely": "0.29.9",
     "pg": "8.23.1",
     "ioredis": "5.9.3",

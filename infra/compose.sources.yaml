@@ -1,0 +1,33 @@
+# The only way out to connected sources. It knows fixed addresses, only reads,
+# and keeps neither keys nor content.
+services:
+  sources:
+    image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-runtime:0.1.0
+    command: [node, /app/source-gateway.mjs]
+    networks: [default, sources-egress]
+    read_only: true
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          'fetch("http://127.0.0.1:3080/healthz").then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    environment: &released
+      KM_SOURCE_TENANTS: ${KM_SOURCE_TENANTS:-}
+  worker:
+    environment:
+      <<: *released
+      KM_SOURCE_GATEWAY: http://sources:3080
+
+networks:
+  sources-egress:

@@ -4,8 +4,30 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { unzipSync } from "fflate";
 import { SaxesParser } from "saxes";
-import { nativeExtract, storagePath, uuid } from "@km/foundation";
+import {
+  maxSourceFile,
+  nativeExtract,
+  storagePath,
+  uuid,
+} from "@km/foundation";
+import {
+  joinParts,
+  markdownParts,
+  normalize,
+  transcriptParts,
+  type Part,
+} from "./sections.js";
 import type { Block } from "./segments.js";
+
+export type ExtractProblem =
+  "encrypted" | "no_text" | "too_large" | "unreadable";
+
+// Carries only a code, so nothing of the file reaches a log or a screen.
+export class ExtractError extends Error {
+  constructor(readonly code: ExtractProblem) {
+    super(code);
+  }
+}
 
 export type Attachment = {
   id: string;
@@ -89,22 +111,28 @@ function spreadsheet(data: Uint8Array, dictionary: string[]) {
 }
 
 function pdf(bytes: Buffer): Promise<string[]> {
+  // The parser runs apart, with its own memory and time limits.
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./pdf.js", import.meta.url), {
       workerData: new Uint8Array(bytes),
-      resourceLimits: { maxOldGenerationSizeMb: 64 },
+      resourceLimits: { maxOldGenerationSizeMb: 384 },
       stdout: true,
       stderr: true,
     });
-    const finish = (text?: string[]) => {
+    const finish = (
+      text?: string[],
+      problem: ExtractProblem = "unreadable",
+    ) => {
       clearTimeout(timer);
       void worker.terminate();
-      if (text === undefined) reject(new Error("PDF extraction failed"));
+      if (text === undefined) reject(new ExtractError(problem));
       else resolve(text);
     };
-    const timer = setTimeout(() => finish(), 1500);
-    worker.once("message", (response: { text?: string[] }) =>
-      finish(response.text),
+    const timer = setTimeout(() => finish(undefined, "too_large"), 30000);
+    worker.once(
+      "message",
+      (response: { text?: string[]; error?: ExtractProblem }) =>
+        finish(response.text, response.error),
     );
     worker.once("error", () => finish());
     worker.once("exit", () => finish());
@@ -112,6 +140,20 @@ function pdf(bytes: Buffer): Promise<string[]> {
 }
 
 const imageTypes = new Set(["png", "jpeg", "jpg", "webp", "gif"]);
+const markdown = new Set(["md", "mdx", "markdown"]);
+const readable = new Set([
+  ...markdown,
+  "txt",
+  "rst",
+  "adoc",
+  "csv",
+  "pdf",
+  "docx",
+  "xlsx",
+  "pptx",
+  "vtt",
+  "srt",
+]);
 const legacyOffice = new Map([
   ["doc", "docx"],
   ["xls", "xlsx"],
@@ -130,32 +172,36 @@ async function pdfWithOcr(bytes: Buffer) {
   const missing = pages.flatMap((text, index) =>
     text.trim() ? [] : [index + 1],
   );
-  if (missing.length) {
-    if (missing.length > 12) throw new Error("Scanned PDF page limit");
-    const result = JSON.parse(
-      (await nativeExtract(bytes, "pdf", missing)).toString("utf8"),
-    ) as { pages?: unknown };
-    if (
-      !Array.isArray(result?.pages) ||
-      result.pages.length !== missing.length ||
-      !result.pages.every((text) => typeof text === "string")
-    )
-      throw new Error("Invalid PDF OCR response");
-    for (const [index, page] of missing.entries())
-      pages[page - 1] = result.pages[index] as string;
+  // Without a character reader, the pages that have text are still useful.
+  const readable = missing.length < pages.length;
+  if (!missing.length) return { pages, unread: 0 };
+  if (!process.env.KM_INGEST_OCR_SOCKET || missing.length > 12) {
+    if (!readable) throw new ExtractError("no_text");
+    return { pages, unread: missing.length };
   }
-  return pages.join("\n");
+  const result = JSON.parse(
+    (await nativeExtract(bytes, "pdf", missing)).toString("utf8"),
+  ) as { pages?: unknown };
+  if (
+    !Array.isArray(result?.pages) ||
+    result.pages.length !== missing.length ||
+    !result.pages.every((text) => typeof text === "string")
+  )
+    throw new Error("Invalid PDF OCR response");
+  for (const [index, page] of missing.entries())
+    pages[page - 1] = result.pages[index] as string;
+  return { pages, unread: 0 };
 }
+
+export type Extracted = Block & { unread: number };
 export async function extract(
   file: Attachment,
   tenant: string,
-): Promise<Block | null> {
+): Promise<Extracted | null> {
   let ext = file.filename.split(".").at(-1)?.toLowerCase();
   if (
     !ext ||
-    (!imageTypes.has(ext) &&
-      !legacyOffice.has(ext) &&
-      !["txt", "md", "csv", "pdf", "docx", "xlsx", "pptx"].includes(ext))
+    (!imageTypes.has(ext) && !legacyOffice.has(ext) && !readable.has(ext))
   )
     return null;
   if (!uuid.test(tenant) || !uuid.test(file.id))
@@ -164,13 +210,21 @@ export async function extract(
     file.bytes ??
     (await readFile(join(storagePath(), "objects", tenant, file.id)));
   if (
-    bytes.length > 8 * 1024 * 1024 ||
+    bytes.length > maxSourceFile ||
     createHash("sha256").update(bytes).digest("hex") !== file.digest
   )
     throw new Error("Attachment integrity mismatch");
-  let text: string;
-  if (ext === "pdf") text = await pdfWithOcr(bytes);
-  else if (imageTypes.has(ext)) text = await ocrText(bytes);
+  let text = "";
+  let parts: Part[] | undefined;
+  let unread = 0;
+  if (ext === "pdf") {
+    const result = await pdfWithOcr(bytes);
+    unread = result.unread;
+    parts = result.pages.map((page, index) => ({
+      label: ["Página " + (index + 1)],
+      text: page,
+    }));
+  } else if (imageTypes.has(ext)) text = await ocrText(bytes);
   else if (["docx", "xlsx", "pptx"].includes(ext) || legacyOffice.has(ext)) {
     const modern = legacyOffice.get(ext);
     const entries = officeFiles(
@@ -199,12 +253,25 @@ export async function extract(
         .flatMap((key) => xmlLines(entries[key]!, "p", "t"))
         .join("\n");
     }
-  } else text = decoder().decode(bytes);
-  if (text.length > 150000 || text.includes("\0"))
-    throw new Error("Extracted text exceeds bounds");
+  } else {
+    try {
+      text = decoder().decode(bytes);
+    } catch {
+      throw new ExtractError("unreadable");
+    }
+    if (markdown.has(ext)) parts = markdownParts(text);
+    if (ext === "vtt" || ext === "srt") parts = transcriptParts(text);
+  }
+  const joined = parts
+    ? joinParts(parts)
+    : { text: normalize(text), marks: [] };
+  if (joined.text.includes("\0")) throw new ExtractError("unreadable");
+  if (joined.text.length > 800000) throw new ExtractError("too_large");
   return {
     id: file.id,
-    text,
+    unread,
+    text: joined.text,
+    marks: joined.marks,
     kind: ext === "csv" || ext === "xlsx" ? "table" : "attachment",
   };
 }

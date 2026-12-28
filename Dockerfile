@@ -25,6 +25,7 @@ COPY --chown=node:node --from=build /out/api /app/api
 COPY --chown=node:node --from=build /out/worker /app/worker
 COPY --chmod=0644 scripts/storage.mjs /app/storage.mjs
 COPY --chmod=0644 scripts/probe.cjs /app/probe.cjs
+COPY --chmod=0644 scripts/source-gateway.mjs /app/source-gateway.mjs
 USER node
 CMD ["node", "api/dist/main.js"]
 

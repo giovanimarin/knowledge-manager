@@ -1,8 +1,7 @@
-import { createHash, hkdfSync, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { hash, verify, Algorithm } from "@node-rs/argon2";
-import { CompactEncrypt, compactDecrypt } from "jose";
 import { Secret, TOTP } from "otpauth";
-import { required, uuid } from "@km/foundation";
+import { uuid } from "@km/foundation";
 
 export const problem = {
   400: "Invalid input",
@@ -85,16 +84,6 @@ export function parseToken(value: unknown, kinds: string[]) {
   return { tenant: tenant.toLowerCase(), digest: digest(value), kind };
 }
 
-const key = (purpose: string) =>
-  new Uint8Array(
-    hkdfSync(
-      "sha256",
-      process.env.KM_IDENTITY_KEY || required("PGPASSWORD"),
-      "knowledge-manager",
-      purpose,
-      32,
-    ),
-  );
 export const totp = (encoded: string, email: string) =>
   new TOTP({
     issuer: "KnowledgeManager",
@@ -105,15 +94,4 @@ export const totp = (encoded: string, email: string) =>
     secret: Secret.fromBase32(encoded),
   });
 export const newSecret = () => new Secret({ size: 20 }).base32;
-export async function seal(secret: string, purpose = "identity-totp-v1") {
-  return new CompactEncrypt(Buffer.from(secret))
-    .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-    .encrypt(key(purpose));
-}
-export async function unseal(encoded: string, purpose = "identity-totp-v1") {
-  const result = await compactDecrypt(encoded, key(purpose), {
-    keyManagementAlgorithms: ["dir"],
-    contentEncryptionAlgorithms: ["A256GCM"],
-  });
-  return Buffer.from(result.plaintext).toString();
-}
+export { seal, unseal } from "@km/foundation";

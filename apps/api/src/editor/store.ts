@@ -95,7 +95,7 @@ export class EditorStore {
     await this.require("content.read", key);
     const page = (
       await sql<Page>`select id,space_id,revision,title,content,blocks
-      from km.wiki_pages where tenant_id=${this.tenant} and id=${key} and deleted_batch is null`.execute(
+      from km.wiki_pages where tenant_id=${this.tenant} and id=${key} and deleted_batch is null and source_id is null`.execute(
         this.tx,
       )
     ).rows[0];

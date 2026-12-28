@@ -21,6 +21,7 @@ import {
   knowledge,
   sourceChanged,
   storedSources,
+  withOrigins,
   type PageAccess,
 } from "../knowledge/retrieval.js";
 import {
@@ -170,10 +171,12 @@ export class Chat {
     return {
       ...record.result,
       changed: [...states.values()].includes("changed"),
-      citations: record.result.citations.map((citation) => ({
-        ...citation,
-        changed: sourceChanged(states, citation),
-      })),
+      citations: (await withOrigins(store, record.result.citations)).map(
+        (citation) => ({
+          ...citation,
+          changed: sourceChanged(states, citation),
+        }),
+      ),
     };
   }
 
@@ -1057,17 +1060,24 @@ export class Chat {
       throw new IdentityError(409);
     const { rows } = await sql<{
       space_id: string;
-    }>`select space_id from km.wiki_pages where id=${source} and deleted_batch is null`.execute(
+      source_id: string | null;
+      restricted: boolean;
+    }>`select space_id,source_id,exists(select from km.identity_grants g
+        where (g.tenant_id,g.resource_id)=(p.tenant_id,p.id)) restricted
+      from km.wiki_pages p where id=${source} and deleted_batch is null`.execute(
       store.tx,
     );
     if (!rows[0] || !(await this.authorizedAnswer(store, turn, fresh)))
       throw new IdentityError(404);
+    // A source document has no pages below it, so its draft goes to the space.
+    // That would drop the rules of a document that has its own.
+    if (rows[0].source_id && rows[0].restricted) throw new IdentityError(409);
     const wiki = new Wiki(store.tx, store.tenant, store.actor);
     return wiki.dispatch(
       "POST",
       "/v1/wiki/pages",
       {
-        parentId: source,
+        ...(rows[0].source_id ? {} : { parentId: source }),
         spaceId: rows[0].space_id,
         title: string(body.title, 120),
         classification: "restricted",

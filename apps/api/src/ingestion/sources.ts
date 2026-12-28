@@ -33,7 +33,7 @@ export async function sources(
       provider: string | null;
     }>`select s.id,s.title,s.space_id,s.provider from km.ingest_sources s
        join km.wiki_spaces w on (w.tenant_id,w.id)=(s.tenant_id,s.space_id)
-       where s.revoked_at is null and w.deleted_batch is null
+       where s.revoked_at is null and not s.direct and w.deleted_batch is null
        order by s.title,s.id limit 100`.execute(store.tx);
     const allowed = [];
     for (const row of rows) {
@@ -74,7 +74,9 @@ export async function sources(
   const connection = (
     await sql<Connection>`select s.space_id,s.cursor,s.native_cursor,s.provider,s.credential_version,s.revoked_at,s.runner_id,s.principal_mapping,s.target from km.ingest_sources s
     join km.wiki_spaces w on (w.tenant_id,w.id)=(s.tenant_id,s.space_id)
-    where s.id=${source} and w.deleted_batch is null`.execute(store.tx)
+    where s.id=${source} and not s.direct and w.deleted_batch is null`.execute(
+      store.tx,
+    )
   ).rows[0];
   if (!connection) throw missing();
   await store.require("knowledge.govern", connection.space_id);

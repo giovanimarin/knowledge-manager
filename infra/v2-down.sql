@@ -50,7 +50,9 @@ DROP FUNCTION IF EXISTS km.ingest_freeze_files();
 DROP TABLE IF EXISTS km.ingest_publication_files;
 DROP TRIGGER IF EXISTS ingest_capture ON km.editor_outbox;
 DROP FUNCTION IF EXISTS km.ingest_capture();
+ALTER TABLE IF EXISTS km.wiki_pages DROP COLUMN IF EXISTS source_id;
 DROP TABLE IF EXISTS km.ingest_sync_receipts, km.ingest_objects, km.ingest_sources;
+DROP FUNCTION IF EXISTS km.ingest_register_source();
 DROP TABLE IF EXISTS km.ingest_chunks, km.ingest_generations, km.ingest_vectors, km.ingest_jobs, km.ingest_origin_denials, km.ingest_tenants;
 DROP TABLE IF EXISTS km.editor_outbox, km.editor_publications, km.editor_reviews, km.editor_space_policy, km.editor_versions, km.editor_receipts, km.editor_states;
 DROP TABLE IF EXISTS km.wiki_uploads, km.wiki_settings, km.wiki_tombstones, km.wiki_transfer_jobs, km.wiki_attachments, km.wiki_templates, km.wiki_comments, km.wiki_relations, km.wiki_pages, km.wiki_spaces;
@@ -70,5 +72,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44);
+DELETE FROM km.migrations WHERE version IN (2,44,45);
 COMMIT;

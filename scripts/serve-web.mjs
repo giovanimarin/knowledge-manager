@@ -76,13 +76,16 @@ const server = createServer(async (request, response) => {
           upstreamPath.pathname,
         )
           ? 300000
-          : 15000,
+          : upstreamPath.pathname === "/v1/sources/files"
+            ? 60000
+            : 15000,
       ),
     ]);
-    const limit =
-      /^\/v1\/wiki\/(import-jobs|pages\/[^/]+\/(?:attachments|uploads\/[^/]+))(?:\?|$)/.test(
-        request.url,
-      )
+    const limit = /^\/v1\/sources\/files(?:\?|$)/.test(request.url)
+      ? 20 * 1024 * 1024
+      : /^\/v1\/wiki\/(import-jobs|pages\/[^/]+\/(?:attachments|uploads\/[^/]+))(?:\?|$)/.test(
+            request.url,
+          )
         ? 12 * 1024 * 1024
         : /^\/v1\/ingestion\/sources\/[^/]+\/sync$/.test(request.url)
           ? 2 * 1024 * 1024

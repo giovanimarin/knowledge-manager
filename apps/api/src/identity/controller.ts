@@ -17,6 +17,7 @@ import { evaluateKnowledge } from "../knowledge/evaluation.js";
 import { configureKnowledge } from "../knowledge/config.js";
 import { knowledge } from "../knowledge/retrieval.js";
 import { ingest } from "../ingestion/api.js";
+import { Sources } from "../sources/sources.js";
 import { EditorStore } from "../editor/store.js";
 import { Lifecycle } from "../editor/lifecycle.js";
 import { All, Body, Controller, Inject, Req, Res } from "@nestjs/common";
@@ -236,7 +237,10 @@ export class IdentityController {
       (req.method === "DELETE" &&
         raw !== undefined &&
         pathname.startsWith("/v1/editor/"))
-        ? input(raw)
+        ? // A file arrives as it is, and only its own route receives it.
+          key === "POST /v1/sources/files"
+          ? {}
+          : input(raw)
         : {};
     const address = req.socket.remoteAddress ?? "unknown";
     const auth = req.headers.authorization;
@@ -422,6 +426,28 @@ export class IdentityController {
         true,
         req.method !== "GET",
       );
+    if (/^\/v1\/sources(?:\/|$)/.test(pathname)) {
+      const holder: { sources?: Sources } = {};
+      let committed = false;
+      try {
+        const result = await this.sessions.withActor(
+          auth,
+          (tx, tenant, actor) => {
+            holder.sources = new Sources(new EditorStore(tx, tenant, actor));
+            return holder.sources.dispatch(
+              req.method ?? "",
+              pathname,
+              key === "POST /v1/sources/files" ? raw : body,
+              new URL(req.url ?? "/", "http://localhost").searchParams,
+            );
+          },
+        );
+        committed = true;
+        return result;
+      } finally {
+        await holder.sources?.finish(committed);
+      }
+    }
     if (pathname.startsWith("/v1/editor/"))
       return this.sessions.withActor(auth, (tx, tenant, actor) =>
         new Lifecycle(new EditorStore(tx, tenant, actor)).dispatch(

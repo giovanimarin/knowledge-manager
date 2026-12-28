@@ -99,6 +99,24 @@ por significado, avalia o modelo e só o ativa se ele passar. Perguntas e
 documentos não saem da máquina. `make ai-disable ORG=ID_DA_ORGANIZACAO`
 desliga. Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
 
+## Arquivos e fontes conectadas
+
+Em **Conhecimento → Fontes → Adicionar conhecimento** há três caminhos: enviar arquivo, conectar uma fonte ou escrever na Wiki. O arquivo não vira página da Wiki. O Chat cita o original e abre o arquivo ou o endereço dele.
+
+**Antivírus.** `make setup` e `make start` instalam o ClamAV junto. Ele usa cerca de 1,3 GB de memória, não tem rede e recebe assinaturas novas por um serviço separado. Enquanto não estiver pronto, os arquivos aguardam. `KM_SCANNER=off` deixa de instalá-lo, e nenhum arquivo é aceito como disponível.
+
+**Fontes conectadas.** Ficam desligadas até o operador liberar uma organização:
+
+```sh
+make sources-enable ORG=ID_DA_ORGANIZACAO
+make sources-status
+make sources-disable ORG=ID_DA_ORGANIZACAO
+```
+
+A liberação vale para GitHub e bucket do Google Cloud Storage, só leitura. A única saída para a internet é um serviço com endereços fixos. API e worker continuam sem acesso externo. Repositório privado exige uma chave só de leitura, colada na tela e guardada cifrada. Mudanças são conferidas a cada 15 minutos.
+
+Limites: 20 MB por arquivo, 500 arquivos por fonte, 400 páginas por PDF. O armazenamento padrão é de 50 MB por organização.
+
 ## Modelos locais e diagnóstico
 
 O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM

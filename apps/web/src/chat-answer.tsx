@@ -1,5 +1,12 @@
 import { useEffect, useRef } from "react";
-import { ExternalLink, FileText, ThumbsDown, ThumbsUp } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  FileText,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import { providerNames } from "./sources";
 
 export type Citation = {
   number?: number;
@@ -12,6 +19,7 @@ export type Citation = {
   quotes?: string[];
   section: string[];
   changed?: boolean;
+  origin?: { provider: string; title: string; url: string | null };
 };
 export type Line = { text: string; citation: number };
 export type Answer = {
@@ -67,12 +75,14 @@ export function ChatAnswer({
   onCite,
   onClose,
   onOpenDocument,
+  onOpenOriginal,
 }: {
   answer: Answer;
   opened?: Citation | undefined;
   onCite: (source: Citation) => void;
   onClose: () => void;
   onOpenDocument: (page: string) => void;
+  onOpenOriginal: (page: string, version: string) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   // Only a general complement, which is labeled as such, may lack a source.
@@ -134,6 +144,13 @@ export function ChatAnswer({
                 {source.section.length > 1 && (
                   <small>{source.section.slice(1).join(" › ")}</small>
                 )}
+                {source.origin && (
+                  <small>
+                    {source.origin.provider === "upload"
+                      ? providerNames.upload
+                      : `${providerNames[source.origin.provider] ?? source.origin.provider}: ${source.origin.title}`}
+                  </small>
+                )}
                 <small>{version(source)}</small>
                 {source.changed && (
                   <p className="chat-source-changed">Esta fonte mudou</p>
@@ -141,14 +158,42 @@ export function ChatAnswer({
                 {(source.quotes ?? []).map((quote, position) => (
                   <blockquote key={position}>{quote}</blockquote>
                 ))}
-                {source.pageId && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenDocument(source.pageId!)}
-                  >
-                    <ExternalLink size={14} aria-hidden="true" />{" "}
-                    {source.changed ? "Abrir versão atual" : "Abrir documento"}
-                  </button>
+                {source.origin ? (
+                  source.origin.url ? (
+                    <a
+                      href={source.origin.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={14} aria-hidden="true" /> Abrir
+                      original
+                    </a>
+                  ) : (
+                    source.pageId &&
+                    source.attachmentId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenOriginal(source.pageId!, source.attachmentId!)
+                        }
+                      >
+                        <Download size={14} aria-hidden="true" /> Baixar
+                        original
+                      </button>
+                    )
+                  )
+                ) : (
+                  source.pageId && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocument(source.pageId!)}
+                    >
+                      <ExternalLink size={14} aria-hidden="true" />{" "}
+                      {source.changed
+                        ? "Abrir versão atual"
+                        : "Abrir documento"}
+                    </button>
+                  )
                 )}
               </li>
             ))}

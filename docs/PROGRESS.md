@@ -899,3 +899,50 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - PDF longo, outro idioma e muitos usuários ao mesmo tempo não foram medidos.
 
 **Estado do ambiente.** IA ligada só na organização do proprietário no `km-dev`. As duas organizações de ensaio estão suspensas, com os dados preservados. Próximo passo: aceite do proprietário. A fase 2 não começou.
+
+## Fase 2 — conhecimento de qualquer origem (2026-12-28)
+
+**Aceite.** O proprietário aceitou a fase 1 em 28/12/2026 e autorizou a fase 2.
+
+**Decisões do proprietário.** GitHub com repositórios públicos e privados, só leitura, só na organização dele. Bucket do Google Cloud Storage. Teams fica no radar. Levantamento posterior: o Meet grava transcrições no Google Drive, não em bucket. Ler o Drive é acesso novo e aguarda decisão.
+
+**Como funciona**
+- **Documento de fonte.** É uma linha de `wiki_pages` com `source_id`. Herda permissões, versões e revogação do espaço, e não aparece nem pode ser alterado em nenhuma rota da Wiki ou do editor.
+- **Liberação.** `KM_SOURCE_TENANTS`, lista exata e vazia por padrão, por `make sources-enable`. Enviar arquivo não depende dela.
+- **Antivírus.** ClamAV em serviço sem rede. As assinaturas vêm de outro serviço, que não vê os arquivos. Sem veredito, nada é publicado.
+- **Saída à internet.** `scripts/source-gateway.mjs` conhece só os endereços do GitHub e do Google, não segue redirecionamento e não registra conteúdo nem chave.
+- **Perda de acesso na origem.** Chave recusada, repositório removido, ramificação ausente ou origem grande demais escondem o conteúdo de busca, citação e respostas antigas. O acesso só volta depois de uma leitura de conteúdo bem-sucedida.
+- **Arquivo apagado na origem** é apagado aqui na leitura seguinte.
+- **Espaço com aprovação obrigatória** não recebe fontes diretas, porque nele outra pessoa precisa revisar cada versão.
+- **Citação de página.** Um trecho que cobre várias páginas cita o intervalo, nunca uma página errada.
+- **Permissão por grupo.** Documentos com mesmo lugar, classificação e fonte, sem regra própria, são autorizados uma vez. Ver `decisionGroups` em `identity/policy.ts`.
+
+**Evidências no `km-dev`**
+
+| Verificação | Resultado |
+| --- | --- |
+| Chat sobre PDF enviado, `pgvector/pgvector` e transcrição em `gs://cloud-samples-data/speech` | As três respondidas com o original citado, em 13 a 14 s. Pergunta sem resposta recusada |
+| `scripts/sources-integration.mjs` | Envio, antivírus, página citada, isolamento, restrição por documento, versão nova e exclusão |
+| Origem negada, de volta, esvaziada, chave recusada e desconexão | Conteúdo e respostas antigas escondidos e devolvidos como esperado |
+| `tests/sources.spec.ts` | Da página inicial à resposta, sem abrir a Wiki |
+| 301 arquivos em sequência | 301 aceitos em 10 s |
+| Busca com 604 documentos | De 12,7 s para 1,6 s |
+| Permissão por grupo comparada à individual | 80 comparações com regras variadas, nenhuma diferença |
+| `pnpm verify` | 125 testes, nenhuma falha |
+
+**Defeitos achados nos ensaios e corrigidos**
+- Travas em ordem inversa entre envio e trabalhador recusavam envios simultâneos.
+- O indexador fazia um documento a cada 0,65 s, e um documento longo segurava a fila da organização. Agora segue enquanto há fila e prepara documentos longos em partes de 15 s.
+- O `revisor-isolamento` achou arquivo apagado na origem ainda respondendo, nomes visíveis com restrição no documento e troca de arquivo sem permissão nele. Corrigidos e cobertos pelo ensaio.
+
+- Segunda revisão, sobre permissão por grupo e fila: nenhum vazamento. Três ajustes: falhas não se acumulam entre partes, a limpeza não espera a fila inteira, e uma conexão pausada durante a leitura não publica.
+
+**Não validado**
+- Repositório privado e bucket privado com chaves reais. A troca de chave por acesso foi testada só com respostas simuladas.
+- Transcrição real de reunião em bucket. O arquivo público usado é uma transcrição de fala curta. O formato de reunião (VTT, com quem fala e horário) foi testado por envio.
+- Muitas pessoas ao mesmo tempo e fontes perto de 500 arquivos.
+
+**Limites conhecidos**
+- PDF digitalizado sem texto não é lido. Páginas sem texto ficam de fora, com aviso.
+- Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.
+- Um PDF de 300 páginas cheias leva alguns minutos para ficar disponível.

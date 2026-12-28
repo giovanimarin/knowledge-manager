@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { sql, type RawBuilder } from "kysely";
+import { listedTenants } from "./tenant-list.js";
 // Synthetic integration is enabled only by the disposable smoke deployment.
 const fixtureProviders = new Set([
   "github",
@@ -54,6 +55,18 @@ export function enabledConnectorProviders() {
   return [...fixtureProviders].filter((provider) => connectorEnabled(provider));
 }
 
+// Read-only connections approved by the owner on 2026-12-28, for the
+// organizations the operator lists. Files sent by people need no connection.
+export const listedSourceTenants = listedTenants(process.env.KM_SOURCE_TENANTS);
+export const connectedProviders = ["github", "gcs"] as const;
+export type ConnectedProvider = (typeof connectedProviders)[number];
+
+export const directProviders = (
+  tenant: string,
+  listed: ReadonlySet<string> = listedSourceTenants,
+): string[] =>
+  listed.has(tenant) ? ["upload", ...connectedProviders] : ["upload"];
+
 export function unhomologatedLineage(
   tenant: string,
   resource: string | RawBuilder<unknown>,
@@ -67,10 +80,15 @@ export function unhomologatedLineage(
       select tenant_id,page_id,source_id from km.ingest_origin_acl where tenant_id=${tenant}
       union all
       select tenant_id,page_id,source_id from km.ingest_objects where tenant_id=${tenant}
+      union all
+      select tenant_id,id,source_id from km.wiki_pages where tenant_id=${tenant} and source_id is not null
     )
     select from origins origin join lineage l on l.id=origin.page_id
     left join km.ingest_sources source on (source.tenant_id,source.id)=(origin.tenant_id,origin.source_id)
     where source.id is null or source.revoked_at is not null
-      or not (coalesce(source.provider,'crawler')=any(${enabledConnectorProviders()}::text[]))
+      or (source.direct and (source.access_state<>'ok'
+        or not (source.provider=any(${directProviders(tenant)}::text[]))))
+      or (not source.direct
+        and not (coalesce(source.provider,'crawler')=any(${enabledConnectorProviders()}::text[])))
   )`;
 }
