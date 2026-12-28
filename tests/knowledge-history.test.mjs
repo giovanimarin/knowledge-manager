@@ -8,6 +8,7 @@ import {
 } from "../apps/api/dist/knowledge/changes.js";
 import { rivals } from "../apps/api/dist/knowledge/model.js";
 import { authorizedPipeline } from "../apps/api/dist/knowledge/pipeline.js";
+import { parts } from "../apps/worker/dist/ingestion/versions.js";
 import { visibleAnswer } from "../apps/api/dist/conversation/protocol.js";
 
 const part = (content, section = [], attachment_id = null) => ({
@@ -180,4 +181,35 @@ test("earlier versions read by an answer about history stay on the server", () =
   });
   assert.equal("sources" in visible, false);
   assert.equal(visible.answer[0].at, "2026-12-28T10:00:00Z");
+});
+
+test("a damaged character does not prevent a version from being stored", () => {
+  const [kept] = parts(
+    [{ id: "a", text: "Prazo\ud83d de 10\0 dias." }],
+    new Set(["a"]),
+  );
+  assert.equal(kept.content, "Prazo\ufffd de 10 dias.");
+  assert.equal(kept.attachment_id, "a");
+});
+
+test("each page of a file keeps its own label", () => {
+  assert.deepEqual(
+    parts(
+      [
+        {
+          id: "a",
+          text: "UmDois",
+          marks: [
+            { at: 0, label: ["Página 1"] },
+            { at: 2, label: ["Página 2"] },
+          ],
+        },
+      ],
+      new Set(),
+    ).map(({ section, content }) => [section[0], content]),
+    [
+      ["Página 1", "Um"],
+      ["Página 2", "Dois"],
+    ],
+  );
 });

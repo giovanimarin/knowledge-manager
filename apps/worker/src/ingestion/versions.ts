@@ -8,8 +8,12 @@ type Part = {
   attachment_id: string | null;
 };
 
+// JSON refuses a null character and half of a character pair, which a damaged
+// file may contain.
+const clean = (text: string) => text.toWellFormed().replaceAll("\0", "");
+
 // Whole passages, without the overlap that search needs.
-function parts(blocks: Block[], attachments: Set<string>): Part[] {
+export function parts(blocks: Block[], attachments: Set<string>): Part[] {
   let heading: string[] = [];
   return blocks.flatMap((block) => {
     if (block.kind === "heading") heading = [block.text.trim()];
@@ -23,7 +27,13 @@ function parts(blocks: Block[], attachments: Set<string>): Part[] {
     return starts.flatMap(({ at, label }, index) => {
       const content = symbols.slice(at, starts[index + 1]?.at).join("");
       return content.trim()
-        ? [{ section: marks.length ? label : heading, content, attachment_id }]
+        ? [
+            {
+              section: (marks.length ? label : heading).map(clean),
+              content: clean(content),
+              attachment_id,
+            },
+          ]
         : [];
     });
   });
@@ -93,16 +103,18 @@ export async function recordEarlier(tx: TenantTransaction, tenant: string) {
     });
     if (block) derived.push(block);
   }
-  await recordVersion(
-    tx,
-    tenant,
-    missing.page_id,
-    missing.id,
-    missing.blocks.length
-      ? missing.blocks
-      : [{ id: missing.page_id, text: missing.content }],
-    derived,
-    readable,
-  );
+  const { page_id: page, id, content } = missing;
+  const blocks = missing.blocks.length
+    ? missing.blocks
+    : [{ id: page, text: content }];
+  // One version that cannot be stored must not hold back the others.
+  await sql`savepoint earlier_version`.execute(tx);
+  try {
+    await recordVersion(tx, tenant, page, id, blocks, derived, readable);
+  } catch {
+    await sql`rollback to savepoint earlier_version`.execute(tx);
+    await recordVersion(tx, tenant, page, id, [], [], false);
+  }
+  await sql`release savepoint earlier_version`.execute(tx);
   return true;
 }

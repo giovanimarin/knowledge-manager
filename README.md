@@ -119,6 +119,22 @@ Para as transcrições do Google Meet, conecte a pasta do Drive onde ele as guar
 
 Limites: 20 MB por arquivo, 500 arquivos por fonte, 400 páginas por PDF. O armazenamento padrão é de 50 MB por organização.
 
+## Histórico, documentos substituídos e conflitos
+
+O texto de cada versão publicada fica guardado pelo prazo de retenção do espaço
+(365 dias, se ninguém mudar). Na primeira inicialização depois da atualização,
+o worker lê também as versões anteriores. Uma versão retirada, ou que venceu,
+encerra o histórico: o que havia antes dela deixa de aparecer.
+
+Em "Histórico", na Wiki ou em um arquivo de fonte, quem pode publicar marca o
+documento como substituído ou em conflito com outro. O Chat não responde com
+documento substituído, e a pesquisa mostra a situação dele. Marcar ou resolver
+um conflito exige poder publicar os dois documentos.
+
+O Chat avisa quando duas fontes discordam e responde a perguntas como "o que
+mudou no prazo de reembolso e quando?". O modelo local escolhe quais mudanças
+interessam. Os textos e as datas vêm das versões guardadas.
+
 ## Modelos locais e diagnóstico
 
 O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM
