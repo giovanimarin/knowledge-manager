@@ -19,6 +19,7 @@ import {
   type Dependencies,
 } from "@km/foundation";
 import { extract, ExtractError } from "../ingestion/extract.js";
+import { drive } from "./drive.js";
 import { gcs } from "./gcs.js";
 import { github } from "./github.js";
 import { SourceProblem, type Connected, type Provider } from "./provider.js";
@@ -49,7 +50,11 @@ type Work = Source & {
 const sourceColumns = sql`s.id,s.space_id,s.created_by,s.provider,s.target,s.branch,s.folder,s.credential,
   s.cursor,s.native_cursor,s.access_state,s.credential_version,s.sync_attempts,s.sync_error`;
 
-const providers: Record<string, Provider> = { github: github(), gcs: gcs() };
+const providers: Record<string, Provider> = {
+  github: github(),
+  gcs: gcs(),
+  drive: drive(),
+};
 
 export const running = (tenant: string) =>
   sql`s.direct and s.revoked_at is null and s.provider=any(${directProviders(tenant)}::text[])
@@ -134,20 +139,38 @@ export class SourceWorker {
   async hideUnchecked(tenant: string) {
     await this.dependencies.inTenant(tenant, async (tx) => {
       const { rows } =
-        await sql<Source>`update km.ingest_sources s set access_state='denied'
+        await sql<Source>`select ${sourceColumns} from km.ingest_sources s
         where s.tenant_id=${tenant} and s.direct and s.provider<>'upload' and s.revoked_at is null
-          and s.access_state='ok' and s.synced_at<now()-interval '24 hours'
-          and (s.sync_error='owner_access' or not exists(select from km.memberships m
-            where (m.tenant_id,m.id)=(s.tenant_id,s.created_by) and m.state='active'
-              and (m.guest_until is null or m.guest_until>now())))
-        returning ${sourceColumns}`.execute(tx);
-      for (const source of rows)
+          and s.access_state='ok' and s.synced_at<now()-interval '24 hours' for update skip locked`.execute(
+          tx,
+        );
+      for (const source of rows) {
+        const owner =
+          await sql`select from km.memberships where tenant_id=${tenant} and id=${source.created_by}
+            and state='active' and (guest_until is null or guest_until>now())`.execute(
+            tx,
+          );
+        if (
+          owner.rows.length &&
+          (await mayStillPublish(
+            tx,
+            tenant,
+            source.created_by,
+            source.space_id,
+            true,
+          ))
+        )
+          continue;
+        await sql`update km.ingest_sources set access_state='denied'
+          where tenant_id=${tenant} and id=${source.id}`.execute(tx);
         await this.accessChanged(tx, tenant, source, "denied");
+      }
     });
   }
 
   // Runs one piece of work. Returns false when the tenant has nothing to do.
   async step(tenant: string) {
+    await this.hideUnchecked(tenant);
     const document = await this.claimDocument(tenant);
     if (document) {
       try {
@@ -157,7 +180,6 @@ export class SourceWorker {
       }
       return true;
     }
-    await this.hideUnchecked(tenant);
     const source = await this.claimSource(tenant);
     if (!source) return false;
     try {
@@ -186,7 +208,11 @@ export class SourceWorker {
   private async document(tenant: string, work: Work) {
     if (work.provider !== "upload") await this.requireOwner(tenant, work);
     const key = work.remote_key;
-    const filename = key.split("/").at(-1)!.slice(-180);
+    // The key may be only a code. The title always ends with the file name.
+    const filename = (work.provider === "drive" ? work.title : key)
+      .split("/")
+      .at(-1)!
+      .slice(-180);
     let attachment = work.pending_attachment;
     let bytes: Buffer;
     if (attachment) bytes = await readObject(tenant, attachment);
@@ -430,8 +456,18 @@ export class SourceWorker {
     const listing = await provider.list(
       confirm ? { ...source, cursor: null } : source,
     );
-    if (confirm && listing.files?.[0])
-      await provider.read(source, listing.files[0]);
+    // One file that refuses does not prove that the access is gone.
+    const samples = confirm ? (listing.files ?? []).slice(0, 3) : [];
+    for (const [index, sample] of samples.entries())
+      try {
+        await provider.read(source, sample);
+        break;
+      } catch (error) {
+        // A file above the limit was reached, which is what matters here.
+        if (error instanceof SourceProblem && error.code === "too_large") break;
+        const gone = error instanceof SourceProblem && error.denied;
+        if (gone || index === samples.length - 1) throw error;
+      }
     const removed = await this.dependencies.inTenant(tenant, async (tx) => {
       await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
         tx,
@@ -474,15 +510,16 @@ export class SourceWorker {
           files.push(...stale);
         }
         await sql`insert into km.ingest_objects(tenant_id,source_id,remote_key,version,state,status,title,url,pending_version)
-          select ${tenant},${source.id},f.key,'','direct','processing',right(f.key,160),f.url,f.version
-          from jsonb_to_recordset(${JSON.stringify(changed)}::jsonb) f(key text,version text,url text)
-          on conflict(tenant_id,source_id,remote_key) do update set url=excluded.url,error=null,attempts=0,
+          select ${tenant},${source.id},f.key,'','direct','processing',right(coalesce(f.name,f.key),160),f.url,f.version
+          from jsonb_to_recordset(${JSON.stringify(changed)}::jsonb) f(key text,name text,version text,url text)
+          on conflict(tenant_id,source_id,remote_key) do update set url=excluded.url,title=excluded.title,error=null,attempts=0,
             next_at=now(),changed_at=now(),pending_attachment=null,
             status=case when km.ingest_objects.version=excluded.pending_version then 'ready' else 'processing' end,
             pending_version=case when km.ingest_objects.version=excluded.pending_version then null
               else excluded.pending_version end`.execute(tx);
       }
       await sql`update km.ingest_sources set cursor=${listing.cursor},native_cursor=${listing.identity},
+          title=coalesce(${listing.title ?? null},title),
           synced_at=now(),sync_attempts=0,
           sync_error=case when ${listing.files === null} then nullif(sync_error,${source.sync_error === "nothing_found" ? null : source.sync_error})
             when ${listing.files?.length === 0} then 'nothing_found' end,access_state='ok',

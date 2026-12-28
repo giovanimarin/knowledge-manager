@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { googleAssertion, maxSourceFile } from "@km/foundation";
+import { maxSourceFile } from "@km/foundation";
+import { googleAuthorization } from "./google.js";
 import {
   body,
   gateway,
@@ -24,44 +25,10 @@ function refuse(response: Response): never {
 
 export function gcs(request?: Fetch): Provider {
   const send = gateway(request);
-  const tokens = new Map<string, { value: string; until: number }>();
-
-  async function authorization(source: Connected) {
-    // Without a key, only a bucket that is public can be read.
-    if (!source.credential) return {};
-    const id = createHash("sha256").update(source.credential).digest("hex");
-    let token = tokens.get(id);
-    if (!token || token.until < Date.now()) {
-      let assertion;
-      try {
-        assertion = await googleAssertion(
-          source.credential,
-          "https://www.googleapis.com/auth/devstorage.read_only",
-        );
-      } catch {
-        throw new SourceProblem("key_rejected", true);
-      }
-      const response = await send("/google-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion,
-        }).toString(),
-      });
-      if (response.status === 400 || response.status === 401) {
-        void response.body?.cancel();
-        throw new SourceProblem("key_rejected", true);
-      }
-      if (!response.ok) refuse(response);
-      const { access_token: value } = await json(response, 16384);
-      if (typeof value !== "string") throw new SourceProblem("unavailable");
-      if (tokens.size > 100) tokens.clear();
-      token = { value, until: Date.now() + 30 * 60000 };
-      tokens.set(id, token);
-    }
-    return { Authorization: "Bearer " + token.value };
-  }
+  const authorization = googleAuthorization(
+    send,
+    "https://www.googleapis.com/auth/devstorage.read_only",
+  );
 
   const objects = (source: Connected) =>
     "/gcs/storage/v1/b/" + encodeURIComponent(source.target) + "/o";

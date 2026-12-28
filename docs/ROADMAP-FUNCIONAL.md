@@ -31,7 +31,7 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 **Aceita pelo proprietário em 28/12/2026**, com dois complementos:
 
 - [x] Fonte de quem saiu ou perdeu a permissão sai das respostas depois de 24 horas sem conferir a origem.
-- [ ] Leitura de uma pasta do Google Drive, só leitura, para as transcrições do Google Meet.
+- [x] Leitura de uma pasta do Google Drive, só leitura, para as transcrições do Google Meet. Testada com respostas simuladas; falta a chave do proprietário.
 
 **No radar, sem data:** transcrições do Microsoft Teams, que exigem consentimento do administrador na Microsoft.
 

@@ -187,3 +187,40 @@ test("arquivo e repositório respondem no chat sem ninguém abrir a wiki", async
   await shot("resposta");
   expect(errors).toEqual([]);
 });
+
+test("a pasta do Google Drive é conectada com endereço e chave", async ({
+  page,
+}, info) => {
+  test.skip(!fixture, "Requer fontes conectadas ligadas");
+  test.setTimeout(120000);
+  await signIn(page);
+  await page
+    .getByRole("button", { name: "Página inicial", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Adicionar conhecimento" }).click();
+  const drawer = page.getByRole("dialog", { name: "Adicionar conhecimento" });
+  await drawer.getByRole("button", { name: /Conectar uma fonte/ }).click();
+  await drawer.getByLabel("Google Drive", { exact: true }).check();
+  await expect(drawer.getByLabel(/^Pasta/)).toHaveCount(0);
+  await expect(drawer.getByLabel(/^Chave da conta/)).toHaveAttribute(
+    "required",
+  );
+  await drawer
+    .getByLabel(/^Endereço da pasta/)
+    .fill("https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp");
+  await drawer.getByLabel(/^Chave da conta/).fill("não é uma chave");
+  for (const [width, name] of [
+    [1440, "drive"],
+    [390, "drive-celular"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({
+      path: info.outputPath(name + ".png"),
+      animations: "disabled",
+    });
+  }
+  await drawer.getByRole("button", { name: "Conectar", exact: true }).click();
+  await expect(drawer.getByRole("alert")).toContainText(
+    "Confira o endereço e a chave",
+  );
+});

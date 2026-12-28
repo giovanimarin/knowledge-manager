@@ -110,6 +110,7 @@ export const providerNames: Record<string, string> = {
   upload: "Arquivo enviado",
   github: "GitHub",
   gcs: "Bucket do Google Cloud",
+  drive: "Google Drive",
 };
 
 const accepted =
@@ -129,6 +130,8 @@ const sourceHelp: Record<string, string> = {
     "A origem não foi encontrada ou a chave não permite ler. Confira o nome e, se for privada, troque a chave. O conteúdo fica fora das respostas até o acesso voltar.",
   key_rejected:
     "A chave foi recusada: pode ter vencido ou sido cancelada. Troque a chave. O conteúdo fica fora das respostas até lá.",
+  api_disabled:
+    "A Google Drive API está desligada no projeto da chave. No Google Cloud, abra “APIs e serviços”, ative a Google Drive API e use “Atualizar agora”.",
   moved:
     "A origem mudou de endereço. Desconecte e conecte de novo com o endereço atual.",
   replaced:
@@ -445,18 +448,19 @@ function KeyField({
   ) : (
     <label>
       Chave da conta de serviço (JSON)
-      {required ? "" : ", se o bucket não for público"}
+      {required || provider === "drive" ? "" : ", se o bucket não for público"}
       <textarea
         name="credential"
         rows={4}
         autoComplete="off"
         spellCheck={false}
-        required={required}
+        required={required || provider === "drive"}
       />
       <small>
-        No Google Cloud, use uma conta de serviço com o papel “Leitor de objetos
-        do Storage” só neste bucket e cole o conteúdo do arquivo JSON. Ele fica
-        guardado cifrado e não é mostrado de novo.
+        {provider === "drive"
+          ? "No Google Cloud, ative a Google Drive API e crie uma conta de serviço, sem nenhum papel. No Drive, compartilhe só esta pasta com o e-mail dela, como “Leitor”. Cole aqui o conteúdo do arquivo JSON."
+          : "No Google Cloud, use uma conta de serviço com o papel “Leitor de objetos do Storage” só neste bucket e cole o conteúdo do arquivo JSON."}{" "}
+        Ele fica guardado cifrado e não é mostrado de novo.
       </small>
     </label>
   );
@@ -570,17 +574,33 @@ function Connect({
               <small>Sem preencher, usa a principal.</small>
             </label>
           </>
+        ) : provider === "drive" ? (
+          <label>
+            Endereço da pasta
+            <input
+              name="target"
+              required
+              placeholder="https://drive.google.com/drive/folders/…"
+            />
+            <small>
+              Lê os arquivos desta pasta e das que estão dentro dela, até 500.
+              Para reuniões do Google Meet, use a pasta onde ele guarda as
+              transcrições.
+            </small>
+          </label>
         ) : (
           <label>
             Nome do bucket
             <input name="target" required placeholder="nome-do-bucket" />
           </label>
         )}
-        <label>
-          Pasta (opcional)
-          <input name="folder" placeholder="docs" />
-          <small>Lê só os arquivos desta pasta, até 500.</small>
-        </label>
+        {provider !== "drive" && (
+          <label>
+            Pasta (opcional)
+            <input name="folder" placeholder="docs" />
+            <small>Lê só os arquivos desta pasta, até 500.</small>
+          </label>
+        )}
         <KeyField key={provider} provider={provider} />
         <SpaceField spaces={spaces} value={space} onChange={setSpace} />
         <p>
@@ -770,7 +790,7 @@ function SourceCard({
   const Icon =
     source.provider === "github"
       ? GitBranch
-      : source.provider === "gcs"
+      : ["gcs", "drive"].includes(source.provider)
         ? Cloud
         : FileUp;
   const advice = sourceAdvice(source);
@@ -985,8 +1005,8 @@ export function Sources({
                 <Plug size={20} aria-hidden="true" />
                 <strong>Conectar uma fonte</strong>
                 <span>
-                  Um repositório do GitHub ou um bucket, com atualização
-                  automática.
+                  Um repositório do GitHub, um bucket ou uma pasta do Google
+                  Drive, com atualização automática.
                 </span>
               </button>
               <button type="button" onClick={onWiki}>

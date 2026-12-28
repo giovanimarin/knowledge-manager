@@ -9,6 +9,7 @@ import {
   sourceCredential,
 } from "../packages/foundation/dist/index.js";
 import { destination, gateway } from "../scripts/source-gateway.mjs";
+import { drive } from "../apps/worker/dist/sources/drive.js";
 import { gcs } from "../apps/worker/dist/sources/gcs.js";
 import { github } from "../apps/worker/dist/sources/github.js";
 import { wanted } from "../apps/worker/dist/sources/provider.js";
@@ -61,6 +62,7 @@ test("connections stay closed for organizations the operator did not list", () =
     "upload",
     "github",
     "gcs",
+    "drive",
   ]);
 });
 
@@ -231,6 +233,151 @@ test("a private bucket exchanges the key for a read-only token once", async () =
   );
 });
 
+const driveKey = () => {
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  return JSON.stringify({
+    type: "service_account",
+    client_email: "leitor@example.test",
+    private_key: privateKey,
+  });
+};
+const googleDocument = "application/vnd.google-apps.document";
+const googleFolder = "application/vnd.google-apps.folder";
+const root = "raiz-000001";
+// Answers like the Drive: one folder by itself, then its children by query.
+function driveAnswers(children, more = {}) {
+  const seen = [];
+  const reader = drive(async (address, init) => {
+    const url = new URL(address);
+    seen.push({ url, headers: init.headers });
+    if (url.pathname === "/google-token") {
+      const claims = JSON.parse(
+        Buffer.from(
+          new URLSearchParams(init.body).get("assertion").split(".")[1],
+          "base64url",
+        ),
+      );
+      assert.equal(
+        claims.scope,
+        "https://www.googleapis.com/auth/drive.readonly",
+      );
+      return Response.json({ access_token: "passe" });
+    }
+    assert.equal(init.headers.Authorization, "Bearer passe");
+    if (more.answer) {
+      const answer = more.answer(url);
+      if (answer) return answer;
+    }
+    if (url.pathname === "/drive/drive/v3/files/" + root)
+      return Response.json({ name: "Reuniões", mimeType: googleFolder });
+    const parent = /^'([^']+)' in parents and trashed = false$/.exec(
+      url.searchParams.get("q") ?? "",
+    )?.[1];
+    if (parent)
+      return Response.json({ files: children[parent] ?? [], ...more.listing });
+    return new Response("conteúdo");
+  });
+  return { reader, seen };
+}
+const item = (id, name, extra = {}) => ({
+  id,
+  name,
+  mimeType: "text/plain",
+  size: "4",
+  modifiedTime: "2026-12-28T10:00:00.000Z",
+  capabilities: { canDownload: true },
+  ...extra,
+});
+
+test("a Drive folder lists its subfolders and exports Meet transcripts", async () => {
+  const { reader, seen } = driveAnswers({
+    [root]: [
+      item("doc-0000001", "Reunião 28/12 - Transcrição", {
+        mimeType: googleDocument,
+        size: undefined,
+      }),
+      item("pasta-00001", "2026", { mimeType: googleFolder }),
+      item("video-00001", "gravacao.mp4"),
+      item("preso-00001", "fechado.txt", {
+        capabilities: { canDownload: false },
+      }),
+    ],
+    "pasta-00001": [
+      item("txt-0000001", "nota.txt"),
+      item("txt-0000002", "nota.txt"),
+      item(root, "volta", { mimeType: googleFolder }),
+    ],
+  });
+  const folder = source({ target: root, credential: driveKey() });
+  const listing = await reader.list(folder);
+  assert.equal(listing.title, "Reuniões");
+  assert.equal(listing.skipped, 2);
+  assert.deepEqual(
+    listing.files.map(({ key, name }) => [key, name]),
+    [
+      ["doc-0000001", "Reunião 28-12 - Transcrição.docx"],
+      ["txt-0000001", "2026/nota.txt"],
+      ["txt-0000002", "2026/nota.txt"],
+    ],
+  );
+  assert.equal(
+    listing.files[0].url,
+    "https://drive.google.com/open?id=doc-0000001",
+  );
+  assert.equal(
+    (await reader.list({ ...folder, cursor: listing.cursor })).files,
+    null,
+  );
+  await reader.read(folder, listing.files[0]);
+  assert.match(
+    seen.at(-1).url.href,
+    /files\/doc-0000001\/export\?mimeType=.*wordprocessingml/,
+  );
+  await reader.read(folder, listing.files[1]);
+  assert.match(seen.at(-1).url.href, /files\/txt-0000001\?alt=media/);
+});
+
+test("Drive problems hide the folder only when the access is gone", async () => {
+  const credential = driveKey();
+  const folder = source({ target: root, credential });
+  const refusal = (status, reason) => ({
+    answer: () =>
+      Response.json({ error: { errors: [{ reason }] } }, { status }),
+  });
+  for (const [more, code, denied] of [
+    [refusal(404, "notFound"), "not_found", true],
+    [refusal(403, "insufficientFilePermissions"), "not_found", true],
+    [refusal(403, "accessNotConfigured"), "api_disabled", true],
+    [refusal(403, "userRateLimitExceeded"), "rate_limited", false],
+    [refusal(429, "rateLimitExceeded"), "rate_limited", false],
+    [refusal(500, "backendError"), "unavailable", false],
+    [{ listing: { incompleteSearch: true } }, "unavailable", false],
+  ])
+    await assert.rejects(driveAnswers({}, more).reader.list(folder), {
+      code,
+      denied,
+    });
+  const trashed = {
+    answer: () => Response.json({ mimeType: googleFolder, trashed: true }),
+  };
+  await assert.rejects(driveAnswers({}, trashed).reader.list(folder), {
+    code: "not_found",
+    denied: true,
+  });
+  await assert.rejects(
+    driveAnswers({}, refusal(404, "notFound")).reader.read(folder, {
+      key: "a.txt",
+      version: "txt-0000001:1:file",
+      url: null,
+    }),
+    { code: "unavailable", denied: false },
+  );
+});
+
 test("only text files of the chosen folder are wanted", () => {
   assert.ok(wanted("docs/a.md", 1, "docs"));
   assert.ok(!wanted("docs2/a.md", 1, "docs"));
@@ -256,8 +403,16 @@ test("the gateway knows only fixed addresses", () => {
     "/gcs/storage/v1/b/x",
     "/gcs/storage/v1/b/x/o?userProject=y",
     "/google-token",
+    "/drive/drive/v3/about",
+    "/drive/drive/v3/files/abc/permissions",
+    "/drive/drive/v3/files/abc?fields=id&access_token=x",
   ])
     assert.equal(to(url), null, url);
+  assert.equal(
+    to("/drive/drive/v3/files/abc/export?mimeType=x").url,
+    "https://www.googleapis.com/drive/v3/files/abc/export?mimeType=x",
+  );
+  assert.equal(to("/drive/drive/v3/files", "POST"), null);
   assert.equal(to("/github/repos/a/b", "POST"), null);
   assert.equal(
     to("/google-token", "POST").url,

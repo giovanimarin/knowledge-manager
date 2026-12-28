@@ -957,6 +957,15 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Espaço com aprovação obrigatória continua sem aceitar arquivos nem conexões diretas. Uma conexão pausada só por esse motivo mantém o que já foi lido.
 - Ler o Google Drive está autorizado, para as transcrições do Meet.
 
+**Leitor do Google Drive**
+- Conta de serviço com a pasta compartilhada como leitor. Escopo `drive.readonly`, o menor que lista a pasta e exporta documentos. O leitor só alcança o que foi compartilhado com a conta.
+- Documentos do Google são exportados com os títulos, onde a transcrição do Meet guarda os horários.
+- O arquivo é identificado pelo código do Drive. Nomes mudam e se repetem, e a restrição precisa seguir o arquivo. O `revisor-isolamento` apontou o risco antes do envio.
+- Limite de pedidos e listagem incompleta não contam como perda de acesso nem como arquivo apagado.
+- `scripts/sources-worker-integration.mjs`, também no CI: prazo de 24 horas, volta após leitura confirmada e restrição em arquivo renomeado.
+- No `km-dev`, o caminho chega ao Google, que recusa a chave falsa, e a tela mostra o motivo. **Não validado:** pasta e transcrição reais, por falta de chave.
+- O teste de tela mostrou que o painel lateral não rolava no celular, e o botão "Conectar" ficava inalcançável. Corrigido para todos os painéis.
+
 **Limites conhecidos**
 - PDF digitalizado sem texto não é lido. Páginas sem texto ficam de fora, com aviso.
 - Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.

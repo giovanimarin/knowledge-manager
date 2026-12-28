@@ -341,7 +341,7 @@ sources_enable() {
   sources_save
   resolve_access_context
   compose up -d --wait --no-build sources api worker web
-  echo "Fontes conectadas (GitHub e bucket do Google, só leitura) liberadas para $organization"
+  echo "Fontes conectadas (GitHub, bucket e pasta do Google Drive, só leitura) liberadas para $organization"
 }
 
 sources_disable() {

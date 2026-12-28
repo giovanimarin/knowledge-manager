@@ -8,10 +8,19 @@ export type Connected = {
   cursor: string | null;
   native_cursor: string | null;
 };
-export type RemoteFile = { key: string; version: string; url: string | null };
+export type RemoteFile = {
+  // What identifies the file at the origin, even when it is renamed.
+  key: string;
+  // How people know it. The key is used when there is no other name.
+  name?: string;
+  version: string;
+  url: string | null;
+};
 export type Listing = {
   cursor: string;
   identity: string;
+  // The current name at the origin, when the address is only a code.
+  title?: string;
   // null means that nothing changed since the last reading.
   files: RemoteFile[] | null;
   skipped: number;

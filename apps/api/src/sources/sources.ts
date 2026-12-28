@@ -61,6 +61,9 @@ const retryable = ["failed", "storage_full", "unavailable"];
 const repository =
   /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/;
 
+const driveFolder =
+  /^(?:https:\/\/drive\.google\.com\/(?:drive\/(?:u\/\d+\/)?folders\/|open\?id=))?([A-Za-z0-9_-]{10,100})(?:[?&][^\s]*)?$/;
+
 function folderInput(value: unknown) {
   if (value === undefined || value === null || value === "") return null;
   const folder = string(value, 300).replace(/^\/+|\/+$/g, "");
@@ -91,12 +94,18 @@ function connectionInput(provider: string, body: Record<string, unknown>) {
       throw invalid();
     return { target, branch, folder, credential };
   }
+  if (credential && !googleKey(credential)) throw invalid();
+  if (provider === "drive") {
+    // A shared folder still needs a key: the Drive only answers to someone.
+    const target = driveFolder.exec(string(body.target, 300).trim())?.[1];
+    if (!target || !credential || folder) throw invalid();
+    return { target, branch: null, folder: null, credential };
+  }
   const target = string(body.target, 230)
     .trim()
     .replace(/^gs:\/\//, "")
     .replace(/\/+$/, "");
   if (!/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(target)) throw invalid();
-  if (credential && !googleKey(credential)) throw invalid();
   return { target, branch: null, folder, credential };
 }
 
@@ -501,7 +510,7 @@ export class Sources {
       credential &&
       (await seal(credential, sourceCredential(this.tenant, key)));
     await sql`insert into km.ingest_sources(tenant_id,id,space_id,title,provider,direct,created_by,target,branch,folder,credential,next_sync_at)
-      values(${this.tenant},${key},${space},${target + (folder ? "/" + folder : "")},${provider},true,
+      values(${this.tenant},${key},${space},${provider === "drive" ? "Pasta do Google Drive" : target + (folder ? "/" + folder : "")},${provider},true,
         ${this.store.member},${target},${branch},${folder},${sealed},now())`.execute(
       this.tx,
     );

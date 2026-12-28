@@ -547,7 +547,8 @@
   inset: calc(var(--km-top) + 31px) var(--km-inset) 16px auto;
   inline-size: min(30rem, calc(100vw - 2 * var(--km-inset)));
   max-inline-size: none;
-  max-block-size: none;
+  /* Long forms scroll inside the panel instead of passing the screen. */
+  max-block-size: calc(100dvh - var(--km-top) - 47px);
   box-sizing: border-box;
   margin: 0;
   padding: 17px;

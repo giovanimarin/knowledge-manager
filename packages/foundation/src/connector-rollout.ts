@@ -58,7 +58,7 @@ export function enabledConnectorProviders() {
 // Read-only connections approved by the owner on 2026-12-28, for the
 // organizations the operator lists. Files sent by people need no connection.
 export const listedSourceTenants = listedTenants(process.env.KM_SOURCE_TENANTS);
-export const connectedProviders = ["github", "gcs"] as const;
+export const connectedProviders = ["github", "gcs", "drive"] as const;
 export type ConnectedProvider = (typeof connectedProviders)[number];
 
 export const directProviders = (

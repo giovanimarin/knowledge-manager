@@ -28,6 +28,22 @@ export const routes = [
     key: true,
   },
   {
+    method: "GET",
+    path: /^\/drive(\/drive\/v3\/files(?:\/[A-Za-z0-9_-]+(?:\/export)?)?)$/,
+    origin: "https://www.googleapis.com",
+    query: [
+      "q",
+      "fields",
+      "pageSize",
+      "pageToken",
+      "supportsAllDrives",
+      "includeItemsFromAllDrives",
+      "alt",
+      "mimeType",
+    ],
+    key: true,
+  },
+  {
     method: "POST",
     path: /^\/google(-token)$/,
     origin: "https://oauth2.googleapis.com",
