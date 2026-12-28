@@ -219,7 +219,7 @@ sources_member="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.ar
 db -q -v "tenant=$sources_tenant" -v "member=$sources_member" <<'SQL'
 WITH role AS (
   INSERT INTO km.identity_roles(tenant_id,id,name,actions) VALUES (:'tenant',gen_random_uuid(),'Sources fixture',
-    ARRAY['content.read','content.edit','content.publish','content.acl.manage','knowledge.govern','knowledge.query']) RETURNING id
+    ARRAY['content.read','content.edit','content.approve','content.publish','content.acl.manage','knowledge.govern','knowledge.query']) RETURNING id
 ) INSERT INTO km.identity_grants(tenant_id,id,role_id,member_id,effect) SELECT :'tenant',gen_random_uuid(),id,:'member','allow' FROM role;
 UPDATE km.session_families SET step_until=now()+interval '5 minutes' WHERE tenant_id=:'tenant' AND member_id=:'member' AND revoked_at IS NULL;
 SQL
@@ -230,6 +230,8 @@ node -e '
 ' "$scratch/identity" "$scratch/sources"
 node scripts/sources-integration.mjs "$scratch/sources"
 node scripts/history-integration.mjs "$scratch/sources"
+node scripts/gaps-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
+  exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 node scripts/session-reading-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 compose exec -T -e "KM_SOURCE_TENANTS=$sources_tenant" worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs

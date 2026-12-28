@@ -61,14 +61,16 @@ Decidido pelo proprietário em 28/12/2026: a fase 4 vem antes desta validação.
 - [x] Conhecimento marcado como vigente, substituído ou em conflito. O substituído sai das respostas e pode voltar.
 - [x] Resposta para "o que mudou e quando", com o texto de antes, o de depois e a data.
 
-Evidência na seção "Fase 4" do `PROGRESS.md`. Aguarda o aceite do proprietário.
+Evidência na seção "Fase 4" do `PROGRESS.md`. O proprietário autorizou seguir para a fase 5 em 28/12/2026. A validação dele com documentos próprios continua pendente.
 
 ## Fase 5: lacunas que viram conhecimento
 
-Parte do PKG-13. Só começa com autorização do proprietário.
+Parte do PKG-13. Autorizada pelo proprietário em 28/12/2026.
 
-- [ ] Agrupar perguntas parecidas sem resposta e encaminhar a quem conhece o assunto.
-- [ ] Resposta da pessoa vira rascunho, passa por aprovação e entra na base.
+- [x] Agrupar perguntas parecidas sem resposta e encaminhar a quem conhece o assunto. Em pares de teste separados, 19 de 20 certos e nenhuma pergunta diferente reunida.
+- [x] Resposta da pessoa vira rascunho, passa por aprovação e entra na base.
+
+Evidência na seção "Fase 5" do `PROGRESS.md`. Aguarda o aceite do proprietário.
 
 ## Sempre
 

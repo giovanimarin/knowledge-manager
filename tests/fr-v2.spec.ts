@@ -220,7 +220,7 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
       .getByRole("button", { name: "Lacunas de conhecimento" })
       .click();
     await expect(
-      page.getByText("Indicadores ainda indisponíveis"),
+      page.getByRole("heading", { name: "Esperando resposta" }),
     ).toBeVisible();
     await knowledge.getByText("Avançado", { exact: true }).click();
     await knowledge

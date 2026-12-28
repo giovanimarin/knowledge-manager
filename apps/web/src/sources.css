@@ -140,3 +140,61 @@
   color: var(--km-muted);
   font-weight: 400;
 }
+
+.km-questions,
+.km-questions > section,
+.km-question-form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.km-questions h3 {
+  margin: 0.4rem 0 0;
+}
+
+.km-question small {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--km-muted);
+}
+
+.km-question p,
+.km-question blockquote {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.km-question blockquote {
+  max-block-size: 16rem;
+  overflow: auto;
+  padding-inline-start: 0.8rem;
+  border-inline-start: 3px solid var(--km-line);
+  white-space: pre-wrap;
+}
+
+.km-question details ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.1rem;
+}
+
+.km-question-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.km-question-form label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.km-question-form :is(input, select, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
+.km-question-form button {
+  justify-self: start;
+}

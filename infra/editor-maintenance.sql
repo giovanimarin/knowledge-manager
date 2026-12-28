@@ -15,6 +15,11 @@ INSERT INTO km.editor_outbox(tenant_id,page_id,publication_id,revision,kind,targ
   FROM km.editor_publications p JOIN km.wiki_pages w ON (w.tenant_id,w.id)=(p.tenant_id,p.page_id)
   WHERE p.withdrawn_at IS NULL AND p.review_at<=now() AND w.deleted_batch IS NULL
   AND NOT EXISTS(SELECT FROM km.editor_outbox o WHERE o.tenant_id=p.tenant_id AND o.publication_id=p.id AND o.kind='review.due');
+-- The text goes away, but not who wrote an answer that may need approval again.
+UPDATE km.knowledge_gaps g SET authors=ARRAY(SELECT unnest(g.authors) UNION
+  SELECT v.actor_id FROM km.editor_versions v
+  WHERE (v.tenant_id,v.page_id)=(g.tenant_id,g.page_id) AND v.actor_id IS NOT NULL)
+ WHERE g.page_id IS NOT NULL;
 DELETE FROM km.editor_versions v USING km.wiki_pages p
  WHERE (p.tenant_id,p.id)=(v.tenant_id,v.page_id) AND p.revision<>v.revision
  AND v.saved_at<=now()-coalesce((SELECT retention_days FROM km.editor_space_policy s

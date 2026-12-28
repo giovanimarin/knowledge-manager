@@ -1,3 +1,4 @@
+import { Gaps } from "../gaps/gaps.js";
 import { requiresMfa } from "./auth-config.js";
 import {
   confirmPublicTrial,
@@ -363,6 +364,14 @@ export class IdentityController {
         body,
         new URL(req.url ?? "/", "http://localhost").searchParams,
         req.headers["idempotency-key"],
+      );
+    if (/^\/v1\/gaps(?:\/|$)/.test(pathname))
+      return new Gaps(this.sessions).dispatch(
+        auth,
+        req.method ?? "",
+        pathname,
+        body,
+        new URL(req.url ?? "/", "http://localhost").searchParams,
       );
     if (/^\/v1\/evaluation-runs(?:\/|$)/.test(pathname))
       return this.sessions.withActor(

@@ -1023,13 +1023,14 @@ export class Channels {
             await sql<{
               id: string;
               category: string;
+              about: string | null;
               resource_id: string | null;
               critical: boolean;
               created_at: Date;
               read_at: Date | null;
               available_at: Date;
               cadence: string;
-            }>`select id,category,resource_id,critical,created_at,read_at,available_at,cadence
+            }>`select id,category,substring(event_key from '^(gap-[a-z]+):') about,resource_id,critical,created_at,read_at,available_at,cadence
             from km.channel_notifications where member_id=${member.id}
               and available_at<=clock_timestamp()
               and (not ${digestOnly} or (cadence<>'immediate' and read_at is null))

@@ -381,6 +381,23 @@ export const withStatuses = <T extends { pageId: string }>(
     return status ? { ...entry, status } : entry;
   });
 
+// Documents closest to a question among those the person can read.
+export async function nearestDocuments(
+  store: EditorStore,
+  stillAuthenticated: () => Promise<boolean>,
+  question: string,
+  space: string | null,
+) {
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  const found = await retrieval.retrieve(
+    question,
+    await retrieval.pages(space, null, null),
+    "hybrid",
+  );
+  const pages = rerank(question, found).map(({ page_id }) => page_id);
+  return [...new Set(pages)].slice(0, 5);
+}
+
 // What people decided about the documents of an answer, for whoever reads it.
 export async function documentStatuses(
   store: EditorStore,
