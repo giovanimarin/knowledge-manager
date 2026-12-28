@@ -6,8 +6,11 @@ CREATE TABLE km.ingest_restricted_files (
  provider text NOT NULL,
  target text NOT NULL,
  remote_key text NOT NULL,
- version text NOT NULL,
+ -- Published and pending contents, to recognize the file under another name.
+ versions text[] NOT NULL,
  page_id uuid NOT NULL,
+ -- The document that received the restriction. Only it can lift the record.
+ inherited_by uuid,
  PRIMARY KEY(tenant_id,space_id,provider,target,remote_key),
  FOREIGN KEY(tenant_id,page_id) REFERENCES km.identity_resources(tenant_id,id)
 );

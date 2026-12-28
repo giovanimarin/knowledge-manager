@@ -48,26 +48,44 @@ async function restoreRestrictions(
   source: string,
   page: string,
   file: { key: string; version: string },
+  existing: boolean,
 ) {
   const earlier = (
     await sql<{ page_id: string }>`select r.page_id
       from km.ingest_restricted_files r join km.ingest_sources s on (s.tenant_id,s.space_id,s.provider)
         =(r.tenant_id,r.space_id,r.provider) and lower(coalesce(s.target,''))=r.target
       where r.tenant_id=${tenant} and s.id=${source}
-        and (r.remote_key=${file.key} or r.version=${file.version})`.execute(tx)
+        and r.page_id<>${page}
+        and (${file.version}=any(r.versions) or (r.remote_key=${file.key} and not ${existing}))`.execute(
+      tx,
+    )
   ).rows.map(({ page_id }) => page_id);
   if (!earlier.length) return;
+  await sql`update km.ingest_restricted_files r set inherited_by=${page} from km.ingest_sources s
+    where r.tenant_id=${tenant} and (s.tenant_id,s.space_id,s.provider)=(r.tenant_id,r.space_id,r.provider)
+      and lower(coalesce(s.target,''))=r.target and s.id=${source} and r.remote_key=${file.key}`.execute(
+    tx,
+  );
   await sql`insert into km.identity_grants(tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,
       valid_from,valid_until,purpose,channel,require_step_up)
     select tenant_id,gen_random_uuid(),role_id,member_id,group_id,client_id,${page},effect,
-      valid_from,valid_until,purpose,channel,require_step_up from km.identity_grants
+      valid_from,valid_until,purpose,channel,require_step_up from km.identity_grants g
     where tenant_id=${tenant} and resource_id=any(${earlier}::uuid[]) and effect='deny'
-      and (valid_until is null or valid_until>now())`.execute(tx);
+      and (valid_until is null or valid_until>now())
+      and not exists(select from km.identity_grants own where own.tenant_id=g.tenant_id and own.resource_id=${page}
+        and (own.role_id,own.effect)=(g.role_id,g.effect)
+        and (own.member_id,own.group_id,own.client_id,own.valid_from,own.valid_until,own.purpose,own.channel)
+          is not distinct from (g.member_id,g.group_id,g.client_id,g.valid_from,g.valid_until,g.purpose,g.channel))`.execute(
+    tx,
+  );
   await sql`update km.identity_resources r set classification=strictest.classification
     from (select classification from km.identity_resources
       where tenant_id=${tenant} and (id=any(${earlier}::uuid[]) or id=${page})
       order by array_position(${classifications}::text[],classification) desc limit 1) strictest
     where r.tenant_id=${tenant} and r.id=${page}`.execute(tx);
+  await sql`update km.organizations set policy_epoch=policy_epoch+1 where tenant_id=${tenant}`.execute(
+    tx,
+  );
 }
 
 const classifications = ["public", "internal", "confidential", "restricted"];
@@ -111,8 +129,15 @@ export async function stageDocument(
       values(${tenant},${page},${source.space_id},${file.title},${source.id})`.execute(
       tx,
     );
-    await restoreRestrictions(tx, tenant, source.id, page, file);
   }
+  await restoreRestrictions(
+    tx,
+    tenant,
+    source.id,
+    page,
+    file,
+    !!prior?.page_id,
+  );
   if (prior?.pending_attachment)
     await discard(tx, tenant, prior.pending_attachment);
   await sql`insert into km.wiki_attachments(tenant_id,page_id,id,filename,content_type,object_size,sha256,scan_state,origin_url)
@@ -265,7 +290,8 @@ export async function purgeDocuments(
 ) {
   await lock(tx, tenant);
   await sql`with erased as (
-      select s.tenant_id,s.space_id,s.provider,lower(coalesce(s.target,'')) target,o.remote_key,o.version,o.page_id,
+      select s.tenant_id,s.space_id,s.provider,lower(coalesce(s.target,'')) target,o.remote_key,o.page_id,
+        array_remove(array[nullif(o.version,''),o.pending_version],null) versions,
         exists(select from km.identity_grants g where (g.tenant_id,g.resource_id)=(o.tenant_id,o.page_id) and g.effect='deny')
           or r.classification<>p.classification restricted
       from km.ingest_objects o join km.ingest_sources s on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
@@ -276,10 +302,13 @@ export async function purgeDocuments(
     ), lifted as (
       delete from km.ingest_restricted_files f using erased e where not e.restricted
         and (f.tenant_id,f.space_id,f.provider,f.target,f.remote_key)=(e.tenant_id,e.space_id,e.provider,e.target,e.remote_key)
-    ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,version,page_id)
-      select tenant_id,space_id,provider,target,remote_key,version,page_id from erased where restricted
+        and f.inherited_by=e.page_id
+    ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,versions,page_id)
+      select tenant_id,space_id,provider,target,remote_key,versions,page_id from erased where restricted
       on conflict(tenant_id,space_id,provider,target,remote_key) do update
-        set version=excluded.version,page_id=excluded.page_id`.execute(tx);
+        set versions=excluded.versions,page_id=excluded.page_id,inherited_by=null`.execute(
+    tx,
+  );
   const removed = (
     await sql<{
       page_id: string | null;

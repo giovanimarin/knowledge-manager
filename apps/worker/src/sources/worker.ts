@@ -3,6 +3,7 @@ import {
   directProviders,
   fileDigest,
   finalizeDocument,
+  mayStillPublish,
   purgeDocuments,
   putObject,
   readObject,
@@ -249,8 +250,21 @@ export class SourceWorker {
     }
     if (!content?.text.trim())
       return this.reject(tenant, work, attachment, "error", "no_text");
-    const published = await this.dependencies.inTenant(tenant, (tx) =>
-      finalizeDocument(
+    const published = await this.dependencies.inTenant(tenant, async (tx) => {
+      if (work.provider === "upload") {
+        const sent = (
+          await sql<{ page_id: string; sender: string }>`select page_id,
+              coalesce(sent_by,${work.created_by}) sender from km.ingest_objects
+            where tenant_id=${tenant} and source_id=${work.id} and remote_key=${key}
+              and pending_attachment=${attachment}`.execute(tx)
+        ).rows[0];
+        if (
+          !sent ||
+          !(await mayStillPublish(tx, tenant, sent.sender, sent.page_id))
+        )
+          return false;
+      }
+      return finalizeDocument(
         tx,
         tenant,
         work,
@@ -258,8 +272,8 @@ export class SourceWorker {
         attachment,
         content.unread,
         publishable(tenant),
-      ),
-    );
+      );
+    });
     if (!published && work.provider === "upload")
       await this.reject(tenant, work, attachment, "error", "not_allowed");
   }

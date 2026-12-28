@@ -941,6 +941,10 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Revisão automática do commit: cinco pontos médios corrigidos. Restrição de documento some com o arquivo e agora volta com ele (migração 46). Aprovação e saída de quem enviou são reconferidas ao publicar. Assumir uma conexão pede segundo fator. Apagar fonte ou espaço respeita regra que nega acesso a um documento.
 - A busca recalculava as palavras de cada trecho e passava do limite de 1,5 s do banco com a máquina ocupada (erro 503). As palavras agora ficam guardadas, e a relevância só é calculada quando há correspondência.
 
+- Defeito anterior à fase 2: suspender uma organização apagava o índice dela, e religar não o refazia. Agora o índice fica guardado, sem nada pesquisável enquanto suspensa.
+- O CI com leitor de imagens mostrou que uma página ilegível ficava de fora sem aviso. Agora ela é contada.
+- A regra de permissão é a mesma na API e no worker (`policy-effects.ts`). Quem enviou precisa ainda poder publicar no momento em que o arquivo fica pronto.
+
 **Não validado**
 - Repositório privado e bucket privado com chaves reais. A troca de chave por acesso foi testada só com respostas simuladas.
 - Transcrição real de reunião em bucket. O arquivo público usado é uma transcrição de fala curta. O formato de reunião (VTT, com quem fala e horário) foi testado por envio.

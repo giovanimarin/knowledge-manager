@@ -190,7 +190,8 @@ async function pdfWithOcr(bytes: Buffer) {
     throw new Error("Invalid PDF OCR response");
   for (const [index, page] of missing.entries())
     pages[page - 1] = result.pages[index] as string;
-  return { pages, unread: 0 };
+  // A page the character reader could not read is still reported.
+  return { pages, unread: pages.filter((text) => !text.trim()).length };
 }
 
 export type Extracted = Block & { unread: number };

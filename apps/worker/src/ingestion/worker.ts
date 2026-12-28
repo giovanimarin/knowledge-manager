@@ -175,6 +175,13 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         )
       ).rows[0];
       if (!lock?.locked) return;
+      // A suspended organization answers nothing, but keeps its index for when it
+      // returns. Its pending work waits until then.
+      const active =
+        await sql`select from km.organizations where tenant_id=${tenant} and state='active'`.execute(
+          tx,
+        );
+      if (!active.rows.length) return;
       const job = (
         await sql<Job>`select id,page_id,publication_id,kind from km.ingest_jobs
         where status='queued' and next_at<=now() order by (kind='withdrawn') desc,next_at,id limit 1`.execute(
