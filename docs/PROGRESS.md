@@ -883,12 +883,19 @@ Decisão do proprietário: usar o Ollama já instalado na máquina, e não um co
 | Controle 1 | 13/14 (92,9%) | 13/14 (92,9%) | 12/16 | Não atingida |
 | **3ª, 30 perguntas** | **16/16 (100%)** | **12/12 (100%)** | 14/18 | **Atingida** |
 | Controle 2 | 14/15 (93,3%) | 14/14 (100%) | 13/16 | Citações abaixo |
+| 4ª, repetição de estabilidade | 16/16 (100%) | 11/12 (91,7%) | 14/18 | Atingida |
+| 5ª, código final | 16/16 (100%) | 12/12 (100%) | 14/18 | Atingida |
 
-As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados e casos genéricos. Cada conjunto de controle foi escrito antes das correções que mediu. Tempo por resposta: mediana de 12,5 s e máximo de 26,9 s nesta máquina.
+As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados e casos genéricos. Cada conjunto de controle foi escrito antes das correções que mediu. Tempo por resposta: mediana entre 10 e 13,5 s e máximo de 26,9 s nesta máquina.
+
+**Erro encontrado na repetição.** Uma pergunta da 4ª medição terminou em erro. O segundo fator vale 10 minutos e, quando vencia no meio de uma resposta, o turno falhava. Reproduzido, corrigido com uma nova tentativa que autoriza tudo outra vez, e confirmado na 5ª. Falhas do chat agora registram a causa, sem conteúdo. Ainda sem teste automático próprio.
 
 **Isolamento.** `node scripts/answer-evaluation.mjs isolate` passou nos 12 pontos com duas organizações reais do `km-dev`. O `revisor-isolamento` encontrou que uma organização fora da lista podia pedir o índice semântico local. Corrigido e coberto por teste.
 
 **Limites conhecidos**
 - Cerca de uma em cada cinco perguntas com resposta ainda é recusada.
 - Três afirmações por resposta aumentam o risco de misturar regras, como no caso E07.
-- Perfis de resposta e PDF longo, outro idioma e muitos usuários ao mesmo tempo não foram medidos.
+- As respostas variam um pouco entre execuções. A variação vista foi para mais recusas.
+- PDF longo, outro idioma e muitos usuários ao mesmo tempo não foram medidos.
+
+**Estado do ambiente.** IA ligada só na organização do proprietário no `km-dev`. As duas organizações de ensaio estão suspensas, com os dados preservados. Próximo passo: aceite do proprietário. A fase 2 não começou.

@@ -704,8 +704,8 @@ export class Chat {
         );
       }).catch(() => {});
     }, 10000);
-    try {
-      await this.withStore(auth, async (store, fresh) => {
+    const answer = () =>
+      this.withStore(auth, async (store, fresh) => {
         const row = await this.turn(store, key);
         const labels = (
           await sql<{
@@ -803,7 +803,25 @@ export class Chat {
           store.tx,
         );
       });
-    } catch {
+    try {
+      await answer().catch((error) => {
+        // A step-up that expires during a slow answer changes the principal, so
+        // the attempt is discarded. A new one authorizes everything again, and a
+        // revoked session is refused right away.
+        if (error instanceof IdentityError && error.status === 401)
+          return answer();
+        throw error;
+      });
+    } catch (error) {
+      // The cause is logged without the question, the answer or any message.
+      console.error(
+        JSON.stringify({
+          service: "api",
+          event: "chat_turn_failed",
+          reason: error instanceof Error ? error.name : "unknown",
+          status: error instanceof IdentityError ? error.status : null,
+        }),
+      );
       await this.withStore(auth, async (store) => {
         await this.turn(store, key);
         await sql`update km.conversation_turns set state='error',fence=null where id=${key} and fence=${fence} and state='running'`.execute(

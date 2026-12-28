@@ -92,11 +92,12 @@ export function createBridge({ endpoint, ...models }) {
           AbortSignal.timeout(operation.timeout),
         ]),
       });
-      const output = await result.text();
       if (!result.ok) throw new Error("Ollama " + result.status);
+      // The token history of the model is large and nobody uses it.
+      const { context: _context, ...output } = await result.json();
       response
         .writeHead(200, { "Content-Type": "application/json" })
-        .end(output);
+        .end(JSON.stringify(output));
     } catch (error) {
       // Questions and documents never reach the log.
       if (!closed.signal.aborted)

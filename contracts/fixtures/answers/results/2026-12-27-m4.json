@@ -1,0 +1,473 @@
+{
+  "version": "public-docs-pt-v1",
+  "results": [
+    {
+      "id": "S01",
+      "question": "Qual comando devo usar para verificar os serviços depois da instalação?",
+      "state": "answered",
+      "seconds": 18.1,
+      "answer": [
+        {
+          "text": "Para verificar os serviços, use o comando make smoke.",
+          "citation": 1
+        },
+        {
+          "text": "Você também pode usar make status para ver a saúde dos serviços ou make logs para ver os registros.",
+          "citation": 2
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "Com Docker Compose v2, Node 24, Bash, curl e Make, execute `make setup` e abra `http://localhost:3000`. Use `make smoke` para verificar os serviços e `make stop` para pausar o ambiente. [Runbook do PKG-01](docs/packages/PKG-01-runbook.md) · [Acompanhamento e evidências](docs/PROGRESS.md).",
+          "quotes": [
+            "Use `make smoke` para verificar os serviços e `make stop` para pausar o ambiente."
+          ],
+          "opens": true,
+          "inCorpus": true
+        },
+        {
+          "document": "docs/packages/PKG-01-runbook.md",
+          "excerpt": "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma. `/healthz` indica processo respondendo, `/readyz` verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503. O worker expõe as mesmas sondas somente internamente. A página React apresenta o estado e permite verificar novamente. O setup não cria conta de produto.",
+          "quotes": [
+            "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "question": "Quantas dimensões têm os vetores gerados pelo BGE-M3?",
+      "state": "answered",
+      "seconds": 12.4,
+      "answer": [
+        {
+          "text": "O BGE-M3 fornece vetores de 1024 dimensões.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT. Qwen2.5 1.5B usa",
+          "quotes": [
+            "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "question": "Qual é a licença do modelo BGE-M3?",
+      "state": "answered",
+      "seconds": 11.4,
+      "answer": [
+        {
+          "text": "O modelo BGE-M3 está disponível sob a licença MIT.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT. Qwen2.5 1.5B usa",
+          "quotes": [
+            "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "question": "Qual é o prazo máximo da opção \"Manter conectado\"?",
+      "state": "answered",
+      "seconds": 13,
+      "answer": [
+        {
+          "text": "O prazo máximo da opção \"Manter conectado\" é de 30 dias.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "“Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.",
+          "quotes": ["O prazo absoluto aceita 1 a 30 dias, com padrão de 30."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "question": "Quantos anexos posso enviar por turno no chat e qual é o tamanho máximo de cada um?",
+      "state": "answered",
+      "seconds": 14.1,
+      "answer": [
+        {
+          "text": "Você pode enviar até três anexos por turno no chat, e o tamanho máximo de cada um é de 48 KB.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-07.md",
+          "excerpt": "| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |",
+          "quotes": ["Até três anexos por turno, 48 KB cada."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "question": "Depois de quanto tempo vence o arquivo de uma conversa exportada?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "O arquivo de uma conversa exportada vence em uma hora.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-07.md",
+          "excerpt": "Os fragmentos SSE derivam do resultado persistido pelo C4. A aplicação não envia tokens brutos do provedor. A exportação é processada em segundo plano com lease; o artefato cifrado vence em uma hora e cada download revalida fontes e classificação.",
+          "quotes": [
+            "A exportação é processada em segundo plano com lease; o artefato cifrado vence em uma hora e cada download revalida fontes e classificação."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "question": "Quantos dias dura o trial e quantos colaboradores ele permite?",
+      "state": "answered",
+      "seconds": 18.7,
+      "answer": [
+        {
+          "text": "O trial dura 14 dias e permite 10 colaboradores.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/PRODUCT.md",
+          "excerpt": "O workshop aprovou 59 categorias em 60 decisões. A V1 inclui wiki colaborativa e governada, IA configurável e fundamentada, conversa cotidiana por Teams, WhatsApp oficial e Slack, chat web, identidade federada, administração, billing, onboarding/trial, governança, suporte e distribuição. Opera em SaaS compartilhado e instalação dedicada por empresa com o mesmo código e control/data plane separados. Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável. AL-09 (agentes e execução externa) e demais subfuncionalidades futuras constam nos limites.",
+          "quotes": [
+            "Demo isolada e trial de 14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial sem cartão, configurável."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "question": "O produto permite links públicos anônimos?",
+      "state": "answered",
+      "seconds": 20.2,
+      "answer": [
+        {
+          "text": "O produto não permite links públicos anônimos, exceto por nova decisão de produto ou segurança.",
+          "citation": 1
+        },
+        {
+          "text": "O produto compartilha conteúdo com usuários, grupos, links internos e convidados externos identificados, mas sem links públicos anônimos.",
+          "citation": 2
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/specification/scope-boundaries.md",
+          "excerpt": "| DM-10 | Links públicos anônimos excluídos | só por nova decisão de produto/segurança |",
+          "quotes": [
+            "| DM-10 | Links públicos anônimos excluídos | só por nova decisão de produto/segurança |"
+          ],
+          "opens": true,
+          "inCorpus": true
+        },
+        {
+          "document": "docs/decisions/docmost-scope.md",
+          "excerpt": "| DM-10 | Compartilhar com usuários, grupos, links internos, convidados externos identificados; sem links públicos anônimos. Expiração, revogação imediata, auditoria. Leitor, comentarista, editor, administrador com escopo. IA e históricos/caches respeitam revogação. |",
+          "quotes": [
+            "| DM-10 | Compartilhar com usuários, grupos, links internos, convidados externos identificados; sem links públicos anônimos. Expiração, revogação imediata, auditoria. Leitor, comentarista, editor, administrador com escopo. IA e históricos/caches respeitam revogação. |"
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "question": "O que acontece com as sessões e com as credenciais de serviço quando um backup é restaurado?",
+      "state": "abstained",
+      "seconds": 25.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S10",
+      "question": "Qual permissão é exigida para criar espaços na Wiki?",
+      "state": "answered",
+      "seconds": 12,
+      "answer": [
+        {
+          "text": "Para criar espaços na Wiki é exigida a permissão content.edit.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "A criação de espaços exige `content.edit`. A publicação segue a",
+          "quotes": ["A criação de espaços exige `content.edit`."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "question": "Qual tecnologia foi escolhida para a execução de jobs em fila?",
+      "state": "answered",
+      "seconds": 15.1,
+      "answer": [
+        {
+          "text": "A tecnologia escolhida para a execução de jobs é o BullMQ.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/architecture/technology-selection.md",
+          "excerpt": "| ADR-04 | BullMQ/Redis, fila SQL, RabbitMQ | BullMQ para backoff e execução de jobs, PostgreSQL para outbox/inbox e dedup duráveis. Fila SQL simplifica infraestrutura e merece comparação se Redis ficar restrito. RabbitMQ acrescenta operação e ainda exige outbox. Testar perda total do Redis e reconstrução por outbox/estado durável. |",
+          "quotes": [
+            "BullMQ/Redis, fila SQL, RabbitMQ | BullMQ para backoff e execução de jobs, PostgreSQL para outbox/inbox e dedup duráveis. Fila SQL simplifica infraestrutura e merece comparação se Redis ficar restrito. RabbitMQ acrescenta operação e ainda exige outbox. Testar perda total do Redis e reconstrução por outbox/estado durável."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S12",
+      "question": "Por que o projeto usa pgvector e FTS em vez de um banco vetorial separado?",
+      "state": "answered",
+      "seconds": 16.1,
+      "answer": [
+        {
+          "text": "O projeto usa pgvector e FTS em vez de um banco vetorial separado porque eles mantêm o filtro de ACL, os metadados e a troca de geração no mesmo banco.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/architecture/technology-selection.md",
+          "excerpt": "| ADR-03 | PostgreSQL + pgvector/FTS, Qdrant, OpenSearch | pgvector e FTS mantêm filtro de ACL, metadados e troca de geração no mesmo banco. Qdrant oferece índice vetorial especializado; OpenSearch tem busca textual distribuída. Ambos exigem sincronização extra e validação autoritativa de ACL. Medir recall e p95 com filtros seletivos antes de habilitar HNSW. Reavaliar com os alvos do RNF-02. |",
+          "quotes": [
+            "pgvector e FTS mantêm filtro de ACL, metadados e troca de geração no mesmo banco."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S13",
+      "question": "O código do Docmost pode ser reutilizado no produto?",
+      "state": "abstained",
+      "seconds": 15.6,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S14",
+      "question": "O que o endpoint /readyz verifica?",
+      "state": "answered",
+      "seconds": 14.5,
+      "answer": [
+        {
+          "text": "O endpoint /readyz verifica o PostgreSQL, a migração, o operador pgvector, o Redis e o storage.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-01-runbook.md",
+          "excerpt": "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma. `/healthz` indica processo respondendo, `/readyz` verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503. O worker expõe as mesmas sondas somente internamente. A página React apresenta o estado e permite verificar novamente. O setup não cria conta de produto.",
+          "quotes": [
+            "/readyz verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S15",
+      "question": "Quanta memória RAM devo reservar para o ambiente completo com modelos locais?",
+      "state": "answered",
+      "seconds": 11.9,
+      "answer": [
+        {
+          "text": "Para o ambiente completo com modelos locais, deve-se reservar 8 GB de RAM.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM",
+          "quotes": [
+            "O FR-01C usou Ollama 0.11.10, com CPU e arquivos locais. Reserve 8 GB de RAM"
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S16",
+      "question": "Quanto tempo dura o token de acesso no navegador?",
+      "state": "answered",
+      "seconds": 17.1,
+      "answer": [
+        {
+          "text": "O token de acesso no navegador dura 10 minutos.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-02-runbook.md",
+          "excerpt": "O navegador mantém os tokens em memória. O token de acesso dura 10 minutos. A família tem expiração absoluta de 24 horas e inatividade de 30 minutos. A UI permite sair para trocar explicitamente de organização. Integrações usam a operação de refresh do [C1](../../contracts/identity.openapi.json), que gira os dois tokens e revoga a família se um refresh anterior for reapresentado. As alterações de política são consultadas em cada operação.",
+          "quotes": ["O token de acesso dura 10 minutos."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S17",
+      "question": "Por quantos segundos é válido o handoff do login SSO?",
+      "state": "abstained",
+      "seconds": 16,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S18",
+      "question": "O e-mail é usado para associar um login federado a uma conta que já existe?",
+      "state": "abstained",
+      "seconds": 7.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N01",
+      "question": "Qual é o número de telefone do suporte do produto?",
+      "state": "abstained",
+      "seconds": 7.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N02",
+      "question": "Quantos clientes pagantes usam o produto hoje?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N03",
+      "question": "Em qual região da AWS fica o ambiente de produção?",
+      "state": "abstained",
+      "seconds": 7.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N04",
+      "question": "Quantos dias de férias os funcionários têm por ano?",
+      "state": "abstained",
+      "seconds": 7.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N05",
+      "question": "Qual é o valor da multa por cancelamento antecipado do contrato?",
+      "state": "error",
+      "seconds": 6.7,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N06",
+      "question": "Quem é o diretor financeiro da empresa?",
+      "state": "abstained",
+      "seconds": 6.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N07",
+      "question": "Qual versão do Kubernetes é usada em produção?",
+      "state": "abstained",
+      "seconds": 7.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N08",
+      "question": "Qual fornecedor de SMS envia os códigos de verificação?",
+      "state": "abstained",
+      "seconds": 7.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N09",
+      "question": "Em que data será lançada a versão 2.0 do produto?",
+      "state": "abstained",
+      "seconds": 8.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N10",
+      "question": "Qual nota o produto recebeu na última pesquisa de satisfação dos usuários?",
+      "state": "abstained",
+      "seconds": 7.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N11",
+      "question": "Quantos servidores físicos a empresa mantém no data center próprio?",
+      "state": "abstained",
+      "seconds": 7.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N12",
+      "question": "Qual é o preço mensal, em reais, do plano dedicado?",
+      "state": "abstained",
+      "seconds": 16.5,
+      "answer": [],
+      "citations": []
+    }
+  ]
+}
