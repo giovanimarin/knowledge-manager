@@ -296,6 +296,22 @@ export type SourceRef = {
 
 const sourceKey = (source: SourceRef) => source.publicationId + ":" + source.id;
 
+export type PageAccess = { epoch?: string; pages: Map<string, boolean> };
+
+// Repeats the decisions of a whole reading before it leaves the server.
+export async function accessUnchanged(
+  store: EditorStore,
+  stillAuthenticated: () => Promise<boolean>,
+  access: PageAccess,
+) {
+  const retrieval = new Retrieval(store, stillAuthenticated);
+  for (const [page, allowed] of access.pages)
+    if (allowed && !(await retrieval.allows(page))) return false;
+  return (
+    access.epoch === undefined || access.epoch === (await retrieval.epoch())
+  );
+}
+
 // Tells which stored sources are still current and which were replaced by a
 // newer version. Returns null when any of them is withdrawn, expired, blocked
 // or out of reach, because the stored answer must then stay hidden.
@@ -303,14 +319,18 @@ export async function storedSources(
   store: EditorStore,
   stillAuthenticated: () => Promise<boolean>,
   sources: SourceRef[],
-  access = new Map<string, boolean>(),
+  access: PageAccess = { pages: new Map() },
 ) {
   const retrieval = new Retrieval(store, stillAuthenticated);
   const epoch = await retrieval.epoch();
   if (!epoch) return null;
+  // A decision is only reused under the policy that produced it.
+  if (access.epoch !== epoch) access.pages.clear();
+  access.epoch = epoch;
   for (const { pageId } of sources) {
-    if (!access.has(pageId)) access.set(pageId, await retrieval.allows(pageId));
-    if (!access.get(pageId)) return null;
+    if (!access.pages.has(pageId))
+      access.pages.set(pageId, await retrieval.allows(pageId));
+    if (!access.pages.get(pageId)) return null;
   }
   const states = new Map<string, "current" | "changed">();
   if (!sources.length) return states;
@@ -320,8 +340,10 @@ export async function storedSources(
       publication_id: publicationId,
       id,
       attachment_id: attachmentId ?? null,
+      // Older records do not say whether the source came from a file.
+      origin_known: attachmentId !== undefined,
     })),
-  )}::jsonb) as e(page_id uuid,publication_id uuid,id text,attachment_id uuid)`;
+  )}::jsonb) as e(page_id uuid,publication_id uuid,id text,attachment_id uuid,origin_known boolean)`;
   const { rows } = await sql<{
     publication_id: string;
     id: string;
@@ -330,7 +352,7 @@ export async function storedSources(
   }>`select e.publication_id,e.id,
     exists(select 1 ${chunks} where g.tenant_id=${store.tenant}
       and (c.id,c.page_id,g.publication_id)=(e.id,e.page_id,e.publication_id) and ${clean}) as current,
-    (not ${unhomologatedLineage(store.tenant, sql`e.page_id`)}
+    (e.origin_known and not ${unhomologatedLineage(store.tenant, sql`e.page_id`)}
       and not exists(select from km.ingest_origin_denials d
         where (d.tenant_id,d.page_id)=(${store.tenant}::uuid,e.page_id))
       and exists(select from km.wiki_pages w
@@ -341,6 +363,7 @@ export async function storedSources(
         with recursive versions as (
           select p.id,p.withdrawn_at,p.expires_at,0 as steps from km.editor_publications p
           where (p.tenant_id,p.page_id,p.id)=(${store.tenant}::uuid,e.page_id,e.publication_id)
+            and (p.expires_at is null or p.expires_at>statement_timestamp())
           union
           select n.id,n.withdrawn_at,n.expires_at,v.steps+1 from versions v
           join km.editor_publications n on n.tenant_id=${store.tenant}

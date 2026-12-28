@@ -13,7 +13,12 @@ export type Citation = {
   changed?: boolean;
 };
 export type Line = { text: string; citation: number };
-export type Answer = { state: string; answer: Line[]; citations: Citation[] };
+export type Answer = {
+  state: string;
+  answer: Line[];
+  citations: Citation[];
+  changed?: boolean;
+};
 
 const headings: Record<string, string> = {
   general: "Complemento geral",
@@ -40,7 +45,6 @@ export function ChatAnswer({
   onClose: () => void;
   onOpenDocument: (page: string) => void;
 }) {
-  const changed = answer.citations.some((source) => source.changed);
   return (
     <div
       className={answer.citations.length ? "chat-answer" : "chat-answer-plain"}
@@ -53,10 +57,10 @@ export function ChatAnswer({
             Tente outras palavras ou avalie a resposta para registrar a lacuna.
           </p>
         )}
-        {changed && (
+        {answer.changed && (
           <p className="chat-source-changed">
-            Esta resposta usou uma versão anterior. Pergunte de novo para usar a
-            versão atual.
+            Um documento lido para esta resposta mudou. Pergunte de novo para
+            usar a versão atual.
           </p>
         )}
         {answer.answer.map((line, index) => {

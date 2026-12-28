@@ -121,3 +121,15 @@ test("the bridge forwards only configured models and the two operations", async 
     assert.ok([400, 404].includes(await send(path, body, method)), path);
   assert.equal(received.length, 2);
 });
+
+test("the bridge serves search only to listed organizations", async () => {
+  const { embeddingReleased } =
+    await import("../packages/foundation/dist/index.js");
+  const listed = new Set(["listed"]);
+  const bridge = "/km-ai/ollama.sock";
+  assert.equal(embeddingReleased("listed", listed, bridge, false), true);
+  assert.equal(embeddingReleased("other", listed, bridge, false), false);
+  assert.equal(embeddingReleased("other", new Set(), bridge, false), false);
+  // An endpoint configured by the operator outside the bridge is unaffected.
+  assert.equal(embeddingReleased("other", new Set(), undefined, false), true);
+});

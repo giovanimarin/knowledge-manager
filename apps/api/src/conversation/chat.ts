@@ -17,9 +17,11 @@ import { modelBudget } from "../knowledge/admission.js";
 import { importItem, measuredPdf, pdf } from "../wiki/conversions.js";
 import { Wiki } from "../wiki/wiki.js";
 import {
+  accessUnchanged,
   knowledge,
   sourceChanged,
   storedSources,
+  type PageAccess,
 } from "../knowledge/retrieval.js";
 import {
   answerSources,
@@ -115,7 +117,7 @@ export class Chat {
     record: Turn,
     fresh: AuthCheck,
     // Reading an old answer accepts a replaced source. Sharing it does not.
-    reading?: Map<string, boolean>,
+    reading?: PageAccess,
   ) {
     if (!(await fresh()) || record.state !== "completed" || !record.result)
       return null;
@@ -167,6 +169,7 @@ export class Chat {
       return null;
     return {
       ...record.result,
+      changed: [...states.values()].includes("changed"),
       citations: record.result.citations.map((citation) => ({
         ...citation,
         changed: sourceChanged(states, citation),
@@ -374,7 +377,7 @@ export class Chat {
           const previous = rows.length > 40 ? rows[39]!.id : null;
           if (previous) rows.pop();
           const turns = [];
-          const access = new Map<string, boolean>();
+          const access: PageAccess = { pages: new Map() };
           for (const turn of rows.reverse()) {
             const answer = await this.authorizedAnswer(
               store,
@@ -396,6 +399,12 @@ export class Chat {
               answer: answer && visibleAnswer(answer),
             });
           }
+          if (!(await accessUnchanged(store, fresh, access)))
+            for (const turn of turns)
+              if (turn.answer) {
+                turn.answer = null;
+                turn.state = "unavailable";
+              }
           return { ...detail, turns, previous };
         }
         if (method === "PATCH" && !route[2]) {
@@ -833,7 +842,9 @@ export class Chat {
           const current = await this.turn(store, turn);
           const answer =
             current.state === "completed"
-              ? await this.authorizedAnswer(store, current, fresh, new Map())
+              ? await this.authorizedAnswer(store, current, fresh, {
+                  pages: new Map(),
+                })
               : null;
           return { state: current.state, answer };
         });

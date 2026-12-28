@@ -11,7 +11,7 @@ export async function backfill(
   tenant: string,
   profile: Profile,
 ) {
-  const embedding = selectEmbedding(profile);
+  const embedding = selectEmbedding(profile, tenant);
   const pending = (
     await sql<{ digest: string; content: string }>`
     select distinct on (c.digest) c.digest,c.content

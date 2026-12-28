@@ -369,6 +369,13 @@ export async function configureKnowledge(
       throw new IdentityError(409);
     // The draft may have changed while the model was answering.
     await store.lock();
+    if (
+      !(await stillAuthenticated()) ||
+      !(await store.canGovern(
+        revision.scope === "space" ? revision.scope_key : null,
+      ))
+    )
+      throw new IdentityError(403);
     const validated =
       await sql`update ${table} set state='validated' where id=${operated} and state='draft'
         and (model,provider,settings)=(${revision.model},${revision.provider},${JSON.stringify(revision.settings)}::jsonb)

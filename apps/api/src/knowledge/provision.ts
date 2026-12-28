@@ -127,6 +127,11 @@ try {
     await dependencies.inTenant(tenant, (tx) => disable(tx, tenant));
   else if (action === "enable" || action === "start") {
     if (!modelAllowed(tenant)) throw new IdentityError(409);
+    // Recorded on its own, whatever the evaluation decides afterwards.
+    if (action === "enable")
+      await dependencies.inTenant(tenant, (tx) =>
+        audit(tx, tenant, null, "knowledge.local-ai.released", "success"),
+      );
     await dependencies.inTenant(tenant, (tx) =>
       enableSearch(tx, tenant, embedding, Number(dimension)),
     );

@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { TenantTransaction } from "./index.js";
 import { configuredEmbedding } from "./knowledge-embedding.js";
+import { embeddingReleased } from "./local-ai.js";
 import { embed } from "./lexical-embedding.js";
 
 const available = new Map<string, ReturnType<typeof configuredEmbedding>>();
@@ -36,7 +37,9 @@ export type Profile = {
 
 export async function currentEmbedding(tx: TenantTransaction) {
   const profile = (
-    await sql<Profile>`select version,model,dimension from km.ingest_profiles where state='active'`.execute(
+    await sql<
+      Profile & { tenant_id: string }
+    >`select tenant_id,version,model,dimension from km.ingest_profiles where state='active'`.execute(
       tx,
     )
   ).rows[0];
@@ -45,10 +48,12 @@ export async function currentEmbedding(tx: TenantTransaction) {
       profile: "local-lexical-v1",
       vector: async (content: string) => embed(content),
     };
-  return selectEmbedding(profile);
+  return selectEmbedding(profile, profile.tenant_id);
 }
 
-export function selectEmbedding(profile: Profile) {
+export function selectEmbedding(profile: Profile, tenant: string) {
+  if (!embeddingReleased(tenant))
+    throw new Error("Semantic model not released for this organization");
   const semantic = available.get(profile.model);
   if (!semantic || semantic.dimension !== profile.dimension)
     throw new Error("Configured semantic model does not match profile");

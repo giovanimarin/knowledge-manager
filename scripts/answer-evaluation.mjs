@@ -231,10 +231,11 @@ async function isolate(path, otherPath) {
   const question = "Quantos visitantes cada sala permite por vez?";
   const indexed = async (text) => {
     for (let attempt = 0; attempt < 90; attempt++) {
-      const found = await call(token, "POST", "/search", {
-        query: text,
-        scope: space.id,
-      });
+      const found = await call(
+        token,
+        "GET",
+        "/search?" + new URLSearchParams({ q: text, scope: space.id }),
+      );
       if (JSON.stringify(found).includes(text)) return;
       await pause(1000);
     }
@@ -293,6 +294,16 @@ async function isolate(path, otherPath) {
   assert.equal(renewed.answer.citations[0].changed, false);
   passed("nova pergunta usa a versão nova, sem aviso");
 
+  await publish(uncited, "As salas de visitas ficam no terceiro andar.");
+  const silent = await call(
+    token,
+    "GET",
+    "/conversations/" + renewed.conversation,
+  );
+  assert.equal(silent.turns[0].answer?.changed, true);
+  assert.equal(silent.turns[0].answer.citations[0].changed, false);
+  passed("mudança em fonte lida e não citada também gera o aviso");
+
   const live = await call(token, "GET", "/wiki/pages/" + cited);
   await call(token, "DELETE", "/editor/pages/" + cited + "/publication", {
     expectedRevision: live.revision,
@@ -345,11 +356,21 @@ async function isolate(path, otherPath) {
     409,
   );
   await call(foreign, "DELETE", "/provider-profiles/" + draft.id);
+  await call(
+    foreign,
+    "POST",
+    "/ingestion/profiles",
+    { model: "bge-m3", dimension: 1024 },
+    null,
+    409,
+  );
   assert.equal(
     (await call(foreign, "GET", "/knowledge/model-options")).length,
     0,
   );
-  passed("organização fora da lista não testa nem escolhe modelo");
+  passed(
+    "organização fora da lista não testa, não escolhe e não usa a busca do modelo",
+  );
 }
 
 function score(fixturePath, out, reviewPath) {

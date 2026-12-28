@@ -286,3 +286,8 @@ export {
   selectEmbedding,
   type Profile,
 } from "./knowledge-profiles.js";
+export {
+  embeddingReleased,
+  listedAiTenants,
+  localAiTenants,
+} from "./local-ai.js";

@@ -2,6 +2,7 @@ x-app: &app
   image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-runtime:0.1.0
   environment: &app-env
     PGHOST: db
+    KM_AI_LOCAL_TENANTS: ${KM_AI_LOCAL_TENANTS:-}
     PGDATABASE: km
     PGUSER: km_app
     PGPASSWORD: ${KM_APP_PASSWORD:?Execute make setup}
@@ -83,7 +84,6 @@ services:
       KM_CHANNEL_PUBLIC_ORIGIN: ${KM_CHANNEL_PUBLIC_ORIGIN:-}
       KM_SSO_PUBLIC_ORIGIN: ${KM_SSO_PUBLIC_ORIGIN:-}
       KM_SSO_PROVIDER_ORIGINS: ${KM_SSO_PROVIDER_ORIGINS:-}
-      KM_AI_LOCAL_TENANTS: ${KM_AI_LOCAL_TENANTS:-}
       KM_RAG_CHECK_MODEL: ${KM_RAG_CHECK_MODEL:-}
       KM_RAG_MODEL_SOCKET: ${KM_RAG_MODEL_SOCKET:-}
       KM_RAG_REMOTE_LAB: ${KM_RAG_REMOTE_LAB:-0}
