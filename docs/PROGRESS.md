@@ -999,3 +999,5 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Pedir revisão de um documento ainda exige o identificador do revisor.
 
 **Não validado:** uso por uma pessoa de fora do projeto, sem orientação.
+
+**Aceita pelo proprietário em 28/12/2026.** A fase 4 vem antes da validação dele com um projeto próprio.

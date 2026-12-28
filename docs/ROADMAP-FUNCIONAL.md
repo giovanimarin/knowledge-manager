@@ -46,9 +46,13 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 
 **Pronto quando:** um usuário novo vai do convite à primeira resposta com fonte sem ajuda, e um colega sem acesso não vê o conteúdo.
 
+**Aceita pelo proprietário em 28/12/2026.**
+
 ## Validação do proprietário
 
 O proprietário instala o produto, guarda o conhecimento de um projeto pessoal e conversa com ele. O retorno orienta as fases seguintes. O conteúdo desse projeto nunca entra neste repositório.
+
+Decidido pelo proprietário em 28/12/2026: a fase 4 vem antes desta validação.
 
 ## Fase 4: histórico e conflitos
 
