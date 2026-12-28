@@ -285,7 +285,8 @@ test("FR-01B keeps the workspace usable in both themes and viewports", async ({
   ).toContainText("Nenhum vínculo registrado.");
   await page.locator("body").press("Alt+Shift+2");
   await expect(chat).toBeVisible();
-  await chat.getByRole("button", { name: "Nova conversa" }).click();
+  // The list may already show an earlier conversation with the same name.
+  await chat.getByRole("button", { name: "Nova conversa" }).first().click();
   await expect(chat.getByLabel("Mensagem")).toBeVisible();
   await chat.getByLabel("Mensagem").fill("pergunta sintética de chat");
   await chat.getByRole("button", { name: "Enviar mensagem" }).click();

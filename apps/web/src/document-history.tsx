@@ -465,7 +465,7 @@ export function DocumentSituation({
       (value) => {
         if (active) show(value.status);
       },
-      // A draft has no published history yet.
+      // The publication may have been withdrawn meanwhile.
       () => {
         if (active) show(undefined);
       },

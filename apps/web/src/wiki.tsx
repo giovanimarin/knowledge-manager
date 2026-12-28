@@ -168,6 +168,7 @@ export function Wiki({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [publications, setPublications] = useState(0);
   const [replaced, setReplaced] = useState(false);
+  const [published, setPublished] = useState("");
   const [relations, setRelations] = useState<Relation[]>([]);
   const [space, setSpace] = useState("");
   const spaceAccess = useWikiEditPermission(token, "organization");
@@ -727,20 +728,23 @@ export function Wiki({
                 page={current.id}
                 revision={current.revision}
                 replaced={replaced}
+                onState={(value) => setPublished(value ? current.id : "")}
                 onPublished={() => {
                   setPublications((count) => count + 1);
                   void attempt(() => browse());
                 }}
                 onChanged={() => attempt(() => open(current.id))}
               />
-              <DocumentSituation
-                key={"situation-" + current.id}
-                token={token}
-                page={current.id}
-                title={current.title}
-                refresh={publications}
-                onStatus={setReplaced}
-              />
+              {published === current.id && (
+                <DocumentSituation
+                  key={"situation-" + current.id}
+                  token={token}
+                  page={current.id}
+                  title={current.title}
+                  refresh={publications}
+                  onStatus={setReplaced}
+                />
+              )}
               <p style={{ whiteSpace: "pre-wrap" }}>{current.content}</p>
               <details>
                 <summary>Editar documento</summary>
