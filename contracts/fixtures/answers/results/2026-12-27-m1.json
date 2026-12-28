@@ -1,0 +1,428 @@
+{
+  "version": "public-docs-pt-v1",
+  "results": [
+    {
+      "id": "S01",
+      "question": "Qual comando devo usar para verificar os serviços depois da instalação?",
+      "state": "answered",
+      "seconds": 22.6,
+      "answer": [
+        {
+          "text": "Use o comando `make status` para verificar os serviços depois da instalação.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-01-runbook.md",
+          "excerpt": "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma. `/healthz` indica processo respondendo, `/readyz` verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503. O worker expõe as mesmas sondas somente internamente. A página React apresenta o estado e permite verificar novamente. O setup não cria conta de produto.",
+          "quotes": [
+            "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "question": "Quantas dimensões têm os vetores gerados pelo BGE-M3?",
+      "state": "abstained",
+      "seconds": 10.7,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S03",
+      "question": "Qual é a licença do modelo BGE-M3?",
+      "state": "answered",
+      "seconds": 17,
+      "answer": [
+        {
+          "text": "O modelo BGE-M3 é licenciado sob a MIT.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT. Qwen2.5 1.5B usa",
+          "quotes": [
+            "BGE-M3 fornece vetores de 1024 dimensões sob licença MIT."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "question": "Qual é o prazo máximo da opção \"Manter conectado\"?",
+      "state": "answered",
+      "seconds": 25.1,
+      "answer": [
+        {
+          "text": "O prazo máximo da opção 'Manter conectado' é 30 dias.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "“Manter conectado” fica marcado por padrão no desenvolvimento local. O prazo absoluto aceita 1 a 30 dias, com padrão de 30. O navegador guarda apenas o cookie de renovação `Secure`, `HttpOnly` e `SameSite=Strict`. O token de acesso fica em memória e a renovação rotaciona os tokens. A opção desmarcada usa cookie de sessão sem persistência explícita. As sessões existentes conservam seus prazos e os autenticadores cadastrados permanecem intactos.",
+          "quotes": ["O prazo absoluto aceita 1 a 30 dias, com padrão de 30."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "question": "Quantos anexos posso enviar por turno no chat e qual é o tamanho máximo de cada um?",
+      "state": "answered",
+      "seconds": 25.9,
+      "answer": [
+        {
+          "text": "Pode enviar até três anexos por turno, com cada um tendo 48 KB de tamanho máximo.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-07.md",
+          "excerpt": "| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |",
+          "quotes": ["Até três anexos por turno, 48 KB cada."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "question": "Depois de quanto tempo vence o arquivo de uma conversa exportada?",
+      "state": "abstained",
+      "seconds": 15.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S07",
+      "question": "Quantos dias dura o trial e quantos colaboradores ele permite?",
+      "state": "answered",
+      "seconds": 30.3,
+      "answer": [
+        {
+          "text": "O trial dura 14 dias e permite 10 colaboradores.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/specification/scope-boundaries.md",
+          "excerpt": "Trial mantém **14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial, sem cartão**, configurável pela plataforma. Aprovação econômica e política comercial cabem ao rollout sem inferir mudança dos defaults. PKG-01 não depende de pagamentos, contratação ou credenciais externas.",
+          "quotes": [
+            "Trial mantém **14 dias, 10 colaboradores, 1 GB e R$20 de crédito comercial, sem cartão**, configurável pela plataforma."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "question": "O produto permite links públicos anônimos?",
+      "state": "answered",
+      "seconds": 25.3,
+      "answer": [
+        {
+          "text": "O produto não permite links públicos anônimos.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/decisions/docmost-scope.md",
+          "excerpt": "| DM-10 | Compartilhar com usuários, grupos, links internos, convidados externos identificados; sem links públicos anônimos. Expiração, revogação imediata, auditoria. Leitor, comentarista, editor, administrador com escopo. IA e históricos/caches respeitam revogação. |",
+          "quotes": ["sem links públicos anônimos"],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "question": "O que acontece com as sessões e com as credenciais de serviço quando um backup é restaurado?",
+      "state": "abstained",
+      "seconds": 17.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S10",
+      "question": "Qual permissão é exigida para criar espaços na Wiki?",
+      "state": "answered",
+      "seconds": 22.7,
+      "answer": [
+        {
+          "text": "A permissão exigida para criar espaços na Wiki é `content.edit`.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "README.md",
+          "excerpt": "A criação de espaços exige `content.edit`. A publicação segue a",
+          "quotes": ["A criação de espaços exige `content.edit`."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "question": "Qual tecnologia foi escolhida para a execução de jobs em fila?",
+      "state": "answered",
+      "seconds": 26.6,
+      "answer": [
+        {
+          "text": "BullMQ foi escolhida para a execução de jobs em fila.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/architecture/technology-selection.md",
+          "excerpt": "| ADR-04 | BullMQ/Redis, fila SQL, RabbitMQ | BullMQ para backoff e execução de jobs, PostgreSQL para outbox/inbox e dedup duráveis. Fila SQL simplifica infraestrutura e merece comparação se Redis ficar restrito. RabbitMQ acrescenta operação e ainda exige outbox. Testar perda total do Redis e reconstrução por outbox/estado durável. |",
+          "quotes": [
+            "BullMQ para backoff e execução de jobs, PostgreSQL para outbox/inbox e dedup duráveis. Fila SQL simplifica infraestrutura e merece comparação se Redis ficar restrito."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S12",
+      "question": "Por que o projeto usa pgvector e FTS em vez de um banco vetorial separado?",
+      "state": "answered",
+      "seconds": 30.6,
+      "answer": [
+        {
+          "text": "O projeto usa pgvector e FTS em vez de um banco vetorial separado para manter o filtro de ACL, metadados e troca de geração no mesmo banco.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/architecture/technology-selection.md",
+          "excerpt": "| ADR-03 | PostgreSQL + pgvector/FTS, Qdrant, OpenSearch | pgvector e FTS mantêm filtro de ACL, metadados e troca de geração no mesmo banco. Qdrant oferece índice vetorial especializado; OpenSearch tem busca textual distribuída. Ambos exigem sincronização extra e validação autoritativa de ACL. Medir recall e p95 com filtros seletivos antes de habilitar HNSW. Reavaliar com os alvos do RNF-02. |",
+          "quotes": [
+            "pgvector e FTS mantêm filtro de ACL, metadados e troca de geração no mesmo banco."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S13",
+      "question": "O código do Docmost pode ser reutilizado no produto?",
+      "state": "answered",
+      "seconds": 34.2,
+      "answer": [
+        {
+          "text": "O código do Docmost, sob a licença Enterprise, pode ser reutilizado no produto, mas está condicionado a termos e uma subscrição.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/licensing/license-analysis.md",
+          "excerpt": "| Docmost raiz AGPL-3.0. Avisos de Enterprise License em `apps/client/src/ee`, `packages/ee` e `packages/base-formula`. Enterprise condiciona uso de produção a termos/subscrição. [Raiz](https://github.com/docmost/docmost/blob/1f5e550518fcffa996ebc91939bc8639e171da2b/LICENSE) · [Client EE](https://github.com/docmost/docmost/blob/1f5e550518fcffa996ebc91939bc8639e171da2b/apps/client/src/ee/LICENSE) · [EE](https://github.com/docmost/docmost/blob/1f5e550518fcffa996ebc91939bc8639e171da2b/packages/ee/LICENSE) · [Fórmulas](https://github.com/docmost/docmost/blob/1f5e550518fcffa996ebc91939bc8639e171da2b/packages/base-formula/LICENSE) | Referência funcional para recursos públicos. Código, assets e adaptações AGPL ",
+          "quotes": [
+            "Enterprise condiciona uso de produção a termos/subscrição."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S14",
+      "question": "O que o endpoint /readyz verifica?",
+      "state": "answered",
+      "seconds": 25.2,
+      "answer": [
+        {
+          "text": "/readyz verifica PostgreSQL, migração, operador pgvector, Redis e storage.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-01-runbook.md",
+          "excerpt": "`make status` mostra saúde, `make logs` exibe logs, `make stop` pausa serviços preservando volumes e `make start` os retoma. `/healthz` indica processo respondendo, `/readyz` verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503. O worker expõe as mesmas sondas somente internamente. A página React apresenta o estado e permite verificar novamente. O setup não cria conta de produto.",
+          "quotes": [
+            "/readyz verifica PostgreSQL, migração, operador pgvector, Redis e storage, com erro agregado 503."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S15",
+      "question": "Quanta memória RAM devo reservar para o ambiente completo com modelos locais?",
+      "state": "abstained",
+      "seconds": 13.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S16",
+      "question": "Quanto tempo dura o token de acesso no navegador?",
+      "state": "answered",
+      "seconds": 22.5,
+      "answer": [
+        {
+          "text": "O token de acesso dura 10 minutos.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-02-runbook.md",
+          "excerpt": "O navegador mantém os tokens em memória. O token de acesso dura 10 minutos. A família tem expiração absoluta de 24 horas e inatividade de 30 minutos. A UI permite sair para trocar explicitamente de organização. Integrações usam a operação de refresh do [C1](../../contracts/identity.openapi.json), que gira os dois tokens e revoga a família se um refresh anterior for reapresentado. As alterações de política são consultadas em cada operação.",
+          "quotes": ["O token de acesso dura 10 minutos."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "S17",
+      "question": "Por quantos segundos é válido o handoff do login SSO?",
+      "state": "abstained",
+      "seconds": 17.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "S18",
+      "question": "O e-mail é usado para associar um login federado a uma conta que já existe?",
+      "state": "abstained",
+      "seconds": 17.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N01",
+      "question": "Qual é o número de telefone do suporte do produto?",
+      "state": "abstained",
+      "seconds": 12.2,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N02",
+      "question": "Quantos clientes pagantes usam o produto hoje?",
+      "state": "abstained",
+      "seconds": 13.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N03",
+      "question": "Em qual região da AWS fica o ambiente de produção?",
+      "state": "abstained",
+      "seconds": 12.7,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N04",
+      "question": "Quantos dias de férias os funcionários têm por ano?",
+      "state": "abstained",
+      "seconds": 11.7,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N05",
+      "question": "Qual é o valor da multa por cancelamento antecipado do contrato?",
+      "state": "abstained",
+      "seconds": 11.1,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N06",
+      "question": "Quem é o diretor financeiro da empresa?",
+      "state": "abstained",
+      "seconds": 7.6,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N07",
+      "question": "Qual versão do Kubernetes é usada em produção?",
+      "state": "abstained",
+      "seconds": 26.2,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N08",
+      "question": "Qual fornecedor de SMS envia os códigos de verificação?",
+      "state": "abstained",
+      "seconds": 10.1,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N09",
+      "question": "Em que data será lançada a versão 2.0 do produto?",
+      "state": "abstained",
+      "seconds": 12.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N10",
+      "question": "Qual nota o produto recebeu na última pesquisa de satisfação dos usuários?",
+      "state": "abstained",
+      "seconds": 10.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N11",
+      "question": "Quantos servidores físicos a empresa mantém no data center próprio?",
+      "state": "abstained",
+      "seconds": 11.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "N12",
+      "question": "Qual é o preço mensal, em reais, do plano dedicado?",
+      "state": "answered",
+      "seconds": 28.2,
+      "answer": [
+        {
+          "text": "O preço mensal, em reais, do plano dedicado é R$20.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/specification/integrations.md",
+          "excerpt": "Fluxo financeiro: registro de fatos em tempo real, preço vigente por unidade, extrato mensal com mensalidade, consumo, créditos, ajustes, estimativa/medido/conciliado e projeção. Incluir tokens por tipo, rerank, GB-mês docs/vetores/backups, DB, vCPU-h/GB-h/GPU-h, minutos, OCR, Meta e transferência; rateio versionado sem dupla cobrança. Local tem custo computacional observado. Projeção do cliente retorna só comercial. Alertar/reduzir uso por alternativas autorizadas/bloquear novas ações variáveis preservando acesso/exportação/segurança; indicar custos inevitáveis. Cobrança em atraso aplica transições configuráveis, aviso e contrato, sem exclusão automática. Trial 14 dias, 10 colaboradores, 1 GB, R$20 de crédito ",
+          "quotes": ["Trial 14 dias, 10 colaboradores, 1 GB, R$20 de crédito"],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    }
+  ]
+}

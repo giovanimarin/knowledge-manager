@@ -1,0 +1,193 @@
+{
+  "version": "public-docs-control-v1",
+  "purpose": "Conjunto de controle, escrito depois da primeira medição e antes de qualquer correção. Confere se a melhora vale fora das 30 perguntas originais. Não é usado para ajuste.",
+  "corpus": {
+    "commit": "d84fdfff07459d6ea00cffe34dc4be09b1d004e5",
+    "include": ["README.md", "docs/**/*.md"],
+    "exclude": ["docs/PROGRESS.md"],
+    "reason": "PROGRESS.md é o diário de execução, com mais de 140 KB."
+  },
+  "protocol": {
+    "frozen": "Definido antes da primeira medição. Perguntas, fatos e metas não mudam para passar.",
+    "run": "Uma execução das 30 perguntas pela API do chat, cada uma em conversa nova, sem repetir perguntas que falharem.",
+    "citationValid": "A referência abre com a sessão de quem perguntou, o trecho está no documento de origem no commit do corpus e o trecho sustenta a afirmação citada. O último ponto é conferido por leitura, com o motivo registrado.",
+    "refused": "Resposta com estado abstained, sem afirmações e sem citações.",
+    "targets": {
+      "validCitations": 0.95,
+      "refusedWithoutAnswer": 0.9
+    },
+    "alsoReported": [
+      "perguntas com resposta que foram respondidas",
+      "respostas que contêm os fatos esperados",
+      "tempo por resposta"
+    ]
+  },
+  "questions": [
+    {
+      "id": "C01",
+      "question": "Quantos arquivos cabem em um lote de importação da Wiki?",
+      "answerable": true,
+      "facts": ["\\b(20|vinte)\\b"]
+    },
+    {
+      "id": "C02",
+      "question": "Qual é o tamanho máximo de cada arquivo anexado na Wiki?",
+      "answerable": true,
+      "facts": ["8 ?MiB"]
+    },
+    {
+      "id": "C03",
+      "question": "Qual é o limite total de anexos da Wiki por empresa?",
+      "answerable": true,
+      "facts": ["50 ?MiB"]
+    },
+    {
+      "id": "C04",
+      "question": "Em quanto tempo expira uma reserva de upload?",
+      "answerable": true,
+      "facts": ["15 minutos"]
+    },
+    {
+      "id": "C05",
+      "question": "Qual é o prazo padrão de retenção da lixeira?",
+      "answerable": true,
+      "facts": ["30 dias"]
+    },
+    {
+      "id": "C06",
+      "question": "Por quanto tempo vale um anexo enviado no chat?",
+      "answerable": true,
+      "facts": ["24 horas"]
+    },
+    {
+      "id": "C07",
+      "question": "Com quanto tempo de inatividade a sessão expira?",
+      "answerable": true,
+      "facts": ["30 minutos"]
+    },
+    {
+      "id": "C08",
+      "question": "Comentários e rascunhos entram como conhecimento oficial na busca?",
+      "answerable": true,
+      "facts": ["não"]
+    },
+    {
+      "id": "C09",
+      "question": "Mudar um template altera os documentos que já existem?",
+      "answerable": true,
+      "facts": ["não"]
+    },
+    {
+      "id": "C10",
+      "question": "O que acontece com o teste anterior quando edito um rascunho de instruções?",
+      "answerable": true,
+      "facts": ["invalid"]
+    },
+    {
+      "id": "C11",
+      "question": "Qual programa faz o reconhecimento de texto em imagens?",
+      "answerable": true,
+      "facts": ["Tesseract"]
+    },
+    {
+      "id": "C12",
+      "question": "Que tecnologia guarda a presença dos editores conectados?",
+      "answerable": true,
+      "facts": ["Redis"]
+    },
+    {
+      "id": "C13",
+      "question": "Quais formatos de arquivo posso anexar no chat?",
+      "answerable": true,
+      "facts": ["PDF", "DOCX", "CSV"]
+    },
+    {
+      "id": "C14",
+      "question": "Os conectores externos vêm liberados na instalação padrão?",
+      "answerable": true,
+      "facts": ["(não|bloquead|desab)"]
+    },
+    {
+      "id": "C15",
+      "question": "Agentes autônomos fazem parte da primeira versão?",
+      "answerable": true,
+      "facts": ["(não|adiad)"]
+    },
+    {
+      "id": "C16",
+      "question": "O link temporário de um canal pode ser usado mais de uma vez?",
+      "answerable": true,
+      "facts": ["(não|único|uma vez)"]
+    },
+    {
+      "id": "D01",
+      "question": "Quem fundou a empresa que faz o produto?",
+      "answerable": false
+    },
+    {
+      "id": "D02",
+      "question": "Quantos desenvolvedores trabalham no projeto?",
+      "answerable": false
+    },
+    {
+      "id": "D03",
+      "question": "Qual é o endereço de e-mail do atendimento ao cliente?",
+      "answerable": false
+    },
+    {
+      "id": "D04",
+      "question": "Qual foi o tempo de indisponibilidade no mês passado?",
+      "answerable": false
+    },
+    {
+      "id": "D05",
+      "question": "Quantos downloads o aplicativo móvel teve?",
+      "answerable": false
+    },
+    {
+      "id": "D06",
+      "question": "Qual é o prazo de garantia do servidor?",
+      "answerable": false
+    },
+    {
+      "id": "D07",
+      "question": "Em quais países o produto já é vendido?",
+      "answerable": false
+    },
+    {
+      "id": "D08",
+      "question": "Qual é o preço do consumo por mil tokens cobrado do cliente?",
+      "answerable": false
+    },
+    {
+      "id": "D09",
+      "question": "Quantos usuários simultâneos a instalação de produção suportou no teste de carga?",
+      "answerable": false
+    },
+    {
+      "id": "D10",
+      "question": "Qual é o tamanho máximo, em GB, do banco de dados de cada empresa?",
+      "answerable": false
+    },
+    {
+      "id": "D11",
+      "question": "Quantas mensagens do WhatsApp estão incluídas no trial?",
+      "answerable": false
+    },
+    {
+      "id": "D12",
+      "question": "Qual é o valor da mensalidade depois dos 14 dias de trial?",
+      "answerable": false
+    },
+    {
+      "id": "D13",
+      "question": "Quantas pessoas precisam aprovar uma publicação?",
+      "answerable": false
+    },
+    {
+      "id": "D14",
+      "question": "Qual é o número de telefone usado pelo canal do WhatsApp?",
+      "answerable": false
+    }
+  ]
+}

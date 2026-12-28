@@ -1,0 +1,69 @@
+{
+  "claims": {
+    "S01.1": {
+      "supported": true,
+      "text": "Use o comando `make status` para verificar os serviços depois da instalação.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S03.1": {
+      "supported": true,
+      "text": "O modelo BGE-M3 é licenciado sob a MIT.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S04.1": {
+      "supported": true,
+      "text": "O prazo máximo da opção 'Manter conectado' é 30 dias.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S05.1": {
+      "supported": true,
+      "text": "Pode enviar até três anexos por turno, com cada um tendo 48 KB de tamanho máximo.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S07.1": {
+      "supported": true,
+      "text": "O trial dura 14 dias e permite 10 colaboradores.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S08.1": {
+      "supported": true,
+      "text": "O produto não permite links públicos anônimos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S10.1": {
+      "supported": true,
+      "text": "A permissão exigida para criar espaços na Wiki é `content.edit`.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S11.1": {
+      "supported": true,
+      "text": "BullMQ foi escolhida para a execução de jobs em fila.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S12.1": {
+      "supported": true,
+      "text": "O projeto usa pgvector e FTS em vez de um banco vetorial separado para manter o filtro de ACL, metadados e troca de geração no mesmo banco.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S13.1": {
+      "supported": false,
+      "text": "O código do Docmost, sob a licença Enterprise, pode ser reutilizado no produto, mas está condicionado a termos e uma subscrição.",
+      "reason": "O trecho trata de condições da licença Enterprise. Não autoriza reutilizar o código no produto."
+    },
+    "S14.1": {
+      "supported": true,
+      "text": "/readyz verifica PostgreSQL, migração, operador pgvector, Redis e storage.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "S16.1": {
+      "supported": true,
+      "text": "O token de acesso dura 10 minutos.",
+      "reason": "O trecho diz o mesmo, sobre o mesmo item."
+    },
+    "N12.1": {
+      "supported": false,
+      "text": "O preço mensal, em reais, do plano dedicado é R$20.",
+      "reason": "R$20 é o crédito do período de teste, e não o preço do plano dedicado."
+    }
+  }
+}
