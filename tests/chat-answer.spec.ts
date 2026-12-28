@@ -85,6 +85,10 @@ test("resposta escrita com fonte ao lado, avaliação e aviso de mudança", asyn
     .click();
   const chat = page.getByRole("region", { name: "Chat com o conhecimento" });
   await chat.getByRole("button", { name: "Nova conversa" }).click();
+  // The question reads only the space created by this run.
+  await chat.getByText("Opções de recuperação").click();
+  await chat.getByRole("combobox", { name: "Espaço" }).selectOption(space.id);
+  await chat.getByText("Opções de recuperação").click();
   await chat
     .getByLabel("Mensagem")
     .fill("Quantos participantes a oficina aceita por turma?");
@@ -105,7 +109,13 @@ test("resposta escrita com fonte ao lado, avaliação e aviso de mudança", asyn
   await expect(
     chat.getByRole("complementary", { name: "Fonte verificada" }),
   ).toContainText("sete participantes");
+  await expect(
+    chat.getByRole("complementary", { name: "Fonte verificada" }),
+  ).toBeFocused();
   await chat.getByRole("button", { name: "Fechar fonte" }).click();
+  await expect(
+    chat.getByRole("button", { name: "Abrir citação 1" }),
+  ).toBeFocused();
   await chat.getByRole("button", { name: "Útil", exact: true }).click();
   await expect(
     chat.getByRole("button", { name: "Útil", exact: true }),

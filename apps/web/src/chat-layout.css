@@ -128,3 +128,9 @@
     padding: 0.75rem 0 0;
   }
 }
+
+.chat-answer h4,
+.chat-answer-plain h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}

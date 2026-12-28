@@ -6,13 +6,12 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 
 - [x] Ativar a IA por configuração explícita do operador, desligada por padrão, só com modelo local.
 - [x] Ligar a busca por significado e o modelo local pelo fluxo de instalação, sem montagem manual.
-- [ ] Resposta em português escrita pela IA, com citação em cada afirmação. Afirmação sem fonte não aparece.
-- [ ] Recusa quando a evidência não basta, em vez de trechos soltos.
-- [ ] Tela do chat com a resposta e a fonte lado a lado: documento, versão, data e link para abrir.
-- [ ] Avaliação disponível em toda resposta, inclusive nas recusas.
-- [ ] Limite de tempo por resposta adequado ao modelo local.
-
-- [ ] Antecipado da fase 4 pelo proprietário, ao fim desta fase: respostas antigas continuam abertas quando o documento ganha versão nova, com o aviso "esta fonte mudou", respeitando revogação.
+- [x] Resposta em português escrita pela IA, com citação em cada afirmação. Afirmação sem fonte não aparece.
+- [x] Recusa quando a evidência não basta, em vez de trechos soltos.
+- [x] Tela do chat com a resposta e a fonte lado a lado: documento, versão, data e link para abrir.
+- [x] Avaliação disponível em toda resposta, inclusive nas recusas.
+- [x] Limite de tempo por resposta adequado ao modelo local.
+- [x] Antecipado da fase 4 pelo proprietário, ao fim desta fase: respostas antigas continuam abertas quando o documento ganha versão nova, com o aviso "esta fonte mudou", respeitando revogação.
 
 **Pronto quando:** em 30 perguntas sobre a documentação pública deste repositório, com pelo menos 10 sem resposta nos documentos, 95% das citações são válidas e 90% das perguntas sem resposta são recusadas. O conjunto de perguntas é definido antes de medir e não é ajustado para passar.
 

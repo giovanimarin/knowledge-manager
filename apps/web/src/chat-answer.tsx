@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ExternalLink, FileText, ThumbsDown, ThumbsUp } from "lucide-react";
 
 export type Citation = {
@@ -25,12 +26,40 @@ const headings: Record<string, string> = {
   partial: "Trechos encontrados",
 };
 
-const date = (value: string) =>
-  new Date(value).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+const version = ({ revision, publishedAt }: Citation) => {
+  const published = new Date(publishedAt ?? "");
+  return revision === undefined || Number.isNaN(published.getTime())
+    ? "Versão não informada"
+    : `Versão ${revision}, publicada em ${published.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })}`;
+};
+
+function OpenedSource({
+  source,
+  onClose,
+}: {
+  source: Citation;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus(), [source]);
+  return (
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      aria-label="Fonte verificada"
+      className="chat-citation"
+    >
+      <button type="button" onClick={onClose}>
+        Fechar fonte
+      </button>
+      <p>
+        {source.section.join(" › ")}
+        {source.changed ? " (versão usada na resposta)" : ""}
+      </p>
+      <blockquote>{source.excerpt}</blockquote>
+    </aside>
+  );
+}
 
 export function ChatAnswer({
   answer,
@@ -45,12 +74,18 @@ export function ChatAnswer({
   onClose: () => void;
   onOpenDocument: (page: string) => void;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Only a general complement, which is labeled as such, may lack a source.
+  const lines = answer.answer.filter(
+    ({ citation }) =>
+      answer.state === "general" || answer.citations[citation - 1],
+  );
   return (
     <div
       className={answer.citations.length ? "chat-answer" : "chat-answer-plain"}
     >
       <div>
-        <strong>{headings[answer.state] ?? "Resposta"}</strong>
+        <h4>{headings[answer.state] ?? "Resposta"}</h4>
         {answer.state === "abstained" && (
           <p>
             Não encontrei essa informação nos documentos que você pode ver.
@@ -58,12 +93,12 @@ export function ChatAnswer({
           </p>
         )}
         {answer.changed && (
-          <p className="chat-source-changed">
+          <p role="status" className="chat-source-changed">
             Um documento lido para esta resposta mudou. Pergunte de novo para
             usar a versão atual.
           </p>
         )}
-        {answer.answer.map((line, index) => {
+        {lines.map((line, index) => {
           const source = answer.citations[line.citation - 1];
           return (
             <p key={index}>
@@ -71,7 +106,10 @@ export function ChatAnswer({
               {source && (
                 <button
                   type="button"
-                  onClick={() => onCite(source)}
+                  onClick={(event) => {
+                    trigger.current = event.currentTarget;
+                    onCite(source);
+                  }}
                   aria-label={"Abrir citação " + line.citation}
                 >
                   [{line.citation}]
@@ -83,10 +121,10 @@ export function ChatAnswer({
       </div>
       {!!answer.citations.length && (
         <section aria-label="Fontes da resposta" className="chat-sources">
-          <strong>Fontes</strong>
+          <h4>Fontes</h4>
           <ol>
             {answer.citations.map((source, index) => (
-              <li key={source.href}>
+              <li key={index}>
                 <p className="chat-source-title">
                   <FileText size={15} aria-hidden="true" />
                   <span>
@@ -96,17 +134,12 @@ export function ChatAnswer({
                 {source.section.length > 1 && (
                   <small>{source.section.slice(1).join(" › ")}</small>
                 )}
-                {source.revision !== undefined && source.publishedAt && (
-                  <small>
-                    Versão {source.revision}, publicada em{" "}
-                    {date(source.publishedAt)}
-                  </small>
-                )}
+                <small>{version(source)}</small>
                 {source.changed && (
                   <p className="chat-source-changed">Esta fonte mudou</p>
                 )}
-                {(source.quotes ?? []).map((quote) => (
-                  <blockquote key={quote}>{quote}</blockquote>
+                {(source.quotes ?? []).map((quote, position) => (
+                  <blockquote key={position}>{quote}</blockquote>
                 ))}
                 {source.pageId && (
                   <button
@@ -121,16 +154,13 @@ export function ChatAnswer({
             ))}
           </ol>
           {opened && (
-            <aside aria-label="Fonte verificada" className="chat-citation">
-              <button type="button" onClick={onClose}>
-                Fechar fonte
-              </button>
-              <p>
-                {opened.section.join(" › ")}
-                {opened.changed ? " (versão usada na resposta)" : ""}
-              </p>
-              <blockquote>{opened.excerpt}</blockquote>
-            </aside>
+            <OpenedSource
+              source={opened}
+              onClose={() => {
+                onClose();
+                trigger.current?.focus();
+              }}
+            />
           )}
         </section>
       )}

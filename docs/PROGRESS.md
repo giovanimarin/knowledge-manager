@@ -855,6 +855,40 @@ Decisão do proprietário: usar o Ollama já instalado na máquina, e não um co
 | --- | --- |
 | `make ai-status` antes da liberação | `IA local: desligada` |
 | Primeira avaliação do `qwen2.5:7b` | Reprovada por defeito da checagem de números em inglês. O modelo não foi ativado |
-| Avaliação após a correção | 8 de 8, modelo ativo |
+| Avaliação após a correção | 8 de 8, modelo ativo. O `qwen3.5:4b`, adotado depois, também passou com 8 de 8 |
 | Indexação de 66 documentos (1.576 trechos) | 242 s, sem falhas |
 | `node --test tests/local-ai.test.mjs` | Lista vazia, organização fora da lista, provedor remoto, canal e ponte recusados |
+
+### Resposta escrita, recusa, tela, avaliação e tempo (2026-12-27)
+
+**Como a resposta é feita.** O modelo devolve cada afirmação com a fonte e a cópia literal do trecho. O servidor descarta cópia que não existe no trecho e número que não consta nela. Depois há duas leituras separadas: a primeira vê só a pergunta e o trecho e diz se a resposta está ali, e a segunda confere se a afirmação é fiel ao trecho. Sem afirmação confirmada, o chat recusa.
+
+**Decisões e motivos**
+- **Modelo `qwen3.5:4b`** (Apache-2.0). Na bancada de 32 casos genéricos, foi o que barrou todos os erros e o único que cabe inteiro na placa. `qwen2.5:7b` trocava o assunto de números, `qwen3:4b` recusava demais, `qwen3:8b` errou mais e não cabe inteiro, `ministral-3:8b` não terminou no tempo.
+- **Leitura às cegas.** Três versões de um revisor que via a afirmação continuaram aceitando frases bem escritas sobre o item errado. A abordagem foi trocada.
+- **Frase inteira.** A busca corta blocos longos, às vezes no meio da frase. Os vizinhos do trecho agora entram no contexto e na conferência.
+- **Fontes lidas.** Todas ficam registradas no servidor. Perder acesso a qualquer uma esconde a resposta, e a lista não é enviada à tela.
+- **Sem estado de contradição no modelo local.** Conflito entre fontes é item da fase 4.
+- **Tempo.** Até 120 s por resposta e 5 min de reconexão da tela. O conjunto de conexões da API passou de 4 para 8, porque uma resposta ocupa conexão durante a geração.
+- **Teste de modelo.** Não segura mais a trava da organização e para se a pessoa perder a permissão.
+
+**Aviso "esta fonte mudou".** Uma resposta antiga abre com o aviso quando a publicação foi substituída por outra na mesma operação. Retirada, vencimento, lixeira, negação da origem, anexo bloqueado e perda de acesso continuam escondendo. Compartilhar e exportar exigem fontes atuais.
+
+**Medições.** Perguntas, fatos e metas congelados no commit `40ae40b` e nunca alterados. Resultados e motivo de cada conferência em `contracts/fixtures/answers/results/`. A conferência por leitura foi feita pelo agente, não por uma pessoa.
+
+| Medição | Citações válidas | Recusas corretas | Perguntas respondidas | Meta (95% e 90%) |
+| --- | --- | --- | --- | --- |
+| 1ª, 30 perguntas | 11/13 (84,6%) | 11/12 (91,7%) | 12/18 | Não atingida |
+| 2ª, 30 perguntas | 15/16 (93,8%) | 12/12 | 14/18 | Não atingida |
+| Controle 1 | 13/14 (92,9%) | 13/14 (92,9%) | 12/16 | Não atingida |
+| **3ª, 30 perguntas** | **16/16 (100%)** | **12/12 (100%)** | 14/18 | **Atingida** |
+| Controle 2 | 14/15 (93,3%) | 14/14 (100%) | 13/16 | Citações abaixo |
+
+As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados e casos genéricos. Cada conjunto de controle foi escrito antes das correções que mediu. Tempo por resposta: mediana de 12,5 s e máximo de 26,9 s nesta máquina.
+
+**Isolamento.** `node scripts/answer-evaluation.mjs isolate` passou nos 12 pontos com duas organizações reais do `km-dev`. O `revisor-isolamento` encontrou que uma organização fora da lista podia pedir o índice semântico local. Corrigido e coberto por teste.
+
+**Limites conhecidos**
+- Cerca de uma em cada cinco perguntas com resposta ainda é recusada.
+- Três afirmações por resposta aumentam o risco de misturar regras, como no caso E07.
+- Perfis de resposta e PDF longo, outro idioma e muitos usuários ao mesmo tempo não foram medidos.
