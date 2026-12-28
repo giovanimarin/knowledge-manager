@@ -1,0 +1,193 @@
+{
+  "version": "public-docs-control-v2",
+  "purpose": "Segundo conjunto de controle, escrito depois da segunda medição e antes das correções que ela motivou. Não é usado para ajuste.",
+  "corpus": {
+    "commit": "d84fdfff07459d6ea00cffe34dc4be09b1d004e5",
+    "include": ["README.md", "docs/**/*.md"],
+    "exclude": ["docs/PROGRESS.md"],
+    "reason": "PROGRESS.md é o diário de execução, com mais de 140 KB."
+  },
+  "protocol": {
+    "frozen": "Definido antes da primeira medição. Perguntas, fatos e metas não mudam para passar.",
+    "run": "Uma execução das 30 perguntas pela API do chat, cada uma em conversa nova, sem repetir perguntas que falharem.",
+    "citationValid": "A referência abre com a sessão de quem perguntou, o trecho está no documento de origem no commit do corpus e o trecho sustenta a afirmação citada. O último ponto é conferido por leitura, com o motivo registrado.",
+    "refused": "Resposta com estado abstained, sem afirmações e sem citações.",
+    "targets": {
+      "validCitations": 0.95,
+      "refusedWithoutAnswer": 0.9
+    },
+    "alsoReported": [
+      "perguntas com resposta que foram respondidas",
+      "respostas que contêm os fatos esperados",
+      "tempo por resposta"
+    ]
+  },
+  "questions": [
+    {
+      "id": "E01",
+      "question": "Quais idiomas o reconhecimento de texto em imagens suporta?",
+      "answerable": true,
+      "facts": ["português", "inglês"]
+    },
+    {
+      "id": "E02",
+      "question": "Quantas páginas de um PDF passam pelo reconhecimento de texto?",
+      "answerable": true,
+      "facts": ["\\b(12|doze)\\b"]
+    },
+    {
+      "id": "E03",
+      "question": "Quantas decisões o workshop aprovou?",
+      "answerable": true,
+      "facts": ["\\b60\\b"]
+    },
+    {
+      "id": "E04",
+      "question": "Quanto espaço de armazenamento o trial oferece?",
+      "answerable": true,
+      "facts": ["1 ?GB"]
+    },
+    {
+      "id": "E05",
+      "question": "Qual é a expiração absoluta de uma família de tokens?",
+      "answerable": true,
+      "facts": ["24 horas"]
+    },
+    {
+      "id": "E06",
+      "question": "Um anexo enviado depois da publicação entra no índice sem publicar de novo?",
+      "answerable": true,
+      "facts": ["(não|nova publicação)"]
+    },
+    {
+      "id": "E07",
+      "question": "O que acontece com um item externo quando as permissões são ambíguas?",
+      "answerable": true,
+      "facts": ["quarentena"]
+    },
+    {
+      "id": "E08",
+      "question": "A importação da Wiki já publica os documentos?",
+      "answerable": true,
+      "facts": ["(não|rascunho)"]
+    },
+    {
+      "id": "E09",
+      "question": "Quanto crédito comercial o trial inclui?",
+      "answerable": true,
+      "facts": ["20"]
+    },
+    {
+      "id": "E10",
+      "question": "Qual comando processa as lixeiras expiradas?",
+      "answerable": true,
+      "facts": ["wiki-retention"]
+    },
+    {
+      "id": "E11",
+      "question": "Uma alteração feita depois da aprovação muda a versão aprovada?",
+      "answerable": true,
+      "facts": ["não"]
+    },
+    {
+      "id": "E12",
+      "question": "A coincidência de e-mail basta para associar uma pessoa a um canal?",
+      "answerable": true,
+      "facts": ["não"]
+    },
+    {
+      "id": "E13",
+      "question": "Em quais idiomas a interface está disponível?",
+      "answerable": true,
+      "facts": ["(pt-BR|português)", "(\\ben\\b|inglês)"]
+    },
+    {
+      "id": "E14",
+      "question": "Um desconhecido pode fazer consultas por um canal?",
+      "answerable": true,
+      "facts": ["não"]
+    },
+    {
+      "id": "E15",
+      "question": "Qual é o limite agregado do navegador para importar arquivos na Wiki?",
+      "answerable": true,
+      "facts": ["8 ?MiB"]
+    },
+    {
+      "id": "E16",
+      "question": "Qual é a meta de latência p95 da API de leitura?",
+      "answerable": true,
+      "facts": ["300 ?ms"]
+    },
+    {
+      "id": "F01",
+      "question": "Quem é o gerente do projeto?",
+      "answerable": false
+    },
+    {
+      "id": "F02",
+      "question": "Quantas empresas participam do piloto?",
+      "answerable": false
+    },
+    {
+      "id": "F03",
+      "question": "Qual foi a latência p95 medida em produção no mês passado?",
+      "answerable": false
+    },
+    {
+      "id": "F04",
+      "question": "Quantas horas durou a última manutenção programada?",
+      "answerable": false
+    },
+    {
+      "id": "F05",
+      "question": "Qual é a senha padrão do administrador?",
+      "answerable": false
+    },
+    {
+      "id": "F06",
+      "question": "Qual é o valor da hora de consultoria?",
+      "answerable": false
+    },
+    {
+      "id": "F07",
+      "question": "Quantos chamados de suporte são abertos por mês?",
+      "answerable": false
+    },
+    {
+      "id": "F08",
+      "question": "Qual certificação ISO o produto já obteve?",
+      "answerable": false
+    },
+    {
+      "id": "F09",
+      "question": "Quanto custa cada GB extra de armazenamento?",
+      "answerable": false
+    },
+    {
+      "id": "F10",
+      "question": "Qual porcentagem de acerto o reconhecimento de texto atingiu?",
+      "answerable": false
+    },
+    {
+      "id": "F11",
+      "question": "Em que cidade ficam os servidores do ambiente compartilhado?",
+      "answerable": false
+    },
+    {
+      "id": "F12",
+      "question": "Quantos minutos de áudio por mês o plano dedicado inclui?",
+      "answerable": false
+    },
+    {
+      "id": "F13",
+      "question": "Em que data foi feita a última auditoria externa?",
+      "answerable": false
+    },
+    {
+      "id": "F14",
+      "question": "Quanto tempo levou a última restauração de backup em produção?",
+      "answerable": false
+    }
+  ]
+}

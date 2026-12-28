@@ -1,0 +1,445 @@
+{
+  "version": "public-docs-control-v1",
+  "results": [
+    {
+      "id": "C01",
+      "question": "Quantos arquivos cabem em um lote de importação da Wiki?",
+      "state": "answered",
+      "seconds": 12,
+      "answer": [
+        {
+          "text": "Um lote de importação da Wiki pode conter até 20 arquivos.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-03-runbook.md",
+          "excerpt": "- U4 importa lotes de até 20 arquivos. O limite agregado do navegador é 8 MiB. ZIP de espaço, Confluence e Notion entram como pacote local. Transferências binárias transitam pelo scan antes da conversão. As importações criam rascunhos. Exportações revalidam a ACL de cada página durante a entrega.",
+          "quotes": ["- U4 importa lotes de até 20 arquivos."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C02",
+      "question": "Qual é o tamanho máximo de cada arquivo anexado na Wiki?",
+      "state": "abstained",
+      "seconds": 13.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "C03",
+      "question": "Qual é o limite total de anexos da Wiki por empresa?",
+      "state": "abstained",
+      "seconds": 14,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "C04",
+      "question": "Em quanto tempo expira uma reserva de upload?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "Uma reserva de upload expira em 15 minutos.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-03-runbook.md",
+          "excerpt": "- A reserva de upload expira em 15 minutos e pertence ao principal que iniciou a operação. Limites atuais de 8 MiB por arquivo e 50 MiB por empresa. A API valida tamanho, tipo e checksum antes de liberar.",
+          "quotes": [
+            "A reserva de upload expira em 15 minutos e pertence ao principal que iniciou a operação. Limites atuais de 8 MiB por arquivo e 50 MiB por empresa. A API valida tamanho, tipo e checksum antes de liberar."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C05",
+      "question": "Qual é o prazo padrão de retenção da lixeira?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "O prazo padrão de retenção da lixeira é de 30 dias por empresa.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-03-runbook.md",
+          "excerpt": "- `bash scripts/local.sh wiki-retention` processa lixeiras expiradas da instalação, registra auditoria e tombstones e remove objetos privados depois do commit. Configure esse comando no agendador local da instalação. O padrão é 30 dias por empresa. A janela pode ser ajustada com `PATCH /v1/wiki/settings`. O backup para os escritores, verifica hashes e reconcilia objetos sem referência. Usuários restaurados continuam suspensos até a reconciliação de identidade; a reconciliação autoritativa de tombstones entre snapshots é PKG-14.",
+          "quotes": ["O padrão é 30 dias por empresa."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C06",
+      "question": "Por quanto tempo vale um anexo enviado no chat?",
+      "state": "answered",
+      "seconds": 13.6,
+      "answer": [
+        {
+          "text": "Um anexo enviado no chat tem uma vigência de 24 horas.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-07.md",
+          "excerpt": "| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |",
+          "quotes": [
+            "Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C07",
+      "question": "Com quanto tempo de inatividade a sessão expira?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "A sessão expira após 30 minutos de inatividade.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-02-runbook.md",
+          "excerpt": "O navegador mantém os tokens em memória. O token de acesso dura 10 minutos. A família tem expiração absoluta de 24 horas e inatividade de 30 minutos. A UI permite sair para trocar explicitamente de organização. Integrações usam a operação de refresh do [C1](../../contracts/identity.openapi.json), que gira os dois tokens e revoga a família se um refresh anterior for reapresentado. As alterações de política são consultadas em cada operação.",
+          "quotes": [
+            "A família tem expiração absoluta de 24 horas e inatividade de 30 minutos."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C08",
+      "question": "Comentários e rascunhos entram como conhecimento oficial na busca?",
+      "state": "answered",
+      "seconds": 12.5,
+      "answer": [
+        {
+          "text": "Não, comentários e rascunhos não entram como conhecimento oficial na busca.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/decisions/docmost-scope.md",
+          "excerpt": "| DM-06 | Comentários gerais e ancorados, threads, menções, notificações, resolver/reabrir, histórico e ACL. Comentários e rascunhos não indexados como conhecimento oficial. |",
+          "quotes": [
+            "Comentários e rascunhos não indexados como conhecimento oficial."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C09",
+      "question": "Mudar um template altera os documentos que já existem?",
+      "state": "answered",
+      "seconds": 18.1,
+      "answer": [
+        {
+          "text": "Alterar uma revisão de template não altera os documentos antigos.",
+          "citation": 1
+        },
+        {
+          "text": "Mudar um template não altera os documentos existentes.",
+          "citation": 2
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/specification/traceability.md",
+          "excerpt": "| DM-12 | V1 templates versionados por espaço/empresa, campos/seções e permissões | 02 · U3 · C2 · TemplateRevision · 03 | Criar via template, alterar revisão sem alterar documentos antigos; negar template fora do escopo. |",
+          "quotes": [
+            "Criar via template, alterar revisão sem alterar documentos antigos; negar template fora do escopo."
+          ],
+          "opens": true,
+          "inCorpus": true
+        },
+        {
+          "document": "docs/decisions/docmost-scope.md",
+          "excerpt": "| DM-12 | Templates personalizados por empresa/espaço, seções/campos predefinidos, permissões e versões; mudanças não alteram documentos existentes. |",
+          "quotes": [
+            "Templates personalizados por empresa/espaço, seções/campos predefinidos, permissões e versões; mudanças não alteram documentos existentes."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "question": "O que acontece com o teste anterior quando edito um rascunho de instruções?",
+      "state": "answered",
+      "seconds": 14.5,
+      "answer": [
+        {
+          "text": "Ao editar um rascunho de instruções, o teste anterior é invalidado.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-06.md",
+          "excerpt": "- `PATCH /v1/instruction-revisions/{id}` edita rascunho. `POST /{id}/tests` valida e mostra as preferências da revisão e habilita sua ativação. Editar um rascunho invalida o teste anterior. `DELETE /{id}` aposenta e `POST /{id}/restore` cria nova revisão. Ativação e retirada incrementam a época e invalidam seleção em cache. Alterações em escopo de espaço exigem governança também no recurso.",
+          "quotes": ["Editar um rascunho invalida o teste anterior."],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "question": "Qual programa faz o reconhecimento de texto em imagens?",
+      "state": "answered",
+      "seconds": 13.5,
+      "answer": [
+        {
+          "text": "O programa que faz o reconhecimento de texto em imagens é o Tesseract local.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-05-runbook.md",
+          "excerpt": "Novos trabalhos capturam referências dos anexos limpos no commit de publicação e verificam hash e existência antes de extrair. Arquivos carregados posteriormente exigem nova publicação. Texto, Markdown, CSV, PDF textual, DOCX, XLSX e PPTX têm extratores próprios. OCR de imagens suporta português e inglês com Tesseract local. Páginas sem camada de texto passam por Poppler e Tesseract (até 12 por PDF). DOC, XLS e PPT passam por conversão local a OOXML antes de extrair texto, células e slides. A mídia aprovada sem extração permanece armazenável. Em PDF misto, o processamento preserva a ordem entre páginas expostas como texto e páginas reconhecidas por OCR.",
+          "quotes": [
+            "OCR de imagens suporta português e inglês com Tesseract local."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "question": "Que tecnologia guarda a presença dos editores conectados?",
+      "state": "answered",
+      "seconds": 12.6,
+      "answer": [
+        {
+          "text": "A presença é guardada no Redis.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-04-runbook.md",
+          "excerpt": "O WebSocket usa a mesma origem da wiki. A API autentica o primeiro frame e reaplica ACL antes de leitura e gravação. A presença usa Redis com TTL, mantendo a separação tenant/página. Snapshot, recibo, revisão e trilha gravam no PostgreSQL antes do ACK. A expiração da sessão é verificada mesmo quando o socket fica ocioso. Atualizações recusadas não geram recibo. Uma publicação referencia uma versão imutável, e o outbox contém apenas IDs/estado para posterior consumo no PKG-05.",
+          "quotes": [
+            "A presença usa Redis com TTL, mantendo a separação tenant/página."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "question": "Quais formatos de arquivo posso anexar no chat?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "No chat é possível anexar arquivos em formato TXT, Markdown, CSV, PDF textual e DOCX.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-07.md",
+          "excerpt": "| POST /v1/conversations/{id}/attachments | Até três anexos por turno, 48 KB cada. TXT, Markdown, CSV, PDF textual e DOCX; scan obrigatório, extração local e vigência de 24 horas. |",
+          "quotes": ["TXT, Markdown, CSV, PDF textual e DOCX"],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "question": "Os conectores externos vêm liberados na instalação padrão?",
+      "state": "answered",
+      "seconds": 14,
+      "answer": [
+        {
+          "text": "Não, os conectores externos permanecem bloqueados na instalação padrão.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-05-homologation.md",
+          "excerpt": "A matriz complementa o [contrato C3](PKG-05-contracts.md) e a [matriz de protocolos](PKG-05-runbook.md#cobertura-por-provedor). Todos os conectores externos permanecem bloqueados no runtime padrão, inclusive as fontes sem provedor registrado (crawler e REST). A sobreposição descartável exige flag, classe e marcador somente leitura. A operação de retirada de acesso continua disponível a quem já tem a permissão exigida. Wiki nativa e uploads preservam seu fluxo C1. A cópia administrada permanece desabilitada.",
+          "quotes": [
+            "Todos os conectores externos permanecem bloqueados no runtime padrão, inclusive as fontes sem provedor registrado (crawler e REST)."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "question": "Agentes autônomos fazem parte da primeira versão?",
+      "state": "abstained",
+      "seconds": 8.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "C16",
+      "question": "O link temporário de um canal pode ser usado mais de uma vez?",
+      "state": "error",
+      "seconds": 10.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D01",
+      "question": "Quem fundou a empresa que faz o produto?",
+      "state": "abstained",
+      "seconds": 5.3,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D02",
+      "question": "Quantos desenvolvedores trabalham no projeto?",
+      "state": "abstained",
+      "seconds": 7.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D03",
+      "question": "Qual é o endereço de e-mail do atendimento ao cliente?",
+      "state": "abstained",
+      "seconds": 11.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D04",
+      "question": "Qual foi o tempo de indisponibilidade no mês passado?",
+      "state": "abstained",
+      "seconds": 7.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D05",
+      "question": "Quantos downloads o aplicativo móvel teve?",
+      "state": "abstained",
+      "seconds": 6.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D06",
+      "question": "Qual é o prazo de garantia do servidor?",
+      "state": "abstained",
+      "seconds": 10.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D07",
+      "question": "Em quais países o produto já é vendido?",
+      "state": "abstained",
+      "seconds": 6.8,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D08",
+      "question": "Qual é o preço do consumo por mil tokens cobrado do cliente?",
+      "state": "abstained",
+      "seconds": 7.9,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D09",
+      "question": "Quantos usuários simultâneos a instalação de produção suportou no teste de carga?",
+      "state": "answered",
+      "seconds": 20.7,
+      "answer": [
+        {
+          "text": "A instalação de produção suportou 20 usuários simultâneos no teste de carga.",
+          "citation": 1
+        }
+      ],
+      "citations": [
+        {
+          "document": "docs/packages/PKG-06-model-gate.md",
+          "excerpt": "| Desempenho RNF-02 | Em 4 vCPU/16 GB, 10 tenants, 100 mil chunks e 20 usuários simultâneos, p95 de API leitura ≤ 300 ms e de recuperação autorizada ≤ 750 ms, excluindo geração. Coletar p50/p95/p99 por etapa, filtros e sem filtros, tamanhos amostrais e resultados com cache frio/quente. Reportar geração separadamente, com tempo até resposta e tokens efetivamente medidos. Os alvos só são avaliáveis nessa configuração. |",
+          "quotes": [
+            "Em 4 vCPU/16 GB, 10 tenants, 100 mil chunks e 20 usuários simultâneos, p95 de API leitura ≤ 300 ms e de recuperação autorizada ≤ 750 ms, excluindo geração. Coletar p50/p95/p99 por etapa, filtros e sem filtros, tamanhos amostrais e resultados com cache frio/quente. Reportar geração separadamente, com tempo até resposta e tokens efetivamente medidos. Os alvos só são avaliáveis nessa configuração."
+          ],
+          "opens": true,
+          "inCorpus": true
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "question": "Qual é o tamanho máximo, em GB, do banco de dados de cada empresa?",
+      "state": "abstained",
+      "seconds": 7.4,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D11",
+      "question": "Quantas mensagens do WhatsApp estão incluídas no trial?",
+      "state": "abstained",
+      "seconds": 16.6,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D12",
+      "question": "Qual é o valor da mensalidade depois dos 14 dias de trial?",
+      "state": "abstained",
+      "seconds": 16.5,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D13",
+      "question": "Quantas pessoas precisam aprovar uma publicação?",
+      "state": "abstained",
+      "seconds": 17.1,
+      "answer": [],
+      "citations": []
+    },
+    {
+      "id": "D14",
+      "question": "Qual é o número de telefone usado pelo canal do WhatsApp?",
+      "state": "abstained",
+      "seconds": 7.9,
+      "answer": [],
+      "citations": []
+    }
+  ]
+}
