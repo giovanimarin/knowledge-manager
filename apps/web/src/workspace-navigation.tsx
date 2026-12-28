@@ -20,7 +20,6 @@ const entries = [
     label: "Conhecimento",
     shortcut: "4",
     Icon: Database,
-    admin: true,
   },
   { key: "channels", label: "Canais", shortcut: "7", Icon: Cable },
   {

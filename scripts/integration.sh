@@ -214,6 +214,29 @@ fi
 compose up -d --force-recreate --wait --no-build api worker
 KM_WIKI_G3_REPORT="$artifacts/wiki-g3.json" node scripts/wiki-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
 KM_EDITOR_G3_REPORT="$artifacts/editor-g3.json" KM_INGEST_G3_REPORT="$artifacts/ingestion-g3.json" node scripts/editor-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
+sources_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).tenant' "$scratch/identity")"
+sources_member="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).adminMemberA' "$scratch/identity")"
+db -q -v "tenant=$sources_tenant" -v "member=$sources_member" <<'SQL'
+WITH role AS (
+  INSERT INTO km.identity_roles(tenant_id,id,name,actions) VALUES (:'tenant',gen_random_uuid(),'Sources fixture',
+    ARRAY['content.read','content.edit','content.publish','content.acl.manage','knowledge.govern','knowledge.query']) RETURNING id
+) INSERT INTO km.identity_grants(tenant_id,id,role_id,member_id,effect) SELECT :'tenant',gen_random_uuid(),id,:'member','allow' FROM role;
+UPDATE km.session_families SET step_until=now()+interval '5 minutes' WHERE tenant_id=:'tenant' AND member_id=:'member' AND revoked_at IS NULL;
+SQL
+node -e '
+  const { readFileSync, writeFileSync } = require("node:fs");
+  const f = JSON.parse(readFileSync(process.argv[1], "utf8"));
+  writeFileSync(process.argv[2], JSON.stringify({ base: process.env.KM_BASE_URL, a: { token: f.adminA, member: f.adminMemberA }, b: { token: f.adminB }, marker: "KM-WIKI-LOCAL-SIGNATURE" }), { mode: 0o600 });
+' "$scratch/identity" "$scratch/sources"
+node scripts/sources-integration.mjs "$scratch/sources"
+compose exec -T -e "KM_SOURCE_TENANTS=$sources_tenant" worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
+# The next checks revoke access, so nothing granted here may remain.
+db -q -v "tenant=$sources_tenant" <<'SQL'
+DELETE FROM km.identity_grants WHERE tenant_id=:'tenant' AND role_id IN
+  (SELECT id FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture');
+DELETE FROM km.identity_roles WHERE tenant_id=:'tenant' AND name='Sources fixture';
+UPDATE km.organizations SET policy_epoch=policy_epoch+1 WHERE tenant_id=:'tenant';
+SQL
 compose up -d --wait --no-build --scale api=2 --scale worker=2
 for index in 1 2; do
   compose exec -T --index "$index" api node -e 'fetch("http://127.0.0.1:3000/readyz").then(r=>{if(!r.ok) process.exit(1)})'

@@ -1,0 +1,142 @@
+.km-sources,
+.km-source-form,
+.km-source-list,
+.km-source-files,
+.km-source-paths {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.km-sources {
+  justify-items: start;
+}
+
+.km-sources > :not(.km-primary-action, dialog) {
+  inline-size: 100%;
+}
+
+.km-source-list,
+.km-source-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.km-source-card {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--km-line);
+  border-radius: var(--km-radius);
+  background: var(--km-surface);
+}
+
+.km-source-card header {
+  display: flex;
+  flex-direction: row;
+  margin: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.km-source-card header > div {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.km-source-card h4,
+.km-source-card p,
+.km-source-files p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.km-source-card small,
+.km-source-form small {
+  display: block;
+  color: var(--km-muted);
+}
+
+.km-source-state {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--km-line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.km-source-state[data-state="error"],
+.km-source-state[data-state="blocked"],
+.km-source-state[data-state="denied"] {
+  border-color: var(--km-danger);
+  color: var(--km-danger);
+}
+
+.km-source-advice {
+  padding-inline-start: 0.7rem;
+  border-inline-start: 3px solid var(--km-focus);
+}
+
+.km-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.km-source-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-block: 0.6rem;
+  border-block-start: 1px solid var(--km-line);
+}
+
+.km-source-files li > div:first-child {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+.km-source-files strong {
+  margin-inline-end: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.km-source-form label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.km-source-form .km-source-choice {
+  display: flex;
+  align-items: center;
+}
+
+.km-source-form input:not([type="radio"]),
+.km-source-form select,
+.km-source-form textarea {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.km-action-drawer .km-source-paths button {
+  display: grid;
+  margin: 0;
+  gap: 0.3rem;
+  justify-items: start;
+  padding: 1rem;
+  border: 1px solid var(--km-line);
+  border-radius: var(--km-radius);
+  background: var(--km-surface);
+  color: var(--km-ink);
+  text-align: start;
+}
+
+.km-source-paths span {
+  color: var(--km-muted);
+  font-weight: 400;
+}

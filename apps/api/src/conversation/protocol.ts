@@ -9,14 +9,16 @@ export type Citation = {
   attachmentId?: string | null;
   // Filled when the answer is opened, never stored.
   changed?: boolean;
+  // Where a document that is not a wiki page came from.
+  origin?: { provider: string; title: string; url: string | null };
 };
 export type Answer = {
   state: string;
   answer: { text: string; citation: number }[];
   citations: Citation[];
-  // Server only: everything the model read, cited or not.
   // Filled when the answer is opened: some source read has a newer version.
   changed?: boolean;
+  // Server only: everything the model read, cited or not.
   sources?: {
     pageId: string;
     publicationId: string;

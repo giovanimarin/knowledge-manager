@@ -7,6 +7,7 @@ import "./access-layout.css";
 import "./spatial-glass.css";
 import "@fontsource-variable/inter";
 import "./workspace-v2.css";
+import "./sources.css";
 import { ThemeControl } from "./theme-control";
 import { Identity } from "./identity";
 import { Brand } from "./access-design";

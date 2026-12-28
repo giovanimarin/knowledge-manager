@@ -38,6 +38,7 @@ const layers = {
     "@opentelemetry/api",
     "@opentelemetry/exporter-trace-otlp-http",
     "@opentelemetry/sdk-trace-node",
+    "jose",
     "kysely",
     "pg",
     "ioredis",

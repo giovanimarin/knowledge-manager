@@ -19,6 +19,7 @@ import { NotificationPreferences, Notifications } from "./notifications";
 import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
+import { Sources } from "./sources";
 import { Wiki } from "./wiki";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -97,6 +98,7 @@ export function Identity() {
     id: string;
   }>();
   const [homeDocument, setHomeDocument] = useState<string>();
+  const [addingKnowledge, setAddingKnowledge] = useState(false);
   const [organization, setOrganization] = useState(
     () => new URLSearchParams(location.search).get("organizacao") ?? "",
   );
@@ -304,9 +306,10 @@ export function Identity() {
   const panes = contextual
     ? modulePanes[contextual].filter(
         (entry) =>
-          workspace !== "channels" ||
           profile?.ssoAdmin ||
-          entry.id !== "installations",
+          (workspace === "channels"
+            ? entry.id !== "installations"
+            : workspace !== "knowledge" || entry.id === "sources"),
       )
     : [];
   const pane =
@@ -643,9 +646,12 @@ export function Identity() {
           {!onboarding && workspace === "home" && (
             <ValueHome
               token={credentials.accessToken}
-              admin={profile.ssoAdmin}
               name={profile.name}
               onNavigate={setWorkspace}
+              onAddKnowledge={() => {
+                setAddingKnowledge(true);
+                setWorkspace("knowledge");
+              }}
               openDocument={(id) => {
                 setHomeDocument(id);
                 setWorkspace("wiki");
@@ -668,82 +674,99 @@ export function Identity() {
               )}
             </>
           )}
-          {!onboarding && workspace === "knowledge" && profile.ssoAdmin && (
-            <>
-              {pane === "overview" ? (
-                <div className="km-value-grid">
-                  <section>
-                    <h3>Publique conhecimento</h3>
+          {!onboarding && workspace === "knowledge" && pane === "sources" && (
+            <Sources
+              key={credentials.sessionId}
+              token={credentials.accessToken}
+              adding={addingKnowledge}
+              onWiki={() => setWorkspace("wiki")}
+            />
+          )}
+          {!onboarding &&
+            workspace === "knowledge" &&
+            pane !== "sources" &&
+            profile.ssoAdmin && (
+              <>
+                {pane === "overview" ? (
+                  <div className="km-value-grid">
+                    <section>
+                      <h3>Publique conhecimento</h3>
+                      <p>
+                        A Wiki organiza o conteúdo que pode entrar na pesquisa.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspace("wiki")}
+                      >
+                        Abrir Wiki
+                      </button>
+                    </section>
+                    <section>
+                      <h3>Consulte com referências</h3>
+                      <p>
+                        Use o Chat para consultar fontes autorizadas e abrir o
+                        trecho de referência.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setWorkspace("chat")}
+                      >
+                        Abrir Chat
+                      </button>
+                    </section>
+                  </div>
+                ) : pane === "quality" ? (
+                  <div className="km-value-grid">
+                    <section>
+                      <h3>Evidências disponíveis</h3>
+                      <p>
+                        Consulte os perfis de indexação e os resultados de
+                        avaliação. A cobertura consolidada por espaço ainda está
+                        indisponível.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => choosePane("embeddings")}
+                      >
+                        Ver perfis de indexação
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => choosePane("evaluation")}
+                      >
+                        Ver avaliações
+                      </button>
+                    </section>
+                  </div>
+                ) : [
+                    "internal",
+                    "external",
+                    "index",
+                    "models",
+                    "evaluation",
+                  ].includes(pane) ? (
+                  <OnboardingResources
+                    key={pane}
+                    request={adminRequest}
+                    view={pane}
+                  />
+                ) : pane === "embeddings" ? (
+                  <EmbeddingOverview request={adminRequest} />
+                ) : (
+                  <div className="km-empty">
+                    <strong>Indicadores ainda indisponíveis</strong>
                     <p>
-                      A Wiki organiza o conteúdo que pode entrar na pesquisa.
+                      Use a Wiki e o Chat para revisar os documentos e as
+                      perguntas com sua equipe. Esta tela ainda não consolida
+                      indicadores analíticos.
                     </p>
                     <button type="button" onClick={() => setWorkspace("wiki")}>
-                      Abrir Wiki
+                      Revisar documentação
                     </button>
-                  </section>
-                  <section>
-                    <h3>Consulte com referências</h3>
-                    <p>
-                      Use o Chat para consultar fontes autorizadas e abrir o
-                      trecho de referência.
-                    </p>
-                    <button type="button" onClick={() => setWorkspace("chat")}>
-                      Abrir Chat
-                    </button>
-                  </section>
-                </div>
-              ) : pane === "quality" ? (
-                <div className="km-value-grid">
-                  <section>
-                    <h3>Evidências disponíveis</h3>
-                    <p>
-                      Consulte os perfis de indexação e os resultados de
-                      avaliação. A cobertura consolidada por espaço ainda está
-                      indisponível.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => choosePane("embeddings")}
-                    >
-                      Ver perfis de indexação
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => choosePane("evaluation")}
-                    >
-                      Ver avaliações
-                    </button>
-                  </section>
-                </div>
-              ) : [
-                  "internal",
-                  "external",
-                  "index",
-                  "models",
-                  "evaluation",
-                ].includes(pane) ? (
-                <OnboardingResources
-                  key={pane}
-                  request={adminRequest}
-                  view={pane}
-                />
-              ) : pane === "embeddings" ? (
-                <EmbeddingOverview request={adminRequest} />
-              ) : (
-                <div className="km-empty">
-                  <strong>Indicadores ainda indisponíveis</strong>
-                  <p>
-                    Use a Wiki e o Chat para revisar os documentos e as
-                    perguntas com sua equipe. Esta tela ainda não consolida
-                    indicadores analíticos.
-                  </p>
-                  <button type="button" onClick={() => setWorkspace("wiki")}>
-                    Revisar documentação
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+                  </div>
+                )}
+              </>
+            )}
           {!onboarding &&
             workspace === "account" &&
             profile.ssoAdmin &&
@@ -918,6 +941,7 @@ export function Identity() {
             current={workspace}
             onChange={(module) => {
               setHomeDocument(undefined);
+              setAddingKnowledge(false);
               setWorkspace(module);
             }}
             admin={profile.ssoAdmin}

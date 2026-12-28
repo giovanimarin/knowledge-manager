@@ -899,3 +899,75 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - PDF longo, outro idioma e muitos usuários ao mesmo tempo não foram medidos.
 
 **Estado do ambiente.** IA ligada só na organização do proprietário no `km-dev`. As duas organizações de ensaio estão suspensas, com os dados preservados. Próximo passo: aceite do proprietário. A fase 2 não começou.
+
+## Fase 2 — conhecimento de qualquer origem (2026-12-28)
+
+**Aceite.** O proprietário aceitou a fase 1 em 28/12/2026 e autorizou a fase 2.
+
+**Decisões do proprietário.** GitHub com repositórios públicos e privados, só leitura, só na organização dele. Bucket do Google Cloud Storage. Teams fica no radar. Levantamento posterior: o Meet grava transcrições no Google Drive, não em bucket. Ler o Drive é acesso novo e aguarda decisão.
+
+**Como funciona**
+- **Documento de fonte.** É uma linha de `wiki_pages` com `source_id`. Herda permissões, versões e revogação do espaço, e não aparece nem pode ser alterado em nenhuma rota da Wiki ou do editor.
+- **Liberação.** `KM_SOURCE_TENANTS`, lista exata e vazia por padrão, por `make sources-enable`. Enviar arquivo não depende dela.
+- **Antivírus.** ClamAV em serviço sem rede. As assinaturas vêm de outro serviço, que não vê os arquivos. Sem veredito, nada é publicado.
+- **Saída à internet.** `scripts/source-gateway.mjs` conhece só os endereços do GitHub e do Google, não segue redirecionamento e não registra conteúdo nem chave.
+- **Perda de acesso na origem.** Chave recusada, repositório removido, ramificação ausente ou origem grande demais escondem o conteúdo de busca, citação e respostas antigas. O acesso só volta depois de uma leitura de conteúdo bem-sucedida.
+- **Arquivo apagado na origem** é apagado aqui na leitura seguinte.
+- **Espaço com aprovação obrigatória** não recebe fontes diretas, porque nele outra pessoa precisa revisar cada versão.
+- **Citação de página.** Um trecho que cobre várias páginas cita o intervalo, nunca uma página errada.
+- **Permissão por grupo.** Documentos com mesmo lugar, classificação e fonte, sem regra própria, são autorizados uma vez. Ver `decisionGroups` em `identity/policy.ts`.
+
+**Evidências no `km-dev`**
+
+| Verificação | Resultado |
+| --- | --- |
+| Chat sobre PDF enviado, `pgvector/pgvector` e transcrição em `gs://cloud-samples-data/speech` | As três respondidas com o original citado, em 13 a 14 s. Pergunta sem resposta recusada |
+| `scripts/sources-integration.mjs` | Envio, antivírus, página citada, isolamento, restrição por documento, versão nova e exclusão |
+| Origem negada, de volta, esvaziada, chave recusada e desconexão | Conteúdo e respostas antigas escondidos e devolvidos como esperado |
+| `tests/sources.spec.ts` | Da página inicial à resposta, sem abrir a Wiki |
+| 301 arquivos em sequência | 301 aceitos em 10 s |
+| Busca com cerca de 600 documentos e 4 mil trechos | De 12,7 s para 1,3 s. Cinco ao mesmo tempo, até 2,0 s |
+| PDF de 300 páginas cheias | Disponível em 242 s. Frase da página 212 achada e citada em "Páginas 212 a 213" |
+| Permissão por grupo comparada à individual | 80 comparações com regras variadas, nenhuma diferença |
+| `pnpm verify` | 125 testes, nenhuma falha |
+
+**Regressão da fase 1.** As 30 perguntas foram repetidas com o código novo: 30 de 30 respostas e citações idênticas às da rodada aceita. Citações 16/16, recusas 12/12, com resposta 14/18, mediana de 11,4 s.
+
+**Defeitos achados nos ensaios e corrigidos**
+- Travas em ordem inversa entre envio e trabalhador recusavam envios simultâneos.
+- O indexador fazia um documento a cada 0,65 s, e um documento longo segurava a fila da organização. Agora segue enquanto há fila e prepara documentos longos em partes de 15 s.
+- O `revisor-isolamento` achou arquivo apagado na origem ainda respondendo, nomes visíveis com restrição no documento e troca de arquivo sem permissão nele. Corrigidos e cobertos pelo ensaio.
+
+- Segunda revisão, sobre permissão por grupo e fila: nenhum vazamento. Três ajustes: falhas não se acumulam entre partes, a limpeza não espera a fila inteira, e uma conexão pausada durante a leitura não publica.
+
+- Revisão automática do commit: cinco pontos médios corrigidos. Restrição de documento some com o arquivo e agora volta com ele (migração 46). Aprovação e saída de quem enviou são reconferidas ao publicar. Assumir uma conexão pede segundo fator. Apagar fonte ou espaço respeita regra que nega acesso a um documento.
+- A busca recalculava as palavras de cada trecho e passava do limite de 1,5 s do banco com a máquina ocupada (erro 503). As palavras agora ficam guardadas, e a relevância só é calculada quando há correspondência.
+
+- Defeito anterior à fase 2: suspender uma organização apagava o índice dela, e religar não o refazia. Agora o índice fica guardado, sem nada pesquisável enquanto suspensa.
+- O CI com leitor de imagens mostrou que uma página ilegível ficava de fora sem aviso. Agora ela é contada.
+- A regra de permissão é a mesma na API e no worker (`policy-effects.ts`). Quem enviou precisa ainda poder publicar no momento em que o arquivo fica pronto.
+
+**Não validado**
+- Repositório privado e bucket privado com chaves reais. A troca de chave por acesso foi testada só com respostas simuladas.
+- Transcrição real de reunião em bucket. O arquivo público usado é uma transcrição de fala curta. O formato de reunião (VTT, com quem fala e horário) foi testado por envio.
+- Muitas pessoas ao mesmo tempo e fontes perto de 500 arquivos.
+
+**Aceite.** O proprietário aceitou a fase 2 em 28/12/2026 e decidiu:
+- Conexão de quem saiu ou perdeu a permissão sai das respostas depois de 24 horas sem conferir a origem. Volta quando alguém assume e a origem confirma o acesso.
+- Espaço com aprovação obrigatória continua sem aceitar arquivos nem conexões diretas. Uma conexão pausada só por esse motivo mantém o que já foi lido.
+- Ler o Google Drive está autorizado, para as transcrições do Meet.
+
+**Leitor do Google Drive**
+- Conta de serviço com a pasta compartilhada como leitor. Escopo `drive.readonly`, o menor que lista a pasta e exporta documentos. O leitor só alcança o que foi compartilhado com a conta.
+- Documentos do Google são exportados com os títulos, onde a transcrição do Meet guarda os horários.
+- O arquivo é identificado pelo código do Drive. Nomes mudam e se repetem, e a restrição precisa seguir o arquivo. O `revisor-isolamento` apontou o risco antes do envio.
+- Limite de pedidos e listagem incompleta não contam como perda de acesso nem como arquivo apagado.
+- `scripts/sources-worker-integration.mjs`, também no CI: prazo de 24 horas, volta após leitura confirmada e restrição em arquivo renomeado.
+- No `km-dev`, o caminho chega ao Google, que recusa a chave falsa, e a tela mostra o motivo. **Não validado:** pasta e transcrição reais, por falta de chave.
+- O teste de tela mostrou que o painel lateral não rolava no celular, e o botão "Conectar" ficava inalcançável. Corrigido para todos os painéis.
+
+**Limites conhecidos**
+- PDF digitalizado sem texto não é lido. Páginas sem texto ficam de fora, com aviso.
+- Versões antigas de arquivos ocupam o armazenamento, de 50 MB por organização no padrão.
+- Um PDF de 300 páginas cheias leva cerca de 4 minutos para ficar disponível.
+- Restrição de documento acompanha o arquivo que volta com o mesmo nome ou, no GitHub e no envio, com o mesmo conteúdo. Arquivo renomeado e alterado ao mesmo tempo entra só com as regras do espaço.

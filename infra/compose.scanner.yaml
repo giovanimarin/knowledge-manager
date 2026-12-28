@@ -1,0 +1,79 @@
+# Checks every file before it becomes knowledge. The scanner has no network.
+# A separate service fetches new signatures and never sees the files.
+services:
+  scanner:
+    image: &scanner clamav/clamav@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+    entrypoint: [sh, -c]
+    command:
+      - |
+        cat > /tmp/clamd.conf <<CONFIG
+        Foreground yes
+        DatabaseDirectory /var/lib/clamav
+        TemporaryDirectory /tmp
+        LocalSocket /var/log/clamav/clamd.sock
+        LocalSocketMode 666
+        FixStaleSocket yes
+        StreamMaxLength 25M
+        MaxThreads 4
+        AlertExceedsMax yes
+        ConcurrentDatabaseReload no
+        CONFIG
+        exec clamd --config-file=/tmp/clamd.conf
+    user: clamav
+    network_mode: none
+    read_only: true
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:mode=1777"]
+    volumes:
+      - signatures:/var/lib/clamav
+      - scanner:/var/log/clamav
+    healthcheck:
+      test: [CMD, clamdscan, --config-file=/tmp/clamd.conf, --ping, "1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+  scanner-update:
+    image: *scanner
+    entrypoint: [sh, -c]
+    command:
+      - |
+        cat > /tmp/freshclam.conf <<CONFIG
+        DatabaseDirectory /var/lib/clamav
+        DatabaseMirror database.clamav.net
+        Foreground yes
+        Checks 12
+        CONFIG
+        exec freshclam --daemon --config-file=/tmp/freshclam.conf
+    user: clamav
+    networks: [scanner-egress]
+    read_only: true
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:mode=1777"]
+    healthcheck:
+      disable: true
+    volumes:
+      - signatures:/var/lib/clamav
+
+  api:
+    environment: &socket
+      KM_CLAMD_SOCKET: /km-scanner/clamd.sock
+    volumes: &mount
+      - scanner:/km-scanner:ro
+  worker:
+    environment: *socket
+    volumes: *mount
+
+networks:
+  scanner-egress:
+
+volumes:
+  signatures:
+  scanner:

@@ -15,16 +15,25 @@ Fila de trabalho definida com o proprietário em 27/12/2026. Trabalhe na primeir
 
 **Pronto quando:** em 30 perguntas sobre a documentação pública deste repositório, com pelo menos 10 sem resposta nos documentos, 95% das citações são válidas e 90% das perguntas sem resposta são recusadas. O conjunto de perguntas é definido antes de medir e não é ajustado para passar.
 
+**Aceita pelo proprietário em 28/12/2026.**
+
 ## Fase 2: conhecimento de qualquer origem
 
-- [ ] "Adicionar conhecimento" com três caminhos: enviar arquivo, conectar uma fonte ou escrever na wiki.
-- [ ] Antivírus incluído na instalação, para liberar Word e PDF.
-- [ ] Fonte separada de página: arquivo ou repositório indexado direto, sem virar rascunho da wiki.
-- [ ] Primeiro conector: GitHub, com atualização automática. Depende de decisão do proprietário.
-- [ ] Leitura de um bucket vinculado a um espaço da wiki, sem upload, começando por transcrições de reuniões.
-- [ ] Estado de cada fonte: processando, disponível ou com erro, e o que fazer.
+- [x] "Adicionar conhecimento" com três caminhos: enviar arquivo, conectar uma fonte ou escrever na wiki.
+- [x] Antivírus incluído na instalação, para liberar Word e PDF.
+- [x] Fonte separada de página: arquivo ou repositório indexado direto, sem virar rascunho da wiki.
+- [x] Primeiro conector: GitHub, com atualização automática. Decidido pelo proprietário em 28/12/2026: repositórios públicos e privados, só leitura, só na organização dele.
+- [x] Leitura de um bucket vinculado a um espaço da wiki, sem upload, começando por transcrições de reuniões. Decidido em 28/12/2026: Google Cloud Storage.
+- [x] Estado de cada fonte: processando, disponível ou com erro, e o que fazer.
 
 **Pronto quando:** um PDF, um repositório e uma transcrição em bucket respondem no chat com a fonte original citada, sem ninguém abrir a wiki.
+
+**Aceita pelo proprietário em 28/12/2026**, com dois complementos:
+
+- [x] Fonte de quem saiu ou perdeu a permissão sai das respostas depois de 24 horas sem conferir a origem.
+- [x] Leitura de uma pasta do Google Drive, só leitura, para as transcrições do Google Meet. Testada com respostas simuladas; falta a chave do proprietário.
+
+**No radar, sem data:** transcrições do Microsoft Teams, que exigem consentimento do administrador na Microsoft.
 
 ## Fase 3: entrada sem ajuda
 

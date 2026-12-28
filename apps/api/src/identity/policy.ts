@@ -3,11 +3,7 @@ import {
   verifyPrivate,
   type PrivateScope,
 } from "../ingestion/private-proof.js";
-import {
-  sql,
-  unhomologatedLineage,
-  type TenantTransaction,
-} from "@km/foundation";
+import { policyEffects, sql, type TenantTransaction } from "@km/foundation";
 import { IdentityError, id, string } from "./security.js";
 import type { Actor } from "./sessions.js";
 
@@ -69,42 +65,16 @@ export async function assess(
     purpose: string;
     external: boolean;
     allowedExternalClassifications?: readonly string[];
+    // Only to erase: a document whose origin denies access can still be removed.
+    ignoreOrigin?: boolean;
   },
 ) {
   requireEnrollment(actor);
   const member = actor.kind === "member" ? actor.member.id : null;
   const client = actor.kind === "service" ? actor.service.id : null;
   const steppedUp = actor.kind === "member" && actor.member.stepped_up;
-  const localEffects = async () =>
-    (
-      await sql<{ effect: string }>`
-    with recursive groups(id) as (
-      select group_id from km.effective_group_members where tenant_id=${tenant} and member_id=${member}
-      union select e.parent_id from km.identity_group_edges e join groups g on g.id=e.child_id
-      where e.tenant_id=${tenant}
-    ), lineage(id, parent_id, classification) as (
-      select id,parent_id,classification from km.identity_resources where tenant_id=${tenant} and id=${request.resource}
-      union select r.id,r.parent_id,r.classification from km.identity_resources r join lineage l on l.parent_id=r.id
-      where r.tenant_id=${tenant}
-    ) select g.effect from km.identity_grants g join km.identity_roles r on (g.tenant_id,g.role_id)=(r.tenant_id,r.id)
-    where not exists(select 1 from km.ingest_origin_denials d join lineage l on l.id=d.page_id
-       where d.tenant_id=${tenant})
-    and not ${unhomologatedLineage(tenant, sql`${request.resource}::uuid`)}
-    and not exists(select from km.ingest_origin_acl a join lineage l on l.id=a.page_id
-      join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
-      where a.tenant_id=${tenant} and (s.revoked_at is not null or
-        not(coalesce(${member}::uuid=any(a.member_ids),false) or coalesce(${client}::uuid=s.runner_id,false))))
-    and g.tenant_id=${tenant} and (g.member_id=${member} or g.client_id=${client} or g.group_id in (select id from groups))
-      and ${request.action}=any(r.actions)
-      and (g.resource_id is null or g.resource_id in (select id from lineage))
-      and (${request.resource}::uuid is null or exists(select from lineage))
-      and g.valid_from<=clock_timestamp() and (g.valid_until is null or g.valid_until>clock_timestamp())
-      and (g.channel is null or g.channel=${request.channel}) and (g.purpose is null or g.purpose=${request.purpose})
-      and (g.effect='deny' or not g.require_step_up or ${steppedUp})
-      and (not ${request.external} or not exists(select from lineage where classification='restricted'
-        or not (classification=any(${request.allowedExternalClassifications ?? ["public", "internal"]}::text[]))))
-  `.execute(tx)
-    ).rows;
+  const localEffects = () =>
+    policyEffects(tx, tenant, { member, client, steppedUp }, request);
   const admin =
     actor.kind === "member" &&
     actor.member.admin &&
@@ -122,6 +92,58 @@ export async function assess(
     member,
   );
   return remote === null || (remote && allowed(await localEffects()));
+}
+
+// Groups resources that always receive the same decision from assess: same
+// parent, classification and direct source, and nothing that names the resource
+// itself. A resource with a rule, a denial or an origin of its own stays alone.
+// Any new condition of assess about one resource must also separate it here.
+export async function decisionGroups(
+  tx: TenantTransaction,
+  tenant: string,
+  resources: string[],
+) {
+  const { rows } = await sql<{ members: string[] }>`
+    select array_agg(r.id::text order by r.id) members
+    from km.identity_resources r
+    left join km.wiki_pages p on (p.tenant_id,p.id)=(r.tenant_id,r.id)
+    where r.tenant_id=${tenant} and r.id=any(${resources}::uuid[])
+    group by r.parent_id,r.classification,p.source_id,case when r.parent_id is null
+      or exists(select from km.identity_grants g where g.tenant_id=${tenant} and g.resource_id=r.id)
+      or exists(select from km.ingest_origin_denials d where d.tenant_id=${tenant} and d.page_id=r.id)
+      or exists(select from km.ingest_origin_acl a where a.tenant_id=${tenant} and a.page_id=r.id)
+      or exists(select from km.ingest_objects o where o.tenant_id=${tenant} and o.page_id=r.id
+        and (o.state<>'direct' or o.proof_required or o.source_id is distinct from p.source_id))
+      then r.id end`.execute(tx);
+  return rows.map(({ members }) => members);
+}
+
+// Source documents follow their space, except those with rules of their own.
+export async function mayEraseDocuments(
+  tx: TenantTransaction,
+  tenant: string,
+  actor: PolicyActor,
+  pages: string[],
+) {
+  const { rows } = await sql<{ resource_id: string }>`
+    select distinct resource_id from km.identity_grants
+    where tenant_id=${tenant} and resource_id=any(${pages}::uuid[])`.execute(
+    tx,
+  );
+  for (const { resource_id: resource } of rows)
+    for (const action of ["content.read", "content.acl.manage"] as const)
+      if (
+        !(await assess(tx, tenant, actor, {
+          action,
+          resource,
+          channel: "web",
+          purpose: "default",
+          external: false,
+          ignoreOrigin: true,
+        }))
+      )
+        return false;
+  return true;
 }
 
 async function verifyPrivateLineage(

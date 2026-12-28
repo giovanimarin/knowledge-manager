@@ -17,6 +17,9 @@ import {
 import { PostgresDialect, Kysely, sql } from "kysely";
 import { Pool } from "pg";
 import { Redis } from "ioredis";
+import { required } from "./configuration.js";
+
+export { required };
 
 export const probeName = "foundation-probe.v1";
 export const queueName = "foundation";
@@ -32,12 +35,6 @@ export const unavailable = {
 
 interface Database {
   "km.probe_receipts": { id: string };
-}
-
-export function required(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing configuration: ${name}`);
-  return value;
 }
 
 export function redisOptions() {
@@ -276,9 +273,28 @@ export function parseTenantProbe(data: unknown) {
 
 export {
   connectorEnabled,
+  connectedProviders,
+  directProviders,
   synthetic,
   unhomologatedLineage,
+  type ConnectedProvider,
 } from "./connector-rollout.js";
+export { seal, sourceCredential, unseal } from "./vault.js";
+export { scanAttachment, type ScanResult } from "./scan.js";
+export {
+  maxSourceFile,
+  sourceFileProblem,
+  sourceFileType,
+} from "./source-files.js";
+export {
+  fileDigest,
+  finalizeDocument,
+  purgeDocuments,
+  rejectDocument,
+  stageDocument,
+  type SourceOwner,
+} from "./source-documents.js";
+export { objectPath, putObject, readObject, removeObject } from "./objects.js";
 export { embed } from "./lexical-embedding.js";
 export { configuredEmbedding } from "./knowledge-embedding.js";
 export {
@@ -291,3 +307,5 @@ export {
   listedAiTenants,
   localAiTenants,
 } from "./local-ai.js";
+export { googleAssertion, googleKey } from "./google-key.js";
+export { mayStillPublish, policyEffects } from "./policy-effects.js";

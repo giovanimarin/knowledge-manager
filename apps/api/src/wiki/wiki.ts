@@ -12,7 +12,12 @@ import { putObject, readObject, removeObject } from "./objects.js";
 import { attachmentInput, scanAttachment } from "./attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
-import { assess, localMember, type Action } from "../identity/policy.js";
+import {
+  assess,
+  localMember,
+  mayEraseDocuments,
+  type Action,
+} from "../identity/policy.js";
 import { id, input, string, IdentityError } from "../identity/security.js";
 import { audit, changeEpoch, type Actor } from "../identity/sessions.js";
 
@@ -118,6 +123,16 @@ export class Wiki {
   private async require(action: Action, resource: string | null) {
     if (!(await this.can(action, resource))) throw missing();
   }
+  private async requireErasure(
+    pages: { id: string; source_id: string | null }[],
+  ) {
+    const direct = [];
+    for (const { id, source_id } of pages)
+      if (source_id) direct.push(id);
+      else await this.require("content.acl.manage", id);
+    if (!(await mayEraseDocuments(this.tx, this.tenant, this.actor, direct)))
+      throw missing();
+  }
   private get member() {
     return this.actor.kind === "member" ? this.actor.member.id : null;
   }
@@ -144,7 +159,7 @@ export class Wiki {
     const row = (
       await sql<Page>`select p.*,r.classification from km.wiki_pages p
       join km.identity_resources r using (tenant_id,id)
-      where id=${key} and (deleted_batch is null or ${deleted})`.execute(
+      where id=${key} and p.source_id is null and (deleted_batch is null or ${deleted})`.execute(
         this.tx,
       )
     ).rows[0];
@@ -189,7 +204,8 @@ export class Wiki {
         id: string;
         position: number;
       }>`select id,position from km.wiki_pages where space_id=${space} and
-      parent_id is not distinct from ${parent}::uuid and deleted_batch is null and id is distinct from ${moving}::uuid
+      parent_id is not distinct from ${parent}::uuid and deleted_batch is null and source_id is null
+      and id is distinct from ${moving}::uuid
       order by position,id`.execute(this.tx)
     ).rows;
     if (position === undefined) return (siblings.at(-1)?.position ?? -1) + 1;
@@ -312,7 +328,8 @@ export class Wiki {
       if (date && !Number.isFinite(Date.parse(date))) throw invalid();
     const candidates = (
       await sql<{ id: string }>`
-      select id from km.wiki_pages where deleted_batch is null and (${space}::uuid is null or space_id=${space})
+      select id from km.wiki_pages where deleted_batch is null and source_id is null
+        and (${space}::uuid is null or space_id=${space})
     `.execute(this.tx)
     ).rows;
     const allowed = [];
@@ -435,14 +452,14 @@ export class Wiki {
     const children = (
       await sql<{
         id: string;
-      }>`select id from km.wiki_pages where space_id=${key}
+        source_id: string | null;
+      }>`select id,source_id from km.wiki_pages where space_id=${key}
       and (case when ${restore} then deleted_batch=${key} else deleted_batch is null end)`.execute(
         this.tx,
       )
     ).rows;
     if (restore) await this.assertRestorable(children.map((child) => child.id));
-    for (const child of children)
-      await this.require("content.acl.manage", child.id);
+    await this.requireErasure(children);
     await sql`update km.wiki_pages set deleted_batch=case when ${restore} then null else ${key}::uuid end,
       deleted_at=case when ${restore} then null else now() end where id=any(${children.map((c) => c.id)}::uuid[])`.execute(
       this.tx,
@@ -494,7 +511,7 @@ export class Wiki {
     if (path === "/v1/wiki/trash" && method === "GET") {
       const rows = (
         await sql<{ id: string; kind: string; deleted_at: Date }>`
-        select id,'page' kind,deleted_at from km.wiki_pages where deleted_batch=id
+        select id,'page' kind,deleted_at from km.wiki_pages where deleted_batch=id and source_id is null
         union all select id,'space',deleted_at from km.wiki_spaces where deleted_batch=id
         order by deleted_at desc`.execute(this.tx)
       ).rows;
@@ -817,7 +834,7 @@ export class Wiki {
           const candidates = (
             await sql<{
               id: string;
-            }>`select id from km.wiki_pages where space_id=${space} and deleted_batch is null order by id`.execute(
+            }>`select id from km.wiki_pages where space_id=${space} and deleted_batch is null and source_id is null order by id`.execute(
               this.tx,
             )
           ).rows;
@@ -976,14 +993,15 @@ export class Wiki {
       if (root.deleted_batch !== key) throw missing();
     }
     const affected = (
-      await sql<{ id: string }>`
+      await sql<{ id: string; source_id: string | null }>`
       with recursive tree(id) as (
        select id from km.wiki_pages where case when ${space} then space_id=${key} else id=${key} end
        union select p.id from km.wiki_pages p join tree on p.parent_id=tree.id
-      ) select id from tree`.execute(this.tx)
+      ) select t.id,p.source_id from tree t join km.wiki_pages p on p.id=t.id`.execute(
+        this.tx,
+      )
     ).rows;
-    for (const row of affected)
-      await this.require("content.acl.manage", row.id);
+    await this.requireErasure(affected);
     const pages = affected.map((row) => row.id);
     const tombstones = space ? [key, ...pages] : pages;
     await sql`insert into km.wiki_tombstones (tenant_id,id)
@@ -1009,6 +1027,9 @@ export class Wiki {
       this.tx,
     );
     if (space) {
+      await sql`delete from km.ingest_sources where space_id=${key} and direct`.execute(
+        this.tx,
+      );
       await sql`delete from km.wiki_templates where space_id=${key}`.execute(
         this.tx,
       );

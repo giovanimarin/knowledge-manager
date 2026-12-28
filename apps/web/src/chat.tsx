@@ -6,6 +6,7 @@ import {
   type Citation,
   type Line,
 } from "./chat-answer";
+import { openOriginal } from "./sources";
 import { ContextRail } from "./context-rail";
 import "./chat-layout.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -832,6 +833,13 @@ export function ChatWeb({
                         onCite={(source) => cite(turn.id, source)}
                         onClose={() => setCitation(undefined)}
                         onOpenDocument={onOpenDocument}
+                        onOpenOriginal={(page, version) =>
+                          void openOriginal(token, page, version).catch(() =>
+                            setAlert(
+                              "Não foi possível abrir o arquivo original.",
+                            ),
+                          )
+                        }
                       />
                     ) : turn.state === "unavailable" ? (
                       <p>Resposta indisponível.</p>

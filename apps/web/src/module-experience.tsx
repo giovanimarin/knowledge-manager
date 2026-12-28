@@ -13,6 +13,7 @@ import {
 } from "react";
 import { ActionDrawer } from "./action-drawer";
 import { ContextRail } from "./context-rail";
+import { sourceStates } from "./source-states";
 import type { Workspace } from "./workspace-navigation";
 
 type ActionKind = "primary" | "secondary" | "ghost" | "icon" | "danger";
@@ -227,18 +228,18 @@ export function ModuleLayout({
 }
 
 type Document = { id: string; title: string; updated_at?: string };
-type Source = { id: string; title: string; provider: string };
+type Source = { id: string; title: string; state: string };
 export function ValueHome({
   token,
-  admin,
   name,
   onNavigate,
+  onAddKnowledge,
   openDocument,
 }: {
   token: string;
-  admin: boolean;
   name: string;
   onNavigate: (module: Workspace) => void;
+  onAddKnowledge: () => void;
   openDocument: (id: string) => void;
 }) {
   const [documents, setDocuments] = useState<Document[]>();
@@ -261,9 +262,11 @@ export function ValueHome({
       }
     }
     void load<Document[]>("/wiki/pages", setDocuments);
-    if (admin) void load<Source[]>("/ingestion/sources", setSources);
+    void load<{ sources: Source[] }>("/sources", (result) =>
+      setSources(result.sources),
+    );
     return () => controller.abort();
-  }, [admin, token, attempt]);
+  }, [token, attempt]);
 
   return (
     <div className="km-home">
@@ -274,11 +277,9 @@ export function ValueHome({
         <button type="button" onClick={() => onNavigate("wiki")}>
           <BookOpen size={16} /> Explorar Wiki
         </button>
-        {admin && (
-          <button type="button" onClick={() => onNavigate("knowledge")}>
-            Gerenciar conhecimento
-          </button>
-        )}
+        <button type="button" onClick={() => onNavigate("knowledge")}>
+          Gerenciar conhecimento
+        </button>
         <Help />
       </ContextRail>
       <section className="km-module-content" aria-label="Início">
@@ -304,6 +305,9 @@ export function ValueHome({
             onClick={() => onNavigate("chat")}
           >
             Abrir Chat
+          </button>
+          <button type="button" onClick={onAddKnowledge}>
+            Adicionar conhecimento
           </button>
         </div>
         {failed && (
@@ -360,38 +364,39 @@ export function ValueHome({
               )
             )}
           </section>
-          {admin && (
-            <section aria-label="Fontes conectadas">
-              <h3>Fontes de conhecimento</h3>
-              {sources ? (
-                sources.length ? (
-                  <ul className="km-value-list">
-                    {sources.slice(0, 6).map((source) => (
-                      <li key={source.id}>
-                        {source.title}
-                        <small>{source.provider}</small>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>Cadastre uma fonte para acompanhar sua sincronização.</p>
-                )
+          <section aria-label="Fontes de conhecimento">
+            <h3>Fontes de conhecimento</h3>
+            {sources ? (
+              sources.length ? (
+                <ul className="km-value-list">
+                  {sources.slice(0, 6).map((source) => (
+                    <li key={source.id}>
+                      {source.title}
+                      <small>{sourceStates[source.state]}</small>
+                    </li>
+                  ))}
+                </ul>
               ) : (
-                !failed && (
-                  <p className="km-skeleton" role="status">
-                    Carregando fontes…
-                  </p>
-                )
-              )}
-              <button
-                type="button"
-                className="km-ghost"
-                onClick={() => onNavigate("knowledge")}
-              >
-                Abrir conhecimento
-              </button>
-            </section>
-          )}
+                <p>
+                  Envie um arquivo ou conecte uma fonte para o Chat responder
+                  com ela.
+                </p>
+              )
+            ) : (
+              !failed && (
+                <p className="km-skeleton" role="status">
+                  Carregando fontes…
+                </p>
+              )
+            )}
+            <button
+              type="button"
+              className="km-ghost"
+              onClick={() => onNavigate("knowledge")}
+            >
+              Abrir conhecimento
+            </button>
+          </section>
         </div>
       </section>
     </div>
@@ -400,6 +405,11 @@ export function ValueHome({
 
 export const modulePanes = {
   knowledge: [
+    {
+      id: "sources",
+      title: "Fontes",
+      description: "Adicione conhecimento e acompanhe o estado de cada origem.",
+    },
     {
       id: "overview",
       title: "Visão geral",

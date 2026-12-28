@@ -683,7 +683,7 @@ export class Channels {
         }
         await new EditorStore(tx, tenant, actor).require("content.read", page);
         const existing = (
-          await sql`select 1 from km.wiki_pages where id=${page} and deleted_batch is null`.execute(
+          await sql`select 1 from km.wiki_pages where id=${page} and source_id is null and deleted_batch is null`.execute(
             tx,
           )
         ).rows[0];
