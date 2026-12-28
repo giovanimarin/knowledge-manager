@@ -1,3 +1,4 @@
+import { requireStepUp } from "./policy.js";
 import { localAuth, localMfaOptional, rememberedDays } from "./auth-config.js";
 import { recordNotification } from "../channels/notifications.js";
 import type { IncomingHttpHeaders } from "node:http";
@@ -42,7 +43,7 @@ export type Actor =
 
 export const denied = () => new IdentityError(401);
 
-async function member(
+export async function member(
   tx: TenantTransaction,
   tenant: string,
   field: "email" | "id",
@@ -574,8 +575,7 @@ export class Sessions {
   }
 
   async enroll(tx: TenantTransaction, tenant: string, current: Identity) {
-    if (current.totp_secret && !current.stepped_up)
-      throw new IdentityError(403);
+    if (current.totp_secret) requireStepUp(current);
     const secret = newSecret();
     await sql`update km.memberships set pending_totp=${await seal(secret)} where tenant_id=${tenant} and id=${current.id}`.execute(
       tx,
@@ -590,8 +590,8 @@ export class Sessions {
     raw: unknown,
   ) {
     const code = string(raw, 6);
-    if (!current.pending_totp || (current.totp_secret && !current.stepped_up))
-      throw new IdentityError(403);
+    if (!current.pending_totp) throw new IdentityError(403);
+    if (current.totp_secret) requireStepUp(current);
     if (!(await consumeCode(tx, tenant, current, code, current.pending_totp)))
       throw denied();
     await sql`update km.memberships set totp_secret=pending_totp,pending_totp=null where tenant_id=${tenant} and id=${current.id}`.execute(

@@ -1,3 +1,4 @@
+import { FirstSteps } from "./first-steps";
 import {
   ArrowUpRight,
   BookOpen,
@@ -178,6 +179,7 @@ export type ModulePane = {
   group?: string;
   description: string;
 };
+const advanced = "Avançado";
 export function ModuleLayout({
   title,
   items,
@@ -192,23 +194,34 @@ export function ModuleLayout({
   children: ReactNode;
 }) {
   const item = items.find((entry) => entry.id === active) ?? items[0];
+  const list = (entries: readonly ModulePane[]) =>
+    entries.map((entry, index) => (
+      <div key={entry.id}>
+        {entry.group &&
+          entry.group !== advanced &&
+          entry.group !== entries[index - 1]?.group && (
+            <p className="km-rail-label">{entry.group}</p>
+          )}
+        <button
+          type="button"
+          aria-current={entry.id === active ? "page" : undefined}
+          onClick={() => onChange(entry.id)}
+        >
+          {entry.title}
+        </button>
+      </div>
+    ));
+  const technical = items.filter(({ group }) => group === advanced);
   return (
     <div className="km-module-layout">
       <ContextRail title={title}>
-        {items.map((entry, index) => (
-          <div key={entry.id}>
-            {entry.group && entry.group !== items[index - 1]?.group && (
-              <p className="km-rail-label">{entry.group}</p>
-            )}
-            <button
-              type="button"
-              aria-current={entry.id === active ? "page" : undefined}
-              onClick={() => onChange(entry.id)}
-            >
-              {entry.title}
-            </button>
-          </div>
-        ))}
+        {list(items.filter(({ group }) => group !== advanced))}
+        {!!technical.length && (
+          <details open={item?.group === advanced || undefined}>
+            <summary>{advanced}</summary>
+            {list(technical)}
+          </details>
+        )}
       </ContextRail>
       <section className="km-module-content" aria-label={title}>
         <header className="km-module-heading">
@@ -227,23 +240,33 @@ export function ModuleLayout({
   );
 }
 
-type Document = { id: string; title: string; updated_at?: string };
+type Document = {
+  id: string;
+  title: string;
+  updated_at?: string;
+  published: boolean;
+};
 type Source = { id: string; title: string; state: string };
 export function ValueHome({
   token,
   name,
+  admin,
   onNavigate,
   onAddKnowledge,
+  onInvite,
   openDocument,
 }: {
   token: string;
   name: string;
+  admin: boolean;
+  onInvite: () => void;
   onNavigate: (module: Workspace) => void;
   onAddKnowledge: () => void;
   openDocument: (id: string) => void;
 }) {
   const [documents, setDocuments] = useState<Document[]>();
   const [sources, setSources] = useState<Source[]>();
+  const [mayAdd, setMayAdd] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -262,11 +285,19 @@ export function ValueHome({
       }
     }
     void load<Document[]>("/wiki/pages", setDocuments);
-    void load<{ sources: Source[] }>("/sources", (result) =>
-      setSources(result.sources),
+    void load<{ sources: Source[]; spaces: { upload: boolean }[] }>(
+      "/sources",
+      (result) => {
+        setSources(result.sources);
+        // An organization without spaces creates the first one on the way.
+        setMayAdd(
+          result.spaces.some(({ upload }) => upload) ||
+            (admin && !result.spaces.length),
+        );
+      },
     );
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [token, admin, attempt]);
 
   return (
     <div className="km-home">
@@ -290,6 +321,20 @@ export function ValueHome({
             <p>Encontre orientações e retome o trabalho da sua equipe.</p>
           </div>
         </header>
+        {documents && sources && (
+          <FirstSteps
+            token={token}
+            admin={admin}
+            // A draft is not used in answers yet.
+            hasKnowledge={
+              documents.some(({ published }) => published) || sources.length > 0
+            }
+            mayAdd={mayAdd}
+            onNavigate={onNavigate}
+            onAddKnowledge={onAddKnowledge}
+            onInvite={onInvite}
+          />
+        )}
         <div className="km-value-command">
           <MessageCircle size={22} />
           <div>
@@ -306,9 +351,11 @@ export function ValueHome({
           >
             Abrir Chat
           </button>
-          <button type="button" onClick={onAddKnowledge}>
-            Adicionar conhecimento
-          </button>
+          {mayAdd && (
+            <button type="button" onClick={onAddKnowledge}>
+              Adicionar conhecimento
+            </button>
+          )}
         </div>
         {failed && (
           <p role="alert">
@@ -450,32 +497,32 @@ export const modulePanes = {
     {
       id: "external",
       title: "Conectores externos",
-      group: "Fontes",
+      group: "Avançado",
       description: "Configure as conexões e confira o escopo de cada conector.",
     },
     {
       id: "index",
       title: "Indexação e sincronização",
-      group: "Fontes",
+      group: "Avançado",
       description: "Acompanhe a preparação de conteúdo para a pesquisa.",
     },
     {
       id: "models",
       title: "Modelos de IA",
-      group: "Configurações",
+      group: "Avançado",
       description:
         "Cadastre e teste os modelos usados para responder perguntas.",
     },
     {
       id: "embeddings",
       title: "Embeddings",
-      group: "Configurações",
+      group: "Avançado",
       description: "Entenda como a instalação prepara a busca por significado.",
     },
     {
       id: "evaluation",
       title: "Avaliação",
-      group: "Configurações",
+      group: "Avançado",
       description:
         "Avalie, revise e ative perfis de acordo com a política existente.",
     },

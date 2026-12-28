@@ -15,6 +15,7 @@ import { sql, type TenantTransaction } from "@km/foundation";
 import {
   assess,
   localMember,
+  requireStepUp,
   mayEraseDocuments,
   type Action,
 } from "../identity/policy.js";
@@ -337,7 +338,10 @@ export class Wiki {
       if (await this.can("content.read", id)) allowed.push(id);
     if (!allowed.length) return [];
     const rows = (
-      await sql<Page>`select p.*,r.classification from km.wiki_pages p join km.identity_resources r using (tenant_id,id)
+      await sql<Page>`select p.*,r.classification,exists(select from km.editor_publications e
+        where (e.tenant_id,e.page_id)=(p.tenant_id,p.id) and e.withdrawn_at is null
+          and (e.expires_at is null or e.expires_at>now())) published
+      from km.wiki_pages p join km.identity_resources r using (tenant_id,id)
       where p.deleted_batch is null and p.id=any(${allowed}::uuid[])
       and (${author}::uuid is null or p.author_id=${author})
       and (${tag}::text is null or ${tag}=any(p.tags))
@@ -566,8 +570,8 @@ export class Wiki {
       const space = body.kind === "space";
       if (body.kind !== "space" && body.kind !== "page") throw invalid();
       if (trashOperation[2] === "purge") {
-        if (body.confirm !== key || !localMember(this.actor).stepped_up)
-          throw new IdentityError(403);
+        if (body.confirm !== key) throw new IdentityError(403);
+        requireStepUp(localMember(this.actor));
         return this.purge(key, space);
       }
       return space ? this.spaceLifecycle(key, true) : this.restore(key);

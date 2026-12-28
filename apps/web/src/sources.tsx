@@ -20,6 +20,7 @@ import {
 import { ActionDrawer } from "./action-drawer";
 import { ActionButton } from "./module-experience";
 import { sourceStates } from "./source-states";
+import { request } from "./step-up";
 import { downloadFile } from "./wiki-transfer";
 
 type Space = {
@@ -73,7 +74,7 @@ async function send<T>(
   body?: Record<string, unknown> | File,
 ) {
   const file = body instanceof File;
-  const response = await fetch("/v1" + path, {
+  const response = await request("/v1" + path, {
     method,
     headers: {
       Authorization: "Bearer " + token,
@@ -368,61 +369,6 @@ function SendFiles({
   );
 }
 
-// Repeats the operation after the person confirms with the authenticator.
-function useConfirmation(token: string) {
-  const [pending, setPending] = useState<() => Promise<void>>();
-  const [problem, setProblem] = useState("");
-  const guard = useCallback(async (operation: () => Promise<void>) => {
-    try {
-      await operation();
-      setPending(undefined);
-    } catch (error) {
-      if (!(error instanceof RequestError) || error.status !== 403) throw error;
-      setPending(() => operation);
-    }
-  }, []);
-  const form = pending && (
-    <form
-      className="km-source-form"
-      aria-label="Confirmar com o autenticador"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const code = String(
-          new FormData(event.currentTarget).get("code"),
-        ).trim();
-        setProblem("");
-        void send(token, "/mfa/step-up", "POST", { code }).then(
-          () => {
-            setPending(undefined);
-            return pending();
-          },
-          () =>
-            setProblem(
-              "O código não foi aceito. Espere o próximo e tente de novo.",
-            ),
-        );
-      }}
-    >
-      <label>
-        Código do aplicativo autenticador
-        <input
-          name="code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          required
-          autoFocus
-        />
-        <small>Pedimos o código para confirmar que é você.</small>
-      </label>
-      {problem && <p role="alert">{problem}</p>}
-      <ActionButton kind="primary" type="submit">
-        Confirmar
-      </ActionButton>
-    </form>
-  );
-  return { guard, form };
-}
-
 function KeyField({
   provider,
   required,
@@ -482,7 +428,6 @@ function Connect({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
-  const { guard, form: confirmation } = useConfirmation(token);
   if (!providers.length)
     return (
       <p>
@@ -515,7 +460,7 @@ function Connect({
     setBusy(true);
     setMessage("");
     setProblem("");
-    void guard(async () => {
+    void (async () => {
       try {
         await send(token, "/sources", "POST", {
           ...fields,
@@ -523,15 +468,13 @@ function Connect({
           spaceId: space,
         });
       } catch (error) {
-        // A missing confirmation is handled by the code form.
-        if (error instanceof RequestError && error.status === 403) throw error;
         failed(error);
         return;
       }
       form.reset();
       setMessage("Fonte conectada. A primeira leitura já começou.");
       await onConnected();
-    })
+    })()
       .catch(failed)
       .finally(() => setBusy(false));
   }
@@ -607,15 +550,10 @@ function Connect({
           O sistema só lê. Ele confere mudanças a cada 15 minutos, e nada é
           alterado na origem.
         </p>
-        <ActionButton
-          kind="primary"
-          type="submit"
-          disabled={busy || !!confirmation}
-        >
+        <ActionButton kind="primary" type="submit" disabled={busy}>
           {busy ? "Conectando…" : "Conectar"}
         </ActionButton>
       </form>
-      {confirmation}
       {message && <p role="status">{message}</p>}
       {problem && <p role="alert">{problem}</p>}
     </>
@@ -634,7 +572,6 @@ function SourceFiles({
   const [documents, setDocuments] = useState<SourceDocument[]>();
   const [problem, setProblem] = useState("");
   const [removing, setRemoving] = useState("");
-  const { guard, form: confirmation } = useConfirmation(token);
   // The counts change when the worker finishes a file.
   const stamp = [source.ready, source.processing, source.failed].join("-");
   const load = useCallback(
@@ -668,7 +605,6 @@ function SourceFiles({
   return (
     <>
       {problem && <p role="alert">{problem}</p>}
-      {confirmation}
       {source.skipped > 0 && (
         <p>
           {source.skipped === 1
@@ -736,20 +672,16 @@ function SourceFiles({
                   <ActionButton
                     kind="danger"
                     onClick={() =>
-                      void act(
-                        () =>
-                          guard(async () => {
-                            await send(
-                              token,
-                              `/sources/${source.id}/documents?${new URLSearchParams({ key: document.key })}`,
-                              "DELETE",
-                            );
-                            setRemoving("");
-                            await load();
-                            await onChanged();
-                          }),
-                        "Não foi possível excluir o arquivo.",
-                      )
+                      void act(async () => {
+                        await send(
+                          token,
+                          `/sources/${source.id}/documents?${new URLSearchParams({ key: document.key })}`,
+                          "DELETE",
+                        );
+                        setRemoving("");
+                        await load();
+                        await onChanged();
+                      }, "Não foi possível excluir o arquivo.")
                     }
                   >
                     Confirmar exclusão
@@ -784,7 +716,6 @@ function SourceCard({
   const [panel, setPanel] = useState<"key" | "disconnect">();
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
-  const { guard, form: confirmation } = useConfirmation(token);
   const heading = useId();
   const connected = source.provider !== "upload";
   const Icon =
@@ -797,11 +728,10 @@ function SourceCard({
   function act(operation: () => Promise<unknown>, done: string) {
     setMessage("");
     setProblem("");
-    void guard(async () => {
+    void (async () => {
       try {
         await operation();
       } catch (error) {
-        if (error instanceof RequestError && error.status === 403) throw error;
         setProblem(
           error instanceof RequestError && error.status === 400
             ? "A chave não está no formato esperado."
@@ -812,7 +742,7 @@ function SourceCard({
       setPanel(undefined);
       setMessage(done);
       await onChanged();
-    }).catch(() => setProblem("Não foi possível concluir. Tente de novo."));
+    })().catch(() => setProblem("Não foi possível concluir. Tente de novo."));
   }
   return (
     <li className="km-source-card" aria-labelledby={heading}>
@@ -927,7 +857,6 @@ function SourceCard({
           </ActionButton>
         </div>
       )}
-      {confirmation}
       {message && <p role="status">{message}</p>}
       {problem && <p role="alert">{problem}</p>}
       {files && (

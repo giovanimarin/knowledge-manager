@@ -18,7 +18,11 @@ import {
   type SourceOwner,
 } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
-import { mayEraseDocuments } from "../identity/policy.js";
+import {
+  localMember,
+  mayEraseDocuments,
+  requireStepUp,
+} from "../identity/policy.js";
 import { id, IdentityError, string } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
 
@@ -193,11 +197,7 @@ export class Sources {
   }
 
   private stepUp() {
-    if (
-      this.store.actor.kind !== "member" ||
-      !this.store.actor.member.stepped_up
-    )
-      throw new IdentityError(403);
+    requireStepUp(localMember(this.store.actor));
   }
 
   private async liveSpace(space: string) {

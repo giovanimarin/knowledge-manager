@@ -20,6 +20,9 @@ import { Brand, TotpSetup } from "./access-design";
 import { federationRequest, SsoLogin, SsoSettings } from "./sso";
 import { ChatWeb } from "./chat";
 import { Sources } from "./sources";
+import { AcceptInvitation } from "./accept-invitation";
+import { refusal } from "./problem";
+import { request, StepUp } from "./step-up";
 import { Wiki } from "./wiki";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -47,7 +50,7 @@ async function call<T>(
   accessToken?: string,
   browserSession = false,
 ) {
-  const response = await fetch(`/v1${path}`, {
+  const response = await request(`/v1${path}`, {
     method,
     headers: {
       ...(data === undefined ? {} : { "Content-Type": "application/json" }),
@@ -56,14 +59,14 @@ async function call<T>(
     },
     ...(data === undefined ? {} : { body: JSON.stringify(data) }),
   });
-  if (!response.ok)
-    throw new Error(
-      response.status === 429
-        ? "Muitas tentativas. Aguarde antes de repetir."
-        : response.status >= 500
-          ? "O serviço está temporariamente indisponível. Tente novamente."
-          : "A operação foi recusada. Confira seus dados de acesso ou o código de verificação.",
-    );
+  if (!response.ok) {
+    // Before signing in, a refusal says only that the data did not match.
+    if (!accessToken && [400, 401, 403].includes(response.status))
+      throw new Error(
+        "A operação foi recusada. Confira seus dados de acesso ou o código de verificação.",
+      );
+    throw await refusal(response);
+  }
   return (await response.json()) as T;
 }
 
@@ -269,26 +272,36 @@ export function Identity() {
     });
   }, []);
 
+  function leaveInvitation() {
+    history.replaceState(null, "", location.pathname + location.search);
+    setInvitation("");
+  }
+
+  async function signIn(fields: Record<string, unknown>) {
+    const result = await call<Login>(
+      "/sessions",
+      "POST",
+      fields,
+      undefined,
+      localAuth,
+    );
+    setCookieSession(localAuth);
+    if ("challenge" in result) setChallenge(result.challenge);
+    else await load(result);
+  }
+
   function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    void run(async () => {
-      const { keepConnected, ...loginFields } = Object.fromEntries(data);
-      const result = await call<Login>(
-        "/sessions",
-        "POST",
-        {
-          ...loginFields,
-          orgHint: organizationHint,
-          keepConnected: localAuth && keepConnected === "on",
-        },
-        undefined,
-        localAuth,
-      );
-      setCookieSession(localAuth);
-      if ("challenge" in result) setChallenge(result.challenge);
-      else await load(result);
-    });
+    const { keepConnected, ...fields } = Object.fromEntries(
+      new FormData(event.currentTarget),
+    );
+    void run(() =>
+      signIn({
+        ...fields,
+        orgHint: organizationHint,
+        keepConnected: localAuth && keepConnected === "on",
+      }),
+    );
   }
 
   const moduleTitle = {
@@ -337,7 +350,31 @@ export function Identity() {
       )}
       {busy && <p role="status">Aguarde…</p>}
       {notice && <p role="status">{notice}</p>}
-      {!credentials && !challenge && (
+      {!credentials && !challenge && invitation && (
+        <AcceptInvitation
+          key={invitation}
+          proof={invitation}
+          terms={provisionTerms}
+          busy={busy}
+          onAccept={(email, fields) =>
+            void run(async () => {
+              await call("/invitations/accept", "POST", fields);
+              const tenant = invitation.split(".")[0]!;
+              leaveInvitation();
+              setOrganization(tenant);
+              setWorkspace("home");
+              await signIn({
+                orgHint: tenant,
+                email,
+                password: fields.password,
+                keepConnected: localAuth,
+              });
+            })
+          }
+          onDiscard={leaveInvitation}
+        />
+      )}
+      {!credentials && !challenge && !invitation && (
         <form onSubmit={login}>
           <label hidden={hasDefault && !chooseOrganization && !organization}>
             Organização{" "}
@@ -392,7 +429,9 @@ export function Identity() {
           )}
         </form>
       )}
-      {!credentials && !challenge && <SsoLogin tenant={organizationHint} />}
+      {!credentials && !challenge && !invitation && (
+        <SsoLogin tenant={organizationHint} />
+      )}
       {challenge && (
         <form
           onSubmit={(event) => {
@@ -647,7 +686,12 @@ export function Identity() {
             <ValueHome
               token={credentials.accessToken}
               name={profile.name}
+              admin={profile.ssoAdmin}
               onNavigate={setWorkspace}
+              onInvite={() => {
+                setSelectedPane({ module: "company", id: "members" });
+                setWorkspace("company");
+              }}
               onAddKnowledge={() => {
                 setAddingKnowledge(true);
                 setWorkspace("knowledge");
@@ -857,59 +901,26 @@ export function Identity() {
             ))}
         </>
       )}
-      {!credentials && !challenge && (
-        <details open={invitation ? true : undefined}>
-          <summary>Aceitar convite</summary>
+      {!credentials && !challenge && !invitation && (
+        <details>
+          <summary>Tenho um convite</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              const data = Object.fromEntries(
-                new FormData(event.currentTarget),
+              const value = String(
+                new FormData(event.currentTarget).get("proof"),
+              ).trim();
+              // Accepts the whole link or only its code.
+              setInvitation(
+                new URLSearchParams(value.split("#")[1] ?? "").get("convite") ??
+                  value,
               );
-              void run(async () => {
-                await call("/invitations/accept", "POST", data);
-                setNotice(
-                  "Convite aceito. Entre com seu e-mail e a nova senha.",
-                );
-                const tenant = invitation.split(".")[0];
-                if (tenant) setOrganization(tenant);
-                const loginUrl = location.pathname + location.search;
-                history.replaceState(null, "", loginUrl);
-                setInvitation("");
-              });
             }}
           >
             <label>
-              Código do convite{" "}
-              <input
-                value={invitation}
-                onChange={(e) => setInvitation(e.target.value)}
-                name="proof"
-                required
-              />
+              Link ou código do convite <input name="proof" required />
             </label>
-            <label>
-              Nova senha{" "}
-              <input
-                name="password"
-                type="password"
-                minLength={12}
-                required
-                autoComplete="new-password"
-              />
-            </label>
-            {provisionTerms && invitation && (
-              <label>
-                <input
-                  type="checkbox"
-                  name="termsRevision"
-                  value="v1"
-                  required
-                />
-                Confirmo os termos de uso da empresa, versão 1.
-              </label>
-            )}
-            <button disabled={busy}>Aceitar convite</button>
+            <button>Abrir convite</button>
           </form>
         </details>
       )}
@@ -951,6 +962,13 @@ export function Identity() {
                 : "Organização"
             }
             profile={profile.name}
+          />
+          <StepUp
+            token={credentials?.accessToken ?? ""}
+            onEnroll={() => {
+              setWorkspace("account");
+              setSelectedPane(undefined);
+            }}
           />
           <div className="km-stage" data-module={workspace} key={workspace}>
             {contextual ? (

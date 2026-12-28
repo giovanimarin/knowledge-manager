@@ -1,3 +1,4 @@
+import { request } from "./step-up";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Provider = { id: string; name: string; protocol: "oidc" | "saml" };
@@ -15,16 +16,19 @@ export async function federationRequest<T>(
   body?: object,
   token?: string,
 ) {
-  const response = await fetch("/v1" + path, {
-    method,
-    credentials: "same-origin",
-    headers: {
-      ...(token ? { Authorization: "Bearer " + token } : {}),
-      ...(body ? { "Content-Type": "application/json" } : {}),
+  const response = await request(
+    "/v1" + path,
+    {
+      method,
+      credentials: "same-origin",
+      headers: {
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(15000),
-  });
+    15000,
+  );
   if (!response.ok)
     throw new Error(
       "Operação de SSO recusada. Confira a configuração, a sessão e o acesso.",
@@ -268,27 +272,6 @@ export function SsoSettings({
     <section aria-labelledby="sso-settings">
       <h2 id="sso-settings">Identidades federadas</h2>
       {status && <p role="status">{status}</p>}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const code = new FormData(event.currentTarget).get("code");
-          event.currentTarget.reset();
-          void act(async () => {
-            await federationRequest("/mfa/step-up", "POST", { code }, token);
-          }, "Verificação adicional concluída.");
-        }}
-      >
-        <label>
-          Código para operações sensíveis{" "}
-          <input
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            required
-          />
-        </label>
-        <button disabled={busy}>Confirmar verificação</button>
-      </form>
       {!links.length && <p>Nenhuma identidade vinculada.</p>}
       <ul>
         {links

@@ -71,6 +71,130 @@ function db(source) {
   return p.stdout.trim();
 }
 
+// The invitation carries a role, can be replaced or cancelled, and is worth only
+// what the person who sent it may still give.
+async function invitations(adminToken, otherToken, tenant) {
+  const list = (token) => request("GET", "/members/invitations", { token });
+  // One role the administrator may give, and one above what they may do.
+  const role = (name, actions) =>
+    request("POST", "/roles", { token: adminToken, body: { name, actions } });
+  const reader = await role("Auditoria do ensaio", ["identity.audit.read"]);
+  const above = await role("Acima do ensaio", ["content.approve"]);
+  const { roles } = await list(adminToken);
+  const invite = (body, status = 200) =>
+    request("POST", "/members", { token: adminToken, body, status });
+  const accept = (proof, status = 200) =>
+    request("POST", "/invitations/accept", {
+      body: { proof, password },
+      status,
+    });
+  const person = { email: "leitura@example.invalid", name: "Pessoa Leitora" };
+  assert.ok(roles.some(({ id }) => id === reader.id));
+  assert.equal(
+    roles.some(({ id }) => id === above.id),
+    false,
+  );
+  const refused = await invite({ ...person, roleId: above.id }, 403);
+  assert.equal(refused.code, "role_not_delegable");
+  const first = await invite({ ...person, roleId: reader.id });
+  assert.deepEqual(
+    await request("POST", "/invitations/preview", {
+      body: { proof: first.proof },
+    }),
+    { organization: "Empresa A", ...person },
+  );
+  const { pending } = await list(adminToken);
+  const listed = pending.find(({ id }) => id === first.id);
+  assert.equal(listed.role, reader.name);
+  assert.equal(JSON.stringify(pending).includes(first.proof), false);
+  assert.equal(
+    (await list(otherToken)).pending.some(({ id }) => id === first.id),
+    false,
+  );
+  for (const [method, path] of [
+    ["POST", `/members/invitations/${first.id}/resend`],
+    ["DELETE", `/members/invitations/${first.id}`],
+  ])
+    await request(method, path, {
+      token: otherToken,
+      ...(method === "POST" ? { body: {} } : {}),
+      status: 404,
+    });
+  const second = await request(
+    "POST",
+    `/members/invitations/${first.id}/resend`,
+    { token: adminToken, body: {} },
+  );
+  await accept(first.proof, 401);
+  const reading = await accept(second.proof);
+  assert.equal(
+    db(`select r.name from km.identity_grants g join km.identity_roles r
+      on (r.tenant_id,r.id)=(g.tenant_id,g.role_id) where g.member_id='${reading.id}'`),
+    reader.name,
+  );
+  // Someone without the permission is refused and is not asked for a code.
+  const { accessToken } = await start(login(tenant, person.email, password));
+  for (const path of ["/members/invitations", "/members"])
+    assert.equal(
+      (await request("GET", path, { token: accessToken, status: 403 })).code,
+      undefined,
+    );
+  const plain = await request("POST", "/members", {
+    token: accessToken,
+    body: { ...person, email: "z@example.invalid" },
+    status: 403,
+  });
+  assert.equal(plain.code, undefined);
+  const expired = await invite({
+    email: "vencido@example.invalid",
+    name: "Vencido",
+  });
+  db(
+    `update km.proofs set expires_at=now()-interval '1 hour' where payload->>'id'='${expired.id}'`,
+  );
+  await accept(expired.proof, 401);
+  await request("POST", "/invitations/preview", {
+    body: { proof: expired.proof },
+    status: 401,
+  });
+  const overdue = (await list(adminToken)).pending;
+  assert.equal(overdue.find(({ id }) => id === expired.id).expired, true);
+  const cancelled = await invite({
+    email: "cancelado@example.invalid",
+    name: "Cancelado",
+  });
+  await request("DELETE", `/members/invitations/${cancelled.id}`, {
+    token: adminToken,
+  });
+  await accept(cancelled.proof, 401);
+  const foreign = db(
+    `select id from km.identity_roles where tenant_id<>'${tenant}' limit 1`,
+  );
+  await invite({ ...person, email: "x@example.invalid", roleId: foreign }, 404);
+  // The sender loses the right to give the role before the acceptance.
+  const late = await invite({
+    email: "tarde@example.invalid",
+    name: "Tarde",
+    roleId: reader.id,
+  });
+  const inviter = db(
+    `select id from km.memberships where tenant_id='${tenant}' and admin order by id limit 1`,
+  );
+  db(`update km.memberships set admin=false where id='${inviter}'`);
+  await accept(late.proof, 401);
+  db(`update km.memberships set admin=true where id='${inviter}'`);
+  await accept(late.proof);
+  // Only the code is missing: the answer says so.
+  db(
+    `update km.session_families set step_until=null where member_id='${inviter}'`,
+  );
+  const missing = await invite({ ...person, email: "y@example.invalid" }, 403);
+  assert.equal(missing.code, "step_up_required");
+  db(
+    `update km.session_families set step_until=now()+interval '10 minutes' where member_id='${inviter}'`,
+  );
+}
+
 async function start(account) {
   return request("POST", "/sessions", {
     body: {
@@ -234,6 +358,12 @@ async function primary() {
     status: 401,
   });
   const account = login(a.tenant, "member@example.invalid", password);
+  await request("POST", "/members", {
+    token: adminA,
+    body: { email: "member@example.invalid", name: "Repetido" },
+    status: 409,
+  });
+  await invitations(adminA, adminB, a.tenant);
   const groupMfa = await request("POST", "/groups", {
     token: adminA,
     body: { name: "MFA obrigatório", requireMfa: true, members: [person.id] },

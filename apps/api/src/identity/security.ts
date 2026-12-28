@@ -15,7 +15,15 @@ export const problem = {
 } as const;
 
 export class IdentityError extends Error {
-  constructor(readonly status: keyof typeof problem) {
+  constructor(
+    readonly status: keyof typeof problem,
+    // Tells the person what to correct. Only for someone who may do the rest.
+    readonly reason?:
+      | "step_up_required"
+      | "authenticator_required"
+      | "already_member"
+      | "role_not_delegable",
+  ) {
     super(problem[status]);
   }
 }

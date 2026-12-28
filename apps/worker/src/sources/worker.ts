@@ -479,6 +479,7 @@ export class SourceWorker {
         );
       if (!live.rows.length) return [];
       const files = [];
+      let shared = false;
       if (listing.files) {
         const known = (
           await sql<{
@@ -497,8 +498,47 @@ export class SourceWorker {
         if (gone.length)
           files.push(...(await purgeDocuments(tx, tenant, source.id, gone)));
         const stale: string[] = [];
+        // Two connected folders may hold the same Drive file. It stays with the
+        // first one, so that one document carries all the rules of the file.
+        const twins =
+          source.provider === "drive"
+            ? (
+                await sql<{
+                  source_id: string;
+                  remote_key: string;
+                  readable: boolean;
+                }>`select o.source_id,o.remote_key,s.access_state='ok' readable
+                from km.ingest_objects o join km.ingest_sources s
+                on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
+                where o.tenant_id=${tenant} and o.source_id<>${source.id} and s.provider='drive'
+                  and s.space_id=${source.space_id} and o.remote_key=any(${[...present]}::text[])`.execute(
+                  tx,
+                )
+              ).rows
+            : [];
+        const taken = new Set(
+          twins.filter((row) => row.readable).map((row) => row.remote_key),
+        );
+        // A folder that lost its access hands the file over, with its rules.
+        for (const other of new Set(
+          twins.filter((row) => !row.readable).map((row) => row.source_id),
+        ))
+          files.push(
+            ...(await purgeDocuments(
+              tx,
+              tenant,
+              other,
+              twins
+                .filter((row) => row.source_id === other)
+                .map((row) => row.remote_key),
+            )),
+          );
         const changed = listing.files.filter(({ key, version }) => {
           const row = before.get(key);
+          if (!row && taken.has(key)) {
+            shared = true;
+            return false;
+          }
           if (row && version === (row.pending_version ?? row.version))
             return false;
           if (row?.pending_attachment) stale.push(row.pending_attachment);
@@ -518,7 +558,7 @@ export class SourceWorker {
             pending_version=case when km.ingest_objects.version=excluded.pending_version then null
               else excluded.pending_version end`.execute(tx);
       }
-      await sql`update km.ingest_sources set cursor=${listing.cursor},native_cursor=${listing.identity},
+      await sql`update km.ingest_sources set cursor=${shared ? null : listing.cursor},native_cursor=${listing.identity},
           title=coalesce(${listing.title ?? null},title),
           synced_at=now(),sync_attempts=0,
           sync_error=case when ${listing.files === null} then nullif(sync_error,${source.sync_error === "nothing_found" ? null : source.sync_error})

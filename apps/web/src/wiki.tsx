@@ -1,3 +1,5 @@
+import { Publication } from "./publication";
+import { request } from "./step-up";
 import { ActionDrawer } from "./action-drawer";
 import {
   BookOpen,
@@ -22,6 +24,7 @@ type Summary = {
   position: number;
   space_id: string | null;
   snippet: string | null;
+  published?: boolean;
 };
 type Page = Summary & {
   content: string;
@@ -184,15 +187,18 @@ export function Wiki({
     method = "GET",
     body?: unknown,
   ): Promise<T> {
-    const response = await fetch("/v1/wiki" + path, {
-      method,
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json",
+    const response = await request(
+      "/v1/wiki" + path,
+      {
+        method,
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(7000),
-    });
+      7000,
+    );
     if (!response.ok)
       throw new Error(
         response.status === 409
@@ -660,6 +666,7 @@ export function Wiki({
                       <FileText size={17} aria-hidden="true" />
                       <span>
                         <strong>{page.title}</strong>
+                        {!page.published && <small>Rascunho</small>}
                         {page.snippet && <small>{page.snippet}</small>}
                       </span>
                     </button>
@@ -705,6 +712,14 @@ export function Wiki({
                   <Star size={17} aria-hidden="true" />
                 </button>
               </div>
+              <Publication
+                key={current.id}
+                token={token}
+                page={current.id}
+                revision={current.revision}
+                onPublished={() => attempt(() => browse())}
+                onChanged={() => attempt(() => open(current.id))}
+              />
               <p style={{ whiteSpace: "pre-wrap" }}>{current.content}</p>
               <details>
                 <summary>Editar documento</summary>
@@ -843,7 +858,18 @@ export function Wiki({
                     </select>
                   </label>
                   <label>
-                    ID do documento pai <input name="parentId" />
+                    Dentro de qual documento{" "}
+                    <select name="parentId">
+                      <option value="">Nenhum, na raiz do espaço</option>
+                      {pages
+                        .filter((item) => item.id !== current.id)
+                        .map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.title}
+                          </option>
+                        ))}
+                    </select>
+                    <small>Escolha um documento do espaço de destino.</small>
                   </label>
                   <button>Aplicar alteração</button>
                 </form>

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "@km/foundation";
 import {
   localMember,
+  requireStepUp,
   requireEnrollment,
   requirePermission,
 } from "../identity/policy.js";
@@ -45,7 +46,6 @@ export function control(
       path === "/v1/restore-runs"
     ) {
       if (
-        !member.stepped_up ||
         !platformOperator(
           process.env.KM_PLATFORM_OPERATORS ?? "",
           tenant,
@@ -53,6 +53,7 @@ export function control(
         )
       )
         throw new IdentityError(403);
+      requireStepUp(member);
       if (
         path.startsWith("/v1/deployments/") ||
         path === "/v1/restore-runs" ||

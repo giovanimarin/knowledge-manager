@@ -1,0 +1,42 @@
+// What the person can do about a refusal, in the words of the product.
+const byCode: Record<string, string> = {
+  step_up_required:
+    "Falta confirmar com o código do autenticador. Repita a ação e digite o código.",
+  authenticator_required:
+    "Esta ação pede o aplicativo autenticador. Ative em “Minha conta” e repita.",
+  already_member:
+    "Esta pessoa já faz parte da organização. Procure na lista de pessoas.",
+  role_not_delegable:
+    "Você não pode dar este papel, porque ele permite mais do que o seu. Escolha outro ou peça a quem administra.",
+  member_limit:
+    "O plano chegou ao limite de pessoas. Suspenda um acesso ou aumente o limite.",
+};
+const byStatus: Record<number, string> = {
+  400: "Algum campo não está no formato esperado. Confira e tente de novo.",
+  401: "O acesso não vale mais. Entre de novo e repita.",
+  403: "Seu papel não permite esta ação. Peça a quem administra a organização.",
+  404: "Este item não existe mais. Atualize a página.",
+  409: "Este item mudou ou já existe. Atualize a página e confira.",
+  429: "Muitas tentativas. Espere um minuto e tente de novo.",
+};
+
+export class Refusal extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function refusal(response: Response) {
+  const { code } = (await response.json().catch(() => ({}))) as {
+    code?: string;
+  };
+  return new Refusal(
+    response.status,
+    (code && byCode[code]) ||
+      byStatus[response.status] ||
+      "O serviço está fora do ar por um instante. Tente de novo.",
+  );
+}

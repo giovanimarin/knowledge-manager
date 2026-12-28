@@ -1,5 +1,8 @@
 import { ActionButton, TaskDrawer } from "./module-experience";
 import "./console-layout.css";
+import { EventTable, type AuditEvent } from "./event-table";
+import { Invitations } from "./invitations";
+import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -16,7 +19,13 @@ type Company = {
   plan: string;
   onboarding_guide: boolean;
 };
-type Member = { id: string; name: string; email: string; state: string };
+type Member = {
+  id: string;
+  name: string;
+  email: string;
+  state: string;
+  admin: boolean;
+};
 type Role = { id: string; name: string };
 type Entitlements = {
   plan: string;
@@ -34,6 +43,7 @@ type MemberGrant = {
   group_id: string | null;
   client_id: string | null;
   role_id: string;
+  resource_id: string | null;
   effect: "allow" | "deny";
 };
 
@@ -43,14 +53,10 @@ type SecurityPolicy = {
 };
 
 type Branding = { label: string; accent: string };
-type Event = {
-  id: string;
-  action: string;
-  outcome: string;
-  occurred_at: string;
-};
-const failure =
-  "A operação foi recusada. Confirme suas permissões e a autenticação reforçada.";
+const reason = (error: unknown) =>
+  error instanceof Error
+    ? error.message
+    : "Não foi possível concluir. Tente de novo.";
 
 export function PlatformAdministration({ request }: { request: Request }) {
   const [page, setPage] = useState<Company[]>([]);
@@ -59,7 +65,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
   >([]);
   const [deploymentKind, setDeploymentKind] = useState("migration");
   const [deploymentKey, setDeploymentKey] = useState(() => crypto.randomUUID());
-  const [platformEvents, setPlatformEvents] = useState<Event[]>([]);
+  const [platformEvents, setPlatformEvents] = useState<AuditEvent[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,8 +81,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         setPage(result.tenants);
         setNext(result.next);
       },
-      () => {
-        if (current) setError(failure);
+      (error) => {
+        if (current) setError(reason(error));
       },
     );
     return () => {
@@ -113,8 +119,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         });
       await refreshDeploymentJobs();
       setDeploymentKey(crypto.randomUUID());
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -125,8 +131,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
     try {
       await request("/platform/deployment-requests/" + id, "DELETE");
       await refreshDeploymentJobs();
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     }
   }
 
@@ -140,8 +146,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
       );
       setPage((rows) => [...rows, ...result.tenants]);
       setNext(result.next);
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -168,8 +174,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
             : row,
         ),
       );
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -191,8 +197,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
             : row,
         ),
       );
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -215,8 +221,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
           row.tenant_id === company.tenant_id ? { ...row, state } : row,
         ),
       );
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -237,8 +243,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         },
       );
       setError("Limites salvos.");
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -269,8 +275,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
       }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
-    } catch {
-      setError(failure);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -282,22 +288,16 @@ export function PlatformAdministration({ request }: { request: Request }) {
       <button
         type="button"
         onClick={() => {
-          void request<Event[]>("/platform/audit")
+          void request<AuditEvent[]>("/platform/audit")
             .then(setPlatformEvents)
-            .catch(() => setError(failure));
+            .catch((error) => setError(reason(error)));
         }}
       >
         Consultar auditoria das minhas operações
       </button>
-      <ul>
-        {platformEvents.map((event) => (
-          <li key={event.id}>
-            {event.occurred_at} · {event.action}
-          </li>
-        ))}
-      </ul>
+      {!!platformEvents.length && <EventTable events={platformEvents} />}
       <details>
-        <summary>Solicitações de implantação e restauração</summary>
+        <summary>Avançado: implantação e restauração</summary>
         <form onSubmit={(event) => void submitDeployment(event)}>
           <label>
             Operação
@@ -332,7 +332,9 @@ export function PlatformAdministration({ request }: { request: Request }) {
         <button
           type="button"
           onClick={() => {
-            void refreshDeploymentJobs().catch(() => setError(failure));
+            void refreshDeploymentJobs().catch((error) =>
+              setError(reason(error)),
+            );
           }}
         >
           Atualizar solicitações
@@ -341,7 +343,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
           {deploymentJobs.map((job) => (
             <li key={job.id}>
               {job.kind === "migration" ? "Migração" : "Restauração"} ·{" "}
-              {job.state === "requested" ? "Solicitada" : job.state}{" "}
+              {stateLabel(job.state)}{" "}
               {job.state === "requested" && (
                 <button
                   type="button"
@@ -372,7 +374,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
               Plano{" "}
               <select name="plan">
                 <option value="trial">
-                  Trial, 14 dias, 10 colaboradores, 1 GB e R$ 20
+                  Avaliação gratuita, 14 dias, 10 pessoas, 1 GB e R$ 20
                 </option>
                 <option value="standard">Padrão</option>
               </select>
@@ -387,65 +389,87 @@ export function PlatformAdministration({ request }: { request: Request }) {
 
       {invitation && (
         <label>
-          Link de onboarding <input readOnly value={invitation} />
+          Link do convite <input readOnly value={invitation} />
         </label>
       )}
       {error && <p role="alert">{error}</p>}
-      <ul>
-        {page.map((company) => (
-          <li key={company.tenant_id}>
-            {company.name} · {company.member_count} ativos · {company.state}{" "}
-            {company.state !== "closed" && (
-              <button disabled={busy} onClick={() => void toggleGuide(company)}>
-                {company.onboarding_guide
-                  ? "Ocultar guia inicial"
-                  : "Exibir guia inicial"}
-              </button>
-            )}
-            {company.plan === "trial" && company.state !== "closed" && (
-              <button
-                disabled={busy}
-                onClick={() => void convertTrial(company)}
-              >
-                Converter trial
-              </button>
-            )}
-            {company.state !== "closed" && (
-              <details>
-                <summary>Limites da empresa</summary>
-                <form onSubmit={(event) => void quotas(event, company)}>
-                  <label>
-                    Colaboradores{" "}
-                    <input
-                      name="members"
-                      type="number"
-                      min={1}
-                      max={10000}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Armazenamento em MiB{" "}
-                    <input
-                      name="storage"
-                      type="number"
-                      min={1}
-                      max={102400}
-                      required
-                    />
-                  </label>
-                  <button disabled={busy}>Aplicar limites</button>
-                </form>
-              </details>
-            )}
-            {company.state !== "closed" && (
-              <button disabled={busy} onClick={() => void lifecycle(company)}>
-                {company.state === "active" ? "Suspender" : "Reativar"}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="km-table-scroll">
+        <table className="km-data-table">
+          <thead>
+            <tr>
+              <th scope="col">Empresa</th>
+              <th scope="col">Pessoas ativas</th>
+              <th scope="col">Plano</th>
+              <th scope="col">Situação</th>
+              <th scope="col">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {page.map((company) => (
+              <tr key={company.tenant_id}>
+                <td>{company.name}</td>
+                <td>{company.member_count}</td>
+                <td>{stateLabel(company.plan)}</td>
+                <td>{stateLabel(company.state)}</td>
+                <td>
+                  {company.state !== "closed" && (
+                    <>
+                      <button
+                        disabled={busy}
+                        onClick={() => void lifecycle(company)}
+                      >
+                        {company.state === "active" ? "Suspender" : "Reativar"}
+                      </button>
+                      {company.plan === "trial" && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void convertTrial(company)}
+                        >
+                          Passar para o plano padrão
+                        </button>
+                      )}
+                      <details>
+                        <summary>Limites e guia</summary>
+                        <button
+                          disabled={busy}
+                          onClick={() => void toggleGuide(company)}
+                        >
+                          {company.onboarding_guide
+                            ? "Ocultar guia inicial"
+                            : "Exibir guia inicial"}
+                        </button>
+                        <form onSubmit={(event) => void quotas(event, company)}>
+                          <label>
+                            Colaboradores{" "}
+                            <input
+                              name="members"
+                              type="number"
+                              min={1}
+                              max={10000}
+                              required
+                            />
+                          </label>
+                          <label>
+                            Armazenamento em MiB{" "}
+                            <input
+                              name="storage"
+                              type="number"
+                              min={1}
+                              max={102400}
+                              required
+                            />
+                          </label>
+                          <button disabled={busy}>Aplicar limites</button>
+                        </form>
+                      </details>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {next && (
         <button disabled={busy} onClick={() => void more()}>
           Ver mais empresas
@@ -499,8 +523,7 @@ export function CompanyAdministration({
   const [groups, setGroups] = useState<Group[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [group, setGroup] = useState<{ id: string; members: string[] }>();
-  const [events, setEvents] = useState<Event[]>([]);
-  const [proof, setProof] = useState("");
+  const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -537,8 +560,8 @@ export function CompanyAdministration({
         setGroups(teamGroups);
         setActions(assignableActions);
       },
-      () => {
-        if (current) setError(failure);
+      (error) => {
+        if (current) setError(reason(error));
       },
     );
     return () => {
@@ -546,15 +569,18 @@ export function CompanyAdministration({
     };
   }, [request]);
 
-  async function act(action: () => Promise<void>) {
+  async function act(
+    action: () => Promise<void>,
+    done = "Alteração concluída.",
+  ) {
     setBusy(true);
     setError("");
     setStatus("");
     try {
       await action();
-      setStatus("Alteração concluída.");
-    } catch {
-      setError(failure);
+      setStatus(done);
+    } catch (error) {
+      setError(reason(error));
     } finally {
       setBusy(false);
     }
@@ -615,12 +641,16 @@ export function CompanyAdministration({
           <h3>Plano e limites</h3>
           <dl>
             <dt>Plano</dt>
-            <dd>{entitlements.plan}</dd>
+            <dd>{stateLabel(entitlements.plan)}</dd>
             <dt>Colaboradores</dt>
             <dd>{entitlements.member_limit}</dd>
             <dt>Armazenamento</dt>
             <dd>
-              {Number(entitlements.storage_bytes).toLocaleString("pt-BR")} bytes
+              {(Number(entitlements.storage_bytes) / 1024 ** 3).toLocaleString(
+                "pt-BR",
+                { maximumFractionDigits: 1 },
+              )}{" "}
+              GB
             </dd>
             <dt>Crédito inicial</dt>
             <dd>
@@ -657,69 +687,78 @@ export function CompanyAdministration({
         </section>
       )}
       <div hidden={pane !== "members"}>
-        <ul>
-          {members.map((member) => (
-            <li key={member.id}>
-              {member.name} · {member.email} · {member.state}{" "}
-              {member.state !== "closed" && (
-                <ActionButton
-                  kind={member.state === "active" ? "danger" : "secondary"}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    const state =
-                      member.state === "active" ? "suspended" : "active";
-                    if (
-                      !window.confirm("Alterar acesso de " + member.name + "?")
-                    )
-                      return;
-                    void act(async () => {
-                      await request("/members/" + member.id, "PATCH", {
-                        state,
-                      });
-                      setMembers(await request<Member[]>("/members"));
-                    });
-                  }}
-                >
-                  {member.state === "active" ? "Suspender" : "Reativar"}
-                </ActionButton>
-              )}
-            </li>
-          ))}
-        </ul>
-        <TaskDrawer title="Convidar colaborador">
-          {error && <p role="alert">{error}</p>}
-          <form
-            onSubmit={(event) =>
-              submit(event, async (data) => {
-                setProof("");
-                const result = await request<{ proof: string }>(
-                  "/members",
-                  "POST",
-                  {
-                    name: data.get("name"),
-                    email: data.get("email"),
-                  },
-                );
-                setProof(result.proof);
-              })
-            }
-          >
-            <label>
-              Nome <input name="name" required maxLength={160} />
-            </label>
-            <label>
-              E-mail <input name="email" required type="email" />
-            </label>
-            <button disabled={busy}>Gerar convite</button>
-          </form>
-          {proof && (
-            <label>
-              Código de convite, válido por 24 horas{" "}
-              <input readOnly value={proof} />
-            </label>
-          )}
-        </TaskDrawer>
+        <Invitations request={request} />
+        <h3>Pessoas</h3>
+        <div className="km-table-scroll">
+          <table className="km-data-table">
+            <thead>
+              <tr>
+                <th scope="col">Pessoa</th>
+                <th scope="col">Papéis</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => (
+                <tr key={member.id}>
+                  <td>
+                    {member.name}
+                    <br />
+                    <small>{member.email}</small>
+                  </td>
+                  <td>
+                    {[
+                      ...(member.admin ? ["Administração"] : []),
+                      ...grants
+                        .filter(
+                          (grant) =>
+                            grant.member_id === member.id &&
+                            grant.effect === "allow" &&
+                            !grant.resource_id,
+                        )
+                        .flatMap(
+                          (grant) =>
+                            roles.find(({ id }) => id === grant.role_id)
+                              ?.name ?? [],
+                        ),
+                    ].join(", ") || "Sem papel direto"}
+                  </td>
+                  <td>{stateLabel(member.state)}</td>
+                  <td>
+                    {member.state !== "closed" && (
+                      <ActionButton
+                        kind={
+                          member.state === "active" ? "danger" : "secondary"
+                        }
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          const state =
+                            member.state === "active" ? "suspended" : "active";
+                          if (
+                            !window.confirm(
+                              "Alterar acesso de " + member.name + "?",
+                            )
+                          )
+                            return;
+                          void act(async () => {
+                            await request("/members/" + member.id, "PATCH", {
+                              state,
+                            });
+                            setMembers(await request<Member[]>("/members"));
+                          });
+                        }}
+                      >
+                        {member.state === "active" ? "Suspender" : "Reativar"}
+                      </ActionButton>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <div hidden={pane !== "groups"}>
         <TaskDrawer title="Novo grupo">
@@ -786,39 +825,41 @@ export function CompanyAdministration({
           </form>
         )}
         {actions.length > 0 && (
-          <form
-            onSubmit={(event) =>
-              submit(event, async (data) => {
-                await request("/roles", "POST", {
-                  name: data.get("name"),
-                  actions: data.getAll("actions"),
-                  requireMfa: data.has("requireMfa"),
-                });
-                setRoles(await request<Role[]>("/roles"));
-              })
-            }
-          >
-            <h3>Novo papel</h3>
-            <label>
-              Nome
-              <input name="name" required maxLength={160} />
-            </label>
-            <label>
-              Ações permitidas
-              <select multiple name="actions" required>
-                {actions.map((action) => (
-                  <option key={action} value={action}>
-                    {action}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <input name="requireMfa" type="checkbox" />
-              Exigir autenticação em dois fatores
-            </label>
-            <button disabled={busy}>Criar papel</button>
-          </form>
+          <details>
+            <summary>Avançado: criar um papel</summary>
+            <form
+              onSubmit={(event) =>
+                submit(event, async (data) => {
+                  await request("/roles", "POST", {
+                    name: data.get("name"),
+                    actions: data.getAll("actions"),
+                    requireMfa: data.has("requireMfa"),
+                  });
+                  setRoles(await request<Role[]>("/roles"));
+                })
+              }
+            >
+              <label>
+                Nome
+                <input name="name" required maxLength={160} />
+              </label>
+              <label>
+                Ações permitidas
+                <select multiple name="actions" required>
+                  {actions.map((action) => (
+                    <option key={action} value={action}>
+                      {abilityLabel(action)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input name="requireMfa" type="checkbox" />
+                Exigir autenticação em dois fatores
+              </label>
+              <button disabled={busy}>Criar papel</button>
+            </form>
+          </details>
         )}
       </div>
       <div hidden={pane !== "roles"}>
@@ -832,9 +873,6 @@ export function CompanyAdministration({
               const [subjectKind, subjectId] = String(
                 data.get("subject"),
               ).split(":");
-              await request("/mfa/step-up", "POST", {
-                code: data.get("authorizationCode"),
-              });
               await request("/grants", "POST", {
                 [subjectKind + "Id"]: subjectId,
                 roleId: data.get("role"),
@@ -902,14 +940,6 @@ export function CompanyAdministration({
               <option value="deny">Negar</option>
             </select>
           </label>
-          <label>
-            Código do autenticador{" "}
-            <input
-              name="authorizationCode"
-              autoComplete="one-time-code"
-              required
-            />
-          </label>
           {grantRole &&
             grantEffect === "allow" &&
             blockedRole === grantRole && (
@@ -952,7 +982,10 @@ export function CompanyAdministration({
               </li>
             ))}
         </ul>
-        <ServiceAdministration request={request} onClients={setClients} />
+        <details>
+          <summary>Avançado: credenciais para outros sistemas</summary>
+          <ServiceAdministration request={request} onClients={setClients} />
+        </details>
       </div>
       <div hidden={pane !== "settings"}>
         <h3 id="km-branding">Identidade visual</h3>
@@ -999,25 +1032,14 @@ export function CompanyAdministration({
           disabled={busy}
           onClick={() =>
             void act(async () => {
-              setEvents(await request<Event[]>("/audit-events"));
-            })
+              setMembers(await request<Member[]>("/members"));
+              setEvents(await request<AuditEvent[]>("/audit-events"));
+            }, "")
           }
         >
           Consultar eventos
         </button>
-        <ul>
-          {events.map((event) => (
-            <li key={event.id}>
-              <time dateTime={event.occurred_at}>
-                {new Date(event.occurred_at).toLocaleString("pt-BR")}
-              </time>
-              {" · "}
-              {event.action}
-              {" · "}
-              {event.outcome}
-            </li>
-          ))}
-        </ul>
+        {!!events.length && <EventTable events={events} people={members} />}
       </div>
     </section>
   );

@@ -29,6 +29,7 @@ import {
   actions,
   assess,
   localMember,
+  requireStepUp,
   requireEnrollment,
   requirePermission,
 } from "./policy.js";
@@ -207,6 +208,11 @@ export class IdentityController {
           title: status === 503 ? "Service Unavailable" : problem[status],
           status,
           correlationId,
+          ...(quota
+            ? { code: "member_limit" }
+            : error instanceof IdentityError && error.reason
+              ? { code: error.reason }
+              : {}),
         }),
       );
     }
@@ -276,6 +282,7 @@ export class IdentityController {
       "POST /v1/sessions/browser-logout": ["r", body.refreshToken],
       "POST /v1/mfa/challenge": ["m", body.challenge],
       "POST /v1/invitations/accept": ["i", body.proof],
+      "POST /v1/invitations/preview": ["i", body.proof],
       "POST /v1/recovery/complete": ["p", body.proof],
     }[key];
     if (publicProof) {
@@ -294,6 +301,8 @@ export class IdentityController {
         return this.sessions.challenge(body);
       case "POST /v1/invitations/accept":
         return this.management.accept(body);
+      case "POST /v1/invitations/preview":
+        return this.management.preview(body);
       case "POST /v1/recovery/complete":
         return this.sessions.recover(body);
       case "POST /v1/oauth/token":
@@ -606,7 +615,7 @@ export class IdentityController {
           const kind = body.kind;
           if (kind !== "export" && kind !== "delete")
             throw new IdentityError(400);
-          if (!m.stepped_up) throw new IdentityError(403);
+          requireStepUp(m);
           const requestId = randomUUID();
           await sql`insert into km.privacy_requests (tenant_id,id,member_id,kind)
             values (${tenant},${requestId},${m.id},${kind})`.execute(tx);
@@ -628,6 +637,8 @@ export class IdentityController {
           ).rows;
         case "POST /v1/members":
           return this.management.invite(tx, tenant, actor, body);
+        case "GET /v1/members/invitations":
+          return this.management.invitations(tx, tenant, actor);
         case "POST /v1/members/invitations":
           return this.management.bulkInvite(tx, tenant, actor, body);
         case "POST /v1/recovery":
@@ -729,6 +740,16 @@ export class IdentityController {
           ).rows;
         }
       }
+      const invitation =
+        /^\/v1\/members\/invitations\/([a-f0-9-]+)(\/resend)?$/i.exec(pathname);
+      if (invitation && req.method === (invitation[2] ? "POST" : "DELETE"))
+        return this.management.replaceInvitation(
+          tx,
+          tenant,
+          actor,
+          id(invitation[1]),
+          !!invitation[2],
+        );
       const groupPath = pathname.match(
         /^\/v1\/groups\/([a-f0-9-]+)\/members$/i,
       );
