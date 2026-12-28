@@ -499,8 +499,12 @@ export class Gaps {
     if (!(await store.can("content.approve", gap.page_id!))) return true;
     return (
       (
-        await sql`select from km.editor_versions where tenant_id=${store.tenant} and page_id=${gap.page_id}
-          and actor_id=${member} limit 1`.execute(store.tx)
+        await sql`select where exists(select from km.editor_versions where tenant_id=${store.tenant}
+            and page_id=${gap.page_id} and actor_id=${member})
+          or exists(select from km.knowledge_gaps where tenant_id=${store.tenant} and page_id=${gap.page_id}
+            and (answered_by=${member} or ${member}::uuid=any(authors)))`.execute(
+          store.tx,
+        )
       ).rows.length > 0
     );
   }
@@ -580,7 +584,8 @@ export class Gaps {
       )) as { revision: number };
       revision = updated.revision;
     } else throw conflict();
-    await sql`update km.knowledge_gaps set page_id=${page},answered_by=${member},assignee_id=${member},
+    await sql`update km.knowledge_gaps set authors=case when page_id=${page} then authors else '{}' end,
+      page_id=${page},answered_by=${member},assignee_id=${member},
       returned_note=null where tenant_id=${store.tenant} and id=${key}`.execute(
       store.tx,
     );

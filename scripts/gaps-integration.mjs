@@ -2,12 +2,17 @@
 // its owner sends it, reaches who may answer it and enters the base after an
 // approval. Receives {base,a:{token},b:{token}} as JSON, like
 // history-integration.mjs. The session of A must have confirmed the code.
+// node scripts/gaps-integration.mjs STATE COMMAND...
+// COMMAND runs SQL from its input, to age a draft and apply the retention.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
 const { base, a, b } = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const [command, ...parameters] = process.argv.slice(3);
+assert.ok(command, "Inform the command that runs SQL");
 
 async function call(who, method, path, { body, key, status = 200 } = {}) {
   const response = await fetch(base + "/v1" + path, {
@@ -264,6 +269,32 @@ const adjusted = await call(a, "POST", `/gaps/${gap.id}/answer`, {
 });
 await decide(a, adjusted.revision, { approved: true }, 403);
 assert.ok((await queue(a))[0].needsAnother);
+// Retention erases the old text, not the memory of who wrote it. Here
+// the owner of the tables is limited to the organization of the check.
+const { tenant } = await call(a, "GET", "/me");
+const left = execFileSync(command, parameters, {
+  encoding: "utf8",
+  input: `SET ROLE km_migrate; SET km.tenant_id='${tenant}';
+    UPDATE km.editor_versions SET saved_at=now()-interval '20 years' WHERE page_id='${draft.pageId}';
+    ${readFileSync("infra/editor-maintenance.sql", "utf8")}
+    SELECT string_agg(revision::text,',') FROM km.editor_versions WHERE page_id='${draft.pageId}';`,
+}).trim();
+assert.equal(left.split("\n").at(-1), String(adjusted.revision));
+const { id: also } = await call(a, "POST", "/roles", {
+  body: {
+    name: "Também aprova " + word,
+    actions: ["content.approve", "content.publish"],
+  },
+});
+await call(a, "POST", "/grants", {
+  body: {
+    roleId: also,
+    memberId: writer.id,
+    resourceId: space,
+    effect: "allow",
+  },
+});
+await decide(writer, adjusted.revision, { approved: true }, 403);
 console.log("rascunho não responde e pede a aprovação de outra pessoa");
 
 await decide(approver, adjusted.revision, { approved: true });
