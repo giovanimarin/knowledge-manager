@@ -355,6 +355,16 @@ test("Office files are read in parts, and one made to exhaust the server is refu
   );
   const [kept] = await collect(readSlices("xlsx", { bytes: loose }));
   assert.equal(kept.content.trim(), "1");
+  const nested = Buffer.from(
+    zipSync({
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<worksheet xmlns="x"><row><c><v>1<row></row></v></c></row></worksheet>',
+      ),
+    }),
+  );
+  await assert.rejects(collect(readPieces("xlsx", { bytes: nested })), {
+    code: "unreadable",
+  });
   // One row that never ends, longer than what is kept between two stretches.
   const endless = Buffer.from(
     zipSync({

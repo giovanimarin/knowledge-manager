@@ -331,6 +331,9 @@ const cells =
             ?.value ?? "";
         cell = "";
       }
+      // A valid sheet never opens a row or a cell inside another cell.
+      if (within && (tag.local === "c" || tag.local === "row"))
+        throw new ExtractError("unreadable");
       if (tag.local === "c") within = true;
       // Text outside a cell belongs to nothing.
       if (within && (tag.local === "v" || tag.local === "t")) inside = true;

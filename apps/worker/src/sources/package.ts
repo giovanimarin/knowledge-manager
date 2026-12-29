@@ -67,6 +67,8 @@ export async function scanPackage(
       );
       stream.destroy();
       if (problem) return "unverified";
+      // Out of time is a fact about the file, not about the scanner.
+      if (verdict === "pending" && Date.now() >= until) return "unverified";
       if (verdict !== "clean") return verdict;
       if (!advanced()) return "pending";
       if (Date.now() > until) return "unverified";
