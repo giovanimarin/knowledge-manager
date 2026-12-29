@@ -7,6 +7,9 @@ export type ScanResult = "pending" | "clean" | "rejected";
 // The scanner cannot open more than 2 GB at once. A larger file is checked in
 // windows that overlap, so nothing hides on the border between two of them.
 export const scanWindow = 1900 * 1024 * 1024;
+// Longer than the time the scanner gives itself, so its answer always arrives
+// and a file that keeps it busy is not examined again and again.
+const scanLimit = 930000;
 const overlap = 64 * 1024 * 1024;
 // Without its beginning, a piece of a PDF would be examined as loose bytes and
 // what is compressed in it would stay closed.
@@ -30,6 +33,7 @@ export function scanStream(
   content: AsyncIterable<Buffer> | Iterable<Buffer>,
   size: number,
   socketPath = process.env.KM_CLAMD_SOCKET,
+  patience = scanLimit,
 ): Promise<Verdict> {
   if (!socketPath) return Promise.resolve("pending");
   return new Promise((resolve) => {
@@ -44,7 +48,7 @@ export function scanStream(
       resolve(result);
     };
     // The verdict comes after the whole content is examined.
-    socket.setTimeout(20000 + (size / (1024 * 1024)) * 1000, () =>
+    socket.setTimeout(patience + (size / (1024 * 1024)) * 1000, () =>
       complete("pending"),
     );
     socket.on("error", () => complete("pending"));
@@ -82,7 +86,7 @@ export async function scanAttachment(
   bytes: Buffer,
   socketPath?: string,
 ): Promise<ScanResult> {
-  const verdict = await scanStream([bytes], bytes.length, socketPath);
+  const verdict = await scanStream([bytes], bytes.length, socketPath, 20000);
   return verdict === "unverified" ? "rejected" : verdict;
 }
 

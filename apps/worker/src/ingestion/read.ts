@@ -264,6 +264,8 @@ async function* xml(
 class Lines {
   private list: string[] = [];
   private produced = 0;
+  // What the line being read already holds.
+  private open = 0;
   waiting = 0;
   constructor(
     private readonly limit: number,
@@ -273,14 +275,16 @@ class Lines {
   count(length: number) {
     this.produced += length;
     this.waiting += length;
+    this.open += length;
     if (this.produced > this.limit || this.waiting > this.atOnce)
       throw new ExtractError("too_large");
   }
   push(line: string) {
     this.list.push(line);
+    this.open = 0;
   }
   take() {
-    this.waiting = 0;
+    this.waiting = this.open;
     return this.list.splice(0).join("\n");
   }
 }
@@ -298,12 +302,14 @@ const textLines =
       if (tag.local === valueTag) inside = true;
     });
     parser.on("text", (text) => {
-      if (inside) line += text;
+      if (!inside) return;
+      rows.count?.(text.length);
+      line += text;
     });
     parser.on("closetag", (tag) => {
       if (tag.local === valueTag) inside = false;
       if (tag.local === boundary) {
-        rows.count?.(line.length + 1);
+        rows.count?.(1);
         rows.push(line);
         line = "";
       }
@@ -327,7 +333,9 @@ const cells =
       if (tag.local === "v" || tag.local === "t") inside = true;
     });
     parser.on("text", (text) => {
-      if (inside) cell += text;
+      if (!inside) return;
+      rows.count(text.length);
+      cell += text;
     });
     parser.on("closetag", (tag) => {
       if (tag.local === "v" || tag.local === "t") inside = false;

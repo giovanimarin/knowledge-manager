@@ -39,7 +39,11 @@ export async function scanPackage(
       // Media is already compressed, so an honest package grows little.
       if (entry.uncompressedSize > width || expanded > size * 10)
         return "unverified";
-      if (!entry.uncompressedSize) continue;
+      if (!entry.uncompressedSize) {
+        // Declares nothing but carries something. Two bytes are an empty part.
+        if (entry.compressedSize > 2) return "unverified";
+        continue;
+      }
       const stream = await new Promise<Readable>((resolve, reject) =>
         file.openReadStream(entry, (error, opened) =>
           error || !opened ? reject(error) : resolve(opened),

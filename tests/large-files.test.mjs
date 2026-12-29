@@ -151,6 +151,14 @@ test("every part of a large package is examined, or it is not clean", async (t) 
     await check({ ...honest, "word/z.bin": new Uint8Array(9000000) }),
     "unverified",
   );
+  // A part that declares nothing and still carries content.
+  const hidden = Buffer.from(zipSync({ "a.bin": mark }));
+  hidden.writeUInt32LE(0, hidden.lastIndexOf(Buffer.from("PK\x01\x02")) + 24);
+  await writeFile(file, hidden);
+  assert.equal(
+    await scanPackage(file, hidden.length, undefined, path),
+    "unverified",
+  );
   await writeFile(file, "PK");
   assert.equal(await scanPackage(file, 2, undefined, path), "unverified");
 });
@@ -328,6 +336,21 @@ test("Office files are read in parts, and one made to exhaust the server is refu
     }),
   );
   await assert.rejects(collect(readPieces("xlsx", { bytes: repeated })), {
+    code: "too_large",
+  });
+  // One row that never ends, longer than what is kept between two stretches.
+  const endless = Buffer.from(
+    zipSync({
+      "xl/sharedStrings.xml": strToU8(
+        `<sst xmlns="x"><si><t>${"a".repeat(3000)}</t></si></sst>`,
+      ),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `<worksheet xmlns="x"><row>${'<c t="s"><v>0</v></c>'.repeat(23000)}${"<c><v>1</v></c>".repeat(300000)}</row></worksheet>`,
+      ),
+      "xl/media.bin": randomBytes(400000),
+    }),
+  );
+  await assert.rejects(collect(readPieces("xlsx", { bytes: endless })), {
     code: "too_large",
   });
   const typed = Buffer.from(
