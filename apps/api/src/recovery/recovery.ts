@@ -349,7 +349,7 @@ async function draft(
           else not ${payload.uploaded} and ${added}+used.total>50*1024*1024 end "full"
         from (select coalesce(sum(coalesce(f.object_size,octet_length(f.bytes))),0) total from km.wiki_attachments f
           where exists(select from km.tenant_entitlements)
-            or km.counted_attachment(f.tenant_id,f.page_id)) used
+            or km.counted_attachment(f.tenant_id,f.page_id,f.id)) used
         left join km.tenant_entitlements e on e.tenant_id=${tenant}`.execute(tx)
     ).rows[0]!.full;
     if (full) throw new Refusal("quota");
@@ -393,7 +393,7 @@ async function draft(
   });
   await changeEpoch(tx, tenant);
   await audit(tx, tenant, person.id, "recovery.copy", "success", key);
-  await sql`update km.recovery_copies set state='done',payload=null,copy_page_id=${key},private=${!beside},uploaded=${payload.uploaded},
+  await sql`update km.recovery_copies set state='done',payload=null,copy_page_id=${key},private=${!beside},uploaded=${payload.uploaded},files=${payload.uploaded ? files.map((file) => file.id) : []}::uuid[],
     changed_at=clock_timestamp() where id=${copy.id}`.execute(tx);
   return payload.files.filter((file) => !files.includes(file));
 }

@@ -114,7 +114,8 @@ export async function everydayUse(base, token, { space, question, answered }) {
         await action();
         times[name].push(performance.now() - started);
       } catch (error) {
-        failures.push(name + ": " + error.message);
+        const at = Math.round((started - beginning) / 1000);
+        failures.push(`${name}, aos ${at} s: ${error.message}`);
       }
       await pause(250);
     }
@@ -128,6 +129,30 @@ export async function everydayUse(base, token, { space, question, answered }) {
   });
   let at = 0;
   let asked = 0;
+  const found = async () =>
+    (
+      await call(
+        "GET",
+        "/search?" +
+          new URLSearchParams({
+            // The search by words looks for all of them.
+            q: question.match(/\w+/g).at(-1),
+            mode: "lexical",
+          }),
+      )
+    ).results.length > 0;
+  // The page may have been published a moment ago. From the first answer on,
+  // none may fail.
+  for (let i = 0; ; i++) {
+    if (
+      (await found()) &&
+      answered((await ask(call, space, `${question} Antes.`)).answer)
+    )
+      break;
+    assert.ok(i < 60, "The page was not prepared");
+    await pause(500);
+  }
+  const beginning = performance.now();
   const loops = [
     repeat("browse", async () => {
       const page = await fetch(base + "/");
@@ -136,18 +161,7 @@ export async function everydayUse(base, token, { space, question, answered }) {
       await call("GET", "/wiki/pages");
       await call("GET", "/sources");
     }),
-    repeat("search", async () => {
-      const { results } = await call(
-        "GET",
-        "/search?" +
-          new URLSearchParams({
-            // The search by words looks for all of them.
-            q: question.match(/\w+/g).at(-1),
-            mode: "lexical",
-          }),
-      );
-      assert.ok(results.length > 0);
-    }),
+    repeat("search", async () => assert.ok(await found())),
     repeat("chat", async () => {
       const turn = await ask(
         call,

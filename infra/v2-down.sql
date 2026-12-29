@@ -5,7 +5,7 @@ DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_pages;
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_spaces;
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_attachments;
-DROP FUNCTION IF EXISTS km.record_erasure(),km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid);
+DROP FUNCTION IF EXISTS km.record_erasure(),km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid,uuid);
 DROP TABLE IF EXISTS km.recovery_items,km.recovery_catalogs,km.recovery_copies,km.private_resources;
 DROP FUNCTION IF EXISTS km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),km.maintenance_due(),km.next_backup(text,integer,time,text,timestamptz),km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text,uuid,uuid),km.use_backup_ticket(text),km.control_backup_alerts();
 ALTER TABLE IF EXISTS km.maintenance_jobs DROP COLUMN IF EXISTS backup_id;

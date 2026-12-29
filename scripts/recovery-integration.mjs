@@ -217,12 +217,11 @@ docker(
    if (from < 0) throw new Error("No version 56");
    writeFileSync(script, text.slice(0, from) + "COMMIT;\\n");
    const at = ["-h", "rehearsal", "-U", "km_bootstrap"];
-   const env = { ...process.env, PGPASSWORD: process.env.KM_MAINTENANCE_PASSWORD };
-   const psql = (name, sql) => execFileSync("psql", ["-XAtq", "-v", "ON_ERROR_STOP=1", ...at, "-d", name, "-c", sql], { env });
+   const psql = (name, sql) => execFileSync("psql", ["-XAtq", "-v", "ON_ERROR_STOP=1", ...at, "-d", name, "-c", sql]);
    psql("postgres", "create database former template template0");
    await migrate("rehearsal", "km_bootstrap", "former");
    psql("former", "insert into km.organizations(tenant_id,name) values(gen_random_uuid(),'Antiga')");
-   const dump = execFileSync("pg_dump", ["-Fc", ...at, "former"], { env, maxBuffer: 2 ** 28 });
+   const dump = execFileSync("pg_dump", ["-Fc", ...at, "former"], { maxBuffer: 2 ** 28 });
    psql("postgres", "drop database former");
    await encrypt(writeArchive(
      { format: 3, id: "${former}", takenAt: new Date().toISOString(), migration: 55 },
@@ -413,6 +412,14 @@ for (const [words, target] of [
 assert.equal(await found(word, copy.id, other), 0);
 console.log(
   "cópia em rascunho, com as permissões de agora; publicada, responde",
+);
+
+// The recovered file is out of the default limit. Another one beside it counts.
+const besides = await attach("ao lado.txt", noteCopy);
+assert.equal(
+  database(`select string_agg(km.counted_attachment(tenant_id,page_id,id)::text,',' order by id='${besides.id}')
+    from km.wiki_attachments where page_id='${noteCopy}'`),
+  "false,true",
 );
 
 const laterCopies = `/backup-items/catalogs/${again}/copies`;

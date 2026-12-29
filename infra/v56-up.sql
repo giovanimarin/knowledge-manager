@@ -43,7 +43,7 @@ CREATE TABLE km.recovery_copies (
  source_page_id uuid NOT NULL, title text NOT NULL,
  state text NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','extracted','done','failed')),
  problem text CHECK(length(problem)<=40),
- payload jsonb, uploaded boolean NOT NULL DEFAULT false, copy_page_id uuid, private boolean NOT NULL DEFAULT false,
+ payload jsonb, uploaded boolean NOT NULL DEFAULT false, files uuid[] NOT NULL DEFAULT '{}', copy_page_id uuid, private boolean NOT NULL DEFAULT false,
  changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(tenant_id,id),
  -- The same item of the same backup is one copy for whoever asked.
@@ -119,11 +119,11 @@ BEGIN
  RETURN FOUND;
 END $$;
 -- Files sent as knowledge, and their recovered copies, stay out of the default
--- limit of the attachments.
-CREATE FUNCTION km.counted_attachment(tenant uuid, page uuid) RETURNS boolean
+-- limit of the attachments. What is attached to the same page later counts.
+CREATE FUNCTION km.counted_attachment(tenant uuid, page uuid, file uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
  SELECT EXISTS(SELECT FROM km.wiki_pages w WHERE w.tenant_id=tenant AND w.id=page AND w.source_id IS NULL)
-  AND NOT EXISTS(SELECT FROM km.recovery_copies c WHERE c.tenant_id=tenant AND c.copy_page_id=page AND c.uploaded);
+  AND NOT EXISTS(SELECT FROM km.recovery_copies c WHERE c.tenant_id=tenant AND c.copy_page_id=page AND file=ANY(c.files));
 $$;
 CREATE FUNCTION km.recovery_service() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -176,6 +176,6 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 $$;
 
 REVOKE ALL ON FUNCTION km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),
- km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid) FROM PUBLIC;
+ km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),
- km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid) TO km_app;
+ km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid,uuid) TO km_app;
