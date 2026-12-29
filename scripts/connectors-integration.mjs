@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
-import { client, database, everydayUse, summary } from "./continuity.mjs";
+import { client, database, everydayUse, make, summary } from "./continuity.mjs";
 
 const { base, operator, a, b } = JSON.parse(
   readFileSync(process.env.KM_FIXTURE, "utf8"),
@@ -15,8 +15,6 @@ const person = client(base, a.token);
 const other = client(base, b.token);
 const docker = (...parameters) =>
   execFileSync("docker", parameters, { encoding: "utf8" });
-const make = (...parameters) =>
-  execFileSync("make", parameters, { encoding: "utf8" });
 
 // The way out is ready from the start. A stand-in takes its place, so that the
 // test does not depend on the internet.
@@ -160,10 +158,10 @@ console.log("religar: o conteúdo volta só depois de conferir a origem");
 const times = await finish();
 console.log("uso da outra empresa durante tudo: " + summary(times));
 
-make("sources-disable", "ORG=" + a.tenant, "CONNECTOR=github");
+await make("sources-disable", "ORG=" + a.tenant, "CONNECTOR=github");
 assert.equal((await row(a)).enabled, false);
 assert.equal(await found(person, "norte"), false);
-make("sources-enable", "ORG=" + a.tenant, "CONNECTOR=github");
+await make("sources-enable", "ORG=" + a.tenant, "CONNECTOR=github");
 assert.equal((await row(a)).enabled, true);
 assert.equal(await row(a, "drive"), undefined);
 await until(() => found(person, "norte"), true, "A did not return");
@@ -175,13 +173,13 @@ writeFileSync(
   process.env.KM_AI_DIR + "/sources.env",
   `KM_SOURCE_TENANTS=${a.tenant}\n`,
 );
-make("start");
+await make("start");
 docker("stop", real);
 assert.equal(await found(person, "norte"), true);
 assert.equal((await row(a, "drive")).enabled, true);
 assert.equal((await row(b)).enabled, false);
 await set(a.tenant, "drive", false);
-make("start");
+await make("start");
 docker("stop", real);
 assert.equal((await row(a, "drive")).enabled, false);
 console.log("comandos make e importação única: mesmo estado da tela");

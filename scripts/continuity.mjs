@@ -1,9 +1,10 @@
 // Someone browses, asks and sends a file while the operator does something.
 // Nothing may fail because of it, and no container may restart.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
+import { promisify } from "node:util";
 
 export function client(base, token) {
   return async (method, path, body, { status = 200, headers = {} } = {}) => {
@@ -60,6 +61,11 @@ export async function publish(call, spaceId, title, content) {
   });
   return page.id;
 }
+
+// Does not block, so connections closed meanwhile are noticed.
+export const make = async (...parameters) =>
+  (await promisify(execFile)("make", parameters, { maxBuffer: 2 ** 26 }))
+    .stdout;
 
 // Looks inside the disposable installation.
 export const database = (text) =>

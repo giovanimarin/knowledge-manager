@@ -5,7 +5,14 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
-import { ask, client, database, everydayUse, summary } from "./continuity.mjs";
+import {
+  ask,
+  client,
+  database,
+  everydayUse,
+  make,
+  summary,
+} from "./continuity.mjs";
 
 const { base, operator, a, b } = JSON.parse(
   readFileSync(process.env.KM_FIXTURE, "utf8"),
@@ -156,18 +163,19 @@ await ollama({ stopped: false });
 console.log("Ollama parado: explicado na tela, com o restante no ar");
 
 // The emergency commands use the same state.
-const make = (...parameters) =>
-  execFileSync("make", parameters, { encoding: "utf8" });
-make("ai-enable", "ORG=" + a.tenant, "MODEL=primeiro:1b");
+await make("ai-enable", "ORG=" + a.tenant, "MODEL=primeiro:1b");
 assert.equal((await row(a)).state, "on");
-assert.match(make("ai-status"), new RegExp(a.tenant + ": on, primeiro:1b"));
-make("ai-disable", "ORG=" + a.tenant);
+assert.match(
+  await make("ai-status"),
+  new RegExp(a.tenant + ": on, primeiro:1b"),
+);
+await make("ai-disable", "ORG=" + a.tenant);
 assert.equal((await row(a)).state, "off");
 console.log("comandos make: mesmo estado da tela");
 
 // A model the administration withdrew does not come back by itself, not even
 // after an upgrade that evaluates in another way.
-make("ai-enable", "ORG=" + a.tenant, "MODEL=primeiro:1b");
+await make("ai-enable", "ORG=" + a.tenant, "MODEL=primeiro:1b");
 const active = `select id from km.knowledge_model_profiles
   where tenant_id='${a.tenant}' and state='active'`;
 const profile = database(active);
@@ -186,7 +194,7 @@ execFileSync("docker", [
   "restart",
   process.env.COMPOSE_PROJECT_NAME + "-api-1",
 ]);
-make("start");
+await make("start");
 await pause(6000);
 assert.equal(database(active), "");
 assert.equal((await row(a)).state, "on");
@@ -202,7 +210,7 @@ writeFileSync(
   environment,
   `KM_AI_LOCAL_TENANTS=${b.tenant}\nKM_AI_ANSWER_MODEL=segundo:1b\n`,
 );
-make("start");
+await make("start");
 const imported = await row(b);
 assert.deepEqual(
   [imported.state, imported.model, imported.answering],
@@ -210,7 +218,7 @@ assert.deepEqual(
 );
 assert.ok(await writes(other, b), "B stopped writing after the upgrade");
 await set(b.tenant, false);
-make("start");
+await make("start");
 assert.equal((await row(b)).state, "off");
 // The screen test starts from an organization without it.
 await set(a.tenant, false);
