@@ -3,6 +3,8 @@ BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
 DROP FUNCTION IF EXISTS km.control_restore_preview(uuid,uuid),km.control_restore_request(uuid,uuid,text,uuid),km.control_restores();
+DROP TRIGGER IF EXISTS forget_departed_access ON km.memberships;
+DROP FUNCTION IF EXISTS km.forget_departed_access();
 DROP TABLE IF EXISTS km.company_restores,km.departed_access;
 DROP SCHEMA IF EXISTS km_restore CASCADE;
 DROP TRIGGER IF EXISTS record_erasure ON km.knowledge_gap_questions;

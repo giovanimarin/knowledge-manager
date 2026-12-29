@@ -290,12 +290,16 @@ assert.doesNotMatch(JSON.stringify(listing), /Segunda|Sigilo/);
 // What is of another company, erased, not allowed or invented looks the same.
 const copies = `/backup-items/catalogs/${catalog}/copies`;
 const refusals = [];
-for (const target of [secret, erased, lost, randomUUID()])
-  refusals.push(
-    JSON.stringify(
-      await person("POST", copies, { pages: [target] }, { status: 404 }),
-    ),
+for (const target of [secret, erased, lost, randomUUID()]) {
+  const { correlationId, ...said } = await person(
+    "POST",
+    copies,
+    { pages: [target] },
+    { status: 404 },
   );
+  assert.ok(correlationId);
+  refusals.push(JSON.stringify(said));
+}
 assert.equal(new Set(refusals).size, 1);
 await other("GET", "/backup-items/catalogs/" + catalog, null, { status: 404 });
 await other("POST", copies, { pages: [manual] }, { status: 404 });

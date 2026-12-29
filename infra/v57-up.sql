@@ -32,6 +32,21 @@ CREATE TABLE km.departed_access (
 ALTER TABLE km.departed_access ENABLE ROW LEVEL SECURITY;
 ALTER TABLE km.departed_access FORCE ROW LEVEL SECURITY;
 GRANT INSERT,UPDATE,DELETE ON km.departed_access TO km_maintenance;
+CREATE POLICY control_migration_owner ON km.departed_access TO km_migrate USING (true) WITH CHECK (true);
+-- Suspending someone erases what they could reach, also what is kept here, so it
+-- does not come back if they are admitted again.
+CREATE FUNCTION km.forget_departed_access() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ UPDATE km.departed_access d SET content=jsonb_set(d.content,'{identity_grants}',coalesce((
+   SELECT jsonb_agg(g) FROM jsonb_array_elements(d.content->'identity_grants') g
+   WHERE g->>'member_id' IS DISTINCT FROM NEW.id::text OR g->>'effect'='deny'),'[]'))
+  WHERE d.tenant_id=NEW.tenant_id AND d.content->'identity_grants' @> jsonb_build_array(jsonb_build_object('member_id',NEW.id));
+ RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION km.forget_departed_access() FROM PUBLIC;
+CREATE TRIGGER forget_departed_access AFTER UPDATE OF state ON km.memberships
+ FOR EACH ROW WHEN (NEW.state<>'active' AND OLD.state='active') EXECUTE FUNCTION km.forget_departed_access();
 GRANT UPDATE(keep) ON km.backups TO km_maintenance;
 ALTER TABLE km.company_restores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE km.company_restores FORCE ROW LEVEL SECURITY;
