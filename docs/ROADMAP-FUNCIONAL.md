@@ -72,7 +72,42 @@ Parte do PKG-13. Autorizada pelo proprietário em 28/12/2026.
 
 Evidência na seção "Fase 5" do `PROGRESS.md`. Aguarda o aceite do proprietário.
 
+## Fase 6: tudo pela interface
+
+Autorizada pelo proprietário em 29/12/2026, antes do aceite das fases 4 e 5, que continuam aguardando o teste dele. Backup, IA, conectores, planos e cobrança em modo de teste passam a ser operados pela tela, sem terminal e sem reiniciar serviços. O escopo e o "pronto quando" de cada item estão na issue.
+
+- [ ] Ligar e desligar a IA de uma empresa (#41).
+- [ ] Liberar os conectores de uma empresa (#42).
+- [ ] Fazer backup com o sistema em uso (#43).
+- [ ] Agendar backups e controlar quanto tempo ficam guardados (#44).
+- [ ] Conferir um backup e recuperar páginas e arquivos (#45).
+- [ ] Voltar uma empresa inteira para a data de um backup (#46).
+- [ ] Planos e cobrança em modo de teste (#47).
+- [ ] Simular falta de pagamento e bloquear o acesso aos poucos (#48).
+
+**Decisões do proprietário (29/12/2026)**
+
+- O backup fica em uma pasta desta máquina, fora dos volumes do Docker, com cópia cifrada para baixar. Sem nuvem e sem custo.
+- A agenda começa desligada. A tela sugere todo dia às 3h, com 7 cópias diárias e 4 semanais.
+- Conteúdo apagado de vez não volta pelo backup. O que está na lixeira volta pela lixeira.
+- Só o operador da plataforma liga IA e conectores, por empresa.
+- Só o administrador da própria empresa recupera páginas e arquivos. O operador não vê o conteúdo.
+- A falta de pagamento atinge a empresa inteira, aos poucos: avisos nos dias 1 e 5, IA pausada no 10, somente leitura no 15 e suspensão no 30. Dados nunca são apagados por atraso.
+- Os preços são fictícios e identificados como teste.
+
+**Regras para todos os itens**
+
+- A operação não recria, reinicia nem pausa `api`, `worker`, `web`, `db` ou `redis`. No item #46, só a empresa restaurada fica indisponível durante a troca.
+- Um teste mantém navegação, chat e envio de arquivo durante a operação. Nada falha por causa dela, e o ID e o `StartedAt` dos contêineres ficam iguais.
+- Instalar a fase exige uma última atualização com reinício.
+- Nenhum contêiner recebe o socket do Docker, e a API não executa comandos da máquina: ela registra o pedido, e um serviço separado executa.
+- `km_app` continua sem `BYPASSRLS`. Mudanças do operador seguem as funções `km.control_*`.
+- Ação sensível pede o código do autenticador e fica na auditoria. Falha ao ler uma permissão significa "desligado".
+- Operação demorada mostra etapa, andamento, resultado e erro em português. Fechar a página não a cancela.
+- Os comandos `make` continuam como emergência e usam o mesmo estado da tela.
+- Teste positivo e negativo com duas empresas.
+
 ## Sempre
 
-- Isolamento entre clientes e uso medido por cliente: armazenamento, perguntas e respostas. A cobrança não faz parte deste roadmap.
+- Isolamento entre clientes e uso medido por cliente: armazenamento, perguntas e respostas. Cobrança real não faz parte deste roadmap. Mudado pelo proprietário em 29/12/2026: as telas de planos e cobrança entram na fase 6, só em modo de teste.
 - O que não puder ser testado fica marcado como "não validado".
