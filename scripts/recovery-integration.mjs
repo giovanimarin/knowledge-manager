@@ -402,10 +402,14 @@ const found = async (words, target, call = person) =>
       "/search?" + new URLSearchParams({ q: words, mode: "lexical" }),
     )
   ).results.filter((one) => JSON.stringify(one).includes(target)).length;
-for (const [words, target] of [
-  [word, copy.id],
-  ["nota enviada por ultimo", noteCopy],
+for (const [words, target, original] of [
+  [word, copy.id, manual],
+  ["nota enviada por ultimo", noteCopy, note],
 ]) {
+  // The search shows equal texts once. The original leaves, so that only the
+  // copy can answer.
+  database(`update km.editor_publications set withdrawn_at=now()
+    where tenant_id='${a.tenant}' and page_id='${original}' and withdrawn_at is null`);
   assert.equal(await found(words, target), 0);
   const { revision } = await person("GET", "/wiki/pages/" + target);
   await person("POST", `/editor/pages/${target}/publication`, {

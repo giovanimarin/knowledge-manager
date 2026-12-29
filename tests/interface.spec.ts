@@ -288,7 +288,7 @@ test("o operador cria plano, empresa de teste, fatura e pagamento pela tela", as
   await page.getByLabel("Responsável").fill("Pessoa de teste");
   await page.getByLabel("E-mail de convite").fill("tela@example.invalid");
   await page
-    .getByLabel("Plano", { exact: true })
+    .getByRole("combobox", { name: "Plano", exact: true })
     .last()
     .selectOption({ label: "Equipe (preço de teste)" });
   await page.getByLabel(/^Empresa de teste/).check();
@@ -349,7 +349,7 @@ test("a falta de pagamento vai do vencimento à suspensão e volta pela tela", a
   await expect(notice).toContainText("primeiro aviso");
 
   const ahead = async (days: number, situation: string) => {
-    await late.getByLabel("Avançar dias").fill(String(days));
+    await late.getByRole("spinbutton").fill(String(days));
     await late.getByRole("button", { name: "Avançar", exact: true }).click();
     await expect(late).toContainText("Situação: " + situation);
   };
