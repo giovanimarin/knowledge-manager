@@ -212,5 +212,7 @@ assert.ok(await writes(other, b), "B stopped writing after the upgrade");
 await set(b.tenant, false);
 make("start");
 assert.equal((await row(b)).state, "off");
+// The screen test starts from an organization without it.
+await set(a.tenant, false);
 console.log("lista antiga: importada uma única vez, com o modelo em uso");
 process.exit();
