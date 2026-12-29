@@ -175,7 +175,8 @@ for (const open of [secret, "SECRET-KEY", "Livro um", "PGDMP"])
 // A stop halfway: the same request goes on and leaves nothing behind.
 const again = await platform("POST", "/platform/backups", {});
 await running(again.job, "files");
-inside("sh", "-c", "pkill -9 node || true");
+execFileSync("docker", ["kill", service]);
+execFileSync("docker", ["start", service]);
 assert.equal((await ended()).state, "done");
 assert.equal(
   database(`select attempts from km.maintenance_jobs where id='${again.job}'`),
