@@ -250,15 +250,47 @@ async function* xml(
     }
     parser.write(decoder.decode()).close();
     yield 0;
-  } catch {
-    throw new ExtractError("unreadable");
+  } catch (error) {
+    throw error instanceof ExtractError
+      ? error
+      : new ExtractError("unreadable");
   } finally {
     stream.destroy();
   }
 }
 
+// Repeated texts are stored once in a spreadsheet, so a small file may produce
+// far more text than its size suggests.
+class Lines {
+  private list: string[] = [];
+  private produced = 0;
+  waiting = 0;
+  constructor(
+    private readonly limit: number,
+    private readonly atOnce = 64 * 1024 * 1024,
+  ) {}
+  // Counted before the text of a row is joined, which is what takes memory.
+  count(length: number) {
+    this.produced += length;
+    this.waiting += length;
+    if (this.produced > this.limit || this.waiting > this.atOnce)
+      throw new ExtractError("too_large");
+  }
+  push(line: string) {
+    this.list.push(line);
+  }
+  take() {
+    this.waiting = 0;
+    return this.list.splice(0).join("\n");
+  }
+}
+
 const textLines =
-  (rows: string[], boundary: string, valueTag: string) =>
+  (
+    rows: { push(line: string): void; count?(length: number): void },
+    boundary: string,
+    valueTag: string,
+  ) =>
   (parser: SaxesParser<{ xmlns: true }>) => {
     let line = "";
     let inside = false;
@@ -271,6 +303,7 @@ const textLines =
     parser.on("closetag", (tag) => {
       if (tag.local === valueTag) inside = false;
       if (tag.local === boundary) {
+        rows.count?.(line.length + 1);
         rows.push(line);
         line = "";
       }
@@ -278,7 +311,7 @@ const textLines =
   };
 
 const cells =
-  (rows: string[], dictionary: string[]) =>
+  (rows: Lines, dictionary: string[]) =>
   (parser: SaxesParser<{ xmlns: true }>) => {
     let row: string[] = [];
     let cell = "";
@@ -298,8 +331,11 @@ const cells =
     });
     parser.on("closetag", (tag) => {
       if (tag.local === "v" || tag.local === "t") inside = false;
-      if (tag.local === "c")
-        row.push(kind === "s" ? (dictionary[Number(cell)] ?? "") : cell);
+      if (tag.local === "c") {
+        const value = kind === "s" ? (dictionary[Number(cell)] ?? "") : cell;
+        rows.count(value.length + 3);
+        row.push(value);
+      }
       if (tag.local === "row") {
         rows.push(row.join(" | "));
         row = [];
@@ -332,7 +368,7 @@ async function* office(input: Input, kind: string): AsyncGenerator<Piece> {
     const dictionary: string[] = [];
     if (kind === "xlsx" && entries.has(strings)) {
       // Cells refer to this list, so it stays in memory while they are read.
-      if (entries.get(strings)!.uncompressedSize > 1024 ** 3)
+      if (entries.get(strings)!.uncompressedSize > 256 * 1024 * 1024)
         throw new ExtractError("too_large");
       for await (const size of xml(
         zip,
@@ -343,8 +379,8 @@ async function* office(input: Input, kind: string): AsyncGenerator<Piece> {
         yield { parts: [], done, total };
       }
     }
+    const rows = new Lines(Math.max(64 * 1024 * 1024, total * 20));
     for (const name of names) {
-      const rows: string[] = [];
       let waiting = 0;
       for await (const size of xml(
         zip,
@@ -353,15 +389,15 @@ async function* office(input: Input, kind: string): AsyncGenerator<Piece> {
       )) {
         done += size;
         waiting += size;
-        if (waiting < textStep) continue;
+        if (waiting < textStep && rows.waiting < textStep) continue;
         waiting = 0;
         yield {
-          parts: [{ text: rows.splice(0).join("\n") }],
+          parts: [{ text: rows.take() }],
           done,
           total,
         };
       }
-      yield { parts: [{ text: rows.join("\n") }], done, total };
+      yield { parts: [{ text: rows.take() }], done, total };
     }
   } finally {
     zip.file.close();

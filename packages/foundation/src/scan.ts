@@ -7,7 +7,10 @@ export type ScanResult = "pending" | "clean" | "rejected";
 // The scanner cannot open more than 2 GB at once. A larger file is checked in
 // windows that overlap, so nothing hides on the border between two of them.
 export const scanWindow = 1900 * 1024 * 1024;
-const overlap = 8 * 1024 * 1024;
+const overlap = 64 * 1024 * 1024;
+// Without its beginning, a piece of a PDF would be examined as loose bytes and
+// what is compressed in it would stay closed.
+const pdfStart = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
 
 export function windows(size: number, width = scanWindow, shared = overlap) {
   const list = [];
@@ -19,11 +22,11 @@ export function windows(size: number, width = scanWindow, shared = overlap) {
 
 // The scanner gave up before examining everything, which is not an infection
 // and is not a clean file either.
-type Verdict = ScanResult | "unverified";
+export type Verdict = ScanResult | "unverified";
 
 // A private ClamAV socket is configured by the operator. Missing or invalid
 // verdicts leave the attachment quarantined. Nothing is sent to a hosted API.
-function scan(
+export function scanStream(
   content: AsyncIterable<Buffer> | Iterable<Buffer>,
   size: number,
   socketPath = process.env.KM_CLAMD_SOCKET,
@@ -79,7 +82,7 @@ export async function scanAttachment(
   bytes: Buffer,
   socketPath?: string,
 ): Promise<ScanResult> {
-  const verdict = await scan([bytes], bytes.length, socketPath);
+  const verdict = await scanStream([bytes], bytes.length, socketPath);
   return verdict === "unverified" ? "rejected" : verdict;
 }
 
@@ -93,13 +96,16 @@ export async function scanFile(
 ): Promise<{ result: Verdict; sha256: string }> {
   const hash = createHash("sha256");
   let hashed = 0;
+  let pdf = false;
   async function* part(start: number, end: number, digest: Hash) {
     let at = start;
+    if (start && pdf) yield pdfStart;
     for await (const chunk of createReadStream(path, {
       start,
       end: end - 1,
       highWaterMark: 1024 * 1024,
     }) as AsyncIterable<Buffer>) {
+      if (at === 0) pdf = chunk.subarray(0, 1024).includes("%PDF-");
       // The shared border is read twice and counted once.
       if (at + chunk.length > hashed) {
         digest.update(chunk.subarray(Math.max(0, hashed - at)));
@@ -115,7 +121,11 @@ export async function scanFile(
     width,
     Math.min(overlap, Math.floor(width / 4)),
   )) {
-    const result = await scan(part(start, end, hash), end - start, socketPath);
+    const result = await scanStream(
+      part(start, end, hash),
+      end - start,
+      socketPath,
+    );
     if (result !== "clean") return { result, sha256: "" };
   }
   if (hashed !== size) return { result: "pending", sha256: "" };

@@ -12,6 +12,7 @@ import {
   rejectDocument,
   removeObject,
   scanFile,
+  scanWindow,
   sourceCredential,
   sourceFileProblem,
   sourceFileType,
@@ -24,6 +25,7 @@ import {
   type Stage,
   type TenantTransaction,
 } from "@km/foundation";
+import { scanPackage } from "./package.js";
 import { ExtractError } from "../ingestion/read.js";
 import { advanceReading, extensionOf } from "../ingestion/readings.js";
 import { drive } from "./drive.js";
@@ -449,11 +451,16 @@ export class SourceWorker {
         unit: "bytes",
       });
       tracker.at(check(0));
-      const { result, sha256 } = await scanFile(
-        objectPath(tenant, attachment),
-        size,
-        (done) => tracker.at(check(done)),
+      const path = objectPath(tenant, attachment);
+      const whole = await scanFile(path, size, (done) =>
+        tracker.at(check(done)),
       );
+      const { sha256 } = whole;
+      const packaged = ["docx", "xlsx", "pptx"].includes(extensionOf(filename));
+      const result =
+        whole.result === "clean" && packaged && size > scanWindow
+          ? await scanPackage(path, size, () => tracker.at(check(size)))
+          : whole.result;
       if (tracker.gone) return;
       if (result === "pending")
         return this.postpone(tenant, work, "scanner_wait", 30000);

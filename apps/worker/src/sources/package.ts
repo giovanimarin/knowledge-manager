@@ -1,0 +1,65 @@
+import type { Readable } from "node:stream";
+import yauzl from "yauzl";
+import { scanStream, scanWindow, type Verdict } from "@km/foundation";
+
+const maxEntries = 20000;
+
+// An Office file is a package of compressed files. The scanner only opens the
+// package when it receives it whole, so the parts of a larger one are examined
+// one by one. What cannot be examined is not considered clean.
+export async function scanPackage(
+  path: string,
+  size: number,
+  advanced: () => void = () => {},
+  socketPath?: string,
+  width = scanWindow,
+): Promise<Verdict> {
+  const file = await new Promise<yauzl.ZipFile | null>((resolve) =>
+    yauzl.open(path, { lazyEntries: true, autoClose: false }, (error, opened) =>
+      resolve(error ? null : opened),
+    ),
+  );
+  if (!file) return "unverified";
+  try {
+    if (file.entryCount > maxEntries) return "unverified";
+    let expanded = 0;
+    for (;;) {
+      const entry = await new Promise<yauzl.Entry | null>((resolve, reject) => {
+        const settle = (run: () => void) => {
+          file.removeAllListeners();
+          run();
+        };
+        file.once("entry", (next: yauzl.Entry) => settle(() => resolve(next)));
+        file.once("end", () => settle(() => resolve(null)));
+        file.once("error", (error) => settle(() => reject(error)));
+        file.readEntry();
+      });
+      if (!entry) return "clean";
+      expanded += entry.uncompressedSize;
+      // Media is already compressed, so an honest package grows little.
+      if (entry.uncompressedSize > width || expanded > size * 10)
+        return "unverified";
+      if (!entry.uncompressedSize) continue;
+      const stream = await new Promise<Readable>((resolve, reject) =>
+        file.openReadStream(entry, (error, opened) =>
+          error || !opened ? reject(error) : resolve(opened),
+        ),
+      );
+      let problem: unknown;
+      stream.once("error", (error) => (problem = error));
+      const verdict = await scanStream(
+        stream,
+        entry.uncompressedSize,
+        socketPath,
+      );
+      stream.destroy();
+      if (problem) return "unverified";
+      if (verdict !== "clean") return verdict;
+      advanced();
+    }
+  } catch {
+    return "unverified";
+  } finally {
+    file.close();
+  }
+}

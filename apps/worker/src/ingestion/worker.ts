@@ -368,11 +368,14 @@ const announceReady = (tx: TenantTransaction, tenant: string, page: string) =>
       and min(p.started_at)<clock_timestamp()-interval '2 minutes'`.execute(tx);
 
 const swept = new Map<string, number>();
+const advanced = new Map<string, number>();
+const recorded = new Map<string, number>();
 
 // Returns whether a document was processed, so the caller can go on.
 async function runTenant(dependencies: Dependencies, tenant: string) {
   let attempted: Job | undefined;
   let earlier = false;
+  let waiting = false;
   try {
     await dependencies.inTenant(tenant, async (tx) => {
       const lock = (
@@ -390,13 +393,21 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
           tx,
         );
       if (!active.rows.length) return;
-      const job = (
-        await sql<Job>`select id,page_id,publication_id,kind from km.ingest_jobs
-        where status='queued' and next_at<=now() order by (kind='withdrawn') desc,next_at,id limit 1`.execute(
-          tx,
-        )
-      ).rows[0];
-      if (job) {
+      const job =
+        // What was just published does not wait for a whole base being prepared
+        // again, nor for the rest of a long file.
+        (
+          await sql<Job>`select id,page_id,publication_id,kind from km.ingest_jobs
+        where status='queued' and next_at<=now() order by (kind='withdrawn') desc,
+          (kind='reprocess' or last_error is not distinct from 'in_parts'),next_at,id limit 1`.execute(
+            tx,
+          )
+        ).rows[0];
+      // The history of versions takes turns with a base being prepared again.
+      const history =
+        job?.kind === "reprocess" &&
+        Date.now() - (recorded.get(tenant) ?? 0) > 5000;
+      if (job && !history) {
         attempted = job;
         if (await synchronize(tx, tenant, job))
           await sql`update km.ingest_jobs set status='done',finished_at=now(),attempts=attempts+1,last_error=null where id=${job.id}`.execute(
@@ -408,9 +419,11 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
             tx,
           );
       } else {
+        waiting = history;
         const until = Date.now() + 3000;
         while (Date.now() < until && (await recordEarlier(tx, tenant)))
           earlier = true;
+        recorded.set(tenant, Date.now());
       }
     });
     // Runs apart, because a large index takes time to clean and publishing
@@ -448,10 +461,17 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         where (c.tenant_id,c.page_id,c.attachment_id)=(gone.tenant_id,gone.page_id,gone.attachment_id)`.execute(
         tx,
       );
-      await advanceProfile(tx, tenant);
+      // Preparing a new index takes a while in each round. Documents waiting go
+      // first, but do not stop it.
+      const idle = !attempted && !waiting;
+      if (idle || Date.now() - (advanced.get(tenant) ?? 0) > 30000) {
+        await advanceProfile(tx, tenant);
+        advanced.set(tenant, Date.now());
+      }
       // Comparing every vector is slow in a large index, so it is not done in
-      // each round without work.
-      if (!attempted && Date.now() - (swept.get(tenant) ?? 0) < 30000) return;
+      // each round without work or while a base is prepared again.
+      const again = !attempted || attempted.kind === "reprocess";
+      if (again && Date.now() - (swept.get(tenant) ?? 0) < 30000) return;
       swept.set(tenant, Date.now());
       // Parts of a document still being prepared are not leftovers.
       await sql`delete from km.ingest_vectors v where not exists
@@ -478,7 +498,7 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         where id=${job.id} and status='queued'`.execute(tx);
     });
   }
-  return attempted !== undefined || earlier;
+  return attempted !== undefined || earlier || waiting;
 }
 
 export function runIngestion(dependencies: Dependencies) {

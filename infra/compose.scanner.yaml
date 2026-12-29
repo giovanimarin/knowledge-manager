@@ -19,7 +19,8 @@ services:
         StreamMaxLength 2000M
         MaxFileSize 2000M
         MaxScanSize 0
-        MaxScanTime 0
+        # A file made to keep the scanner busy ends as not examined.
+        MaxScanTime 900000
         MaxFiles 200000
         MaxThreads 4
         AlertExceedsMax yes

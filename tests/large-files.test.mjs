@@ -22,6 +22,7 @@ import { readPieces, readSlices } from "../apps/worker/dist/ingestion/read.js";
 import { sliceSegments } from "../apps/worker/dist/ingestion/readings.js";
 import { gateway } from "../scripts/source-gateway.mjs";
 import { manyPages } from "../scripts/sample-files.mjs";
+import { scanPackage } from "../apps/worker/dist/sources/package.js";
 
 const { zipSync, strToU8 } = createRequire(
   new URL("../apps/api/package.json", import.meta.url),
@@ -101,6 +102,57 @@ test("a large file is checked whole, even where two windows meet", async (t) => 
   await writeFile(file, bytes);
   const found = await scanFile(file, bytes.length, undefined, path, width);
   assert.equal(found.result, "rejected");
+});
+
+test("each window of a large PDF is recognized as a PDF", async (t) => {
+  const starts = [];
+  const { path } = await scanner(t, (bytes) => {
+    starts.push(bytes.subarray(0, 5).toString("latin1"));
+    return "OK";
+  });
+  const file = join(await directory(t), "a.pdf");
+  const bytes = Buffer.concat([
+    Buffer.from("%PDF-1.4\n"),
+    randomBytes(5 * 1024 * 1024),
+  ]);
+  await writeFile(file, bytes);
+  const checked = await scanFile(
+    file,
+    bytes.length,
+    undefined,
+    path,
+    2 * 1024 * 1024,
+  );
+  assert.deepEqual(checked, { result: "clean", sha256: digest(bytes) });
+  assert.ok(starts.length > 2);
+  assert.ok(starts.every((start) => start === "%PDF-"));
+});
+
+test("every part of a large package is examined, or it is not clean", async (t) => {
+  const mark = Buffer.from("AMEACA-DE-TESTE".repeat(20));
+  const { path } = await scanner(t, (bytes) =>
+    bytes.includes(mark) ? "Teste FOUND" : "OK",
+  );
+  const file = join(await directory(t), "a.docx");
+  const check = async (parts, width) => {
+    const bytes = Buffer.from(zipSync(parts));
+    await writeFile(file, bytes);
+    return scanPackage(file, bytes.length, undefined, path, width);
+  };
+  const honest = {
+    "word/document.xml": strToU8("<w/>"),
+    "word/media/a.bin": randomBytes(200000),
+  };
+  assert.equal(await check(honest), "clean");
+  assert.equal(await check({ ...honest, "word/z.bin": mark }), "rejected");
+  // A part larger than what the scanner opens, or one that grows too much.
+  assert.equal(await check(honest, 100000), "unverified");
+  assert.equal(
+    await check({ ...honest, "word/z.bin": new Uint8Array(9000000) }),
+    "unverified",
+  );
+  await writeFile(file, "PK");
+  assert.equal(await scanPackage(file, 2, undefined, path), "unverified");
 });
 
 test("a file the scanner gave up on is neither clean nor infected", async (t) => {
@@ -262,6 +314,21 @@ test("Office files are read in parts, and one made to exhaust the server is refu
   );
   await assert.rejects(collect(readPieces("docx", { bytes: bomb })), {
     code: "unreadable",
+  });
+  // Few bytes that repeat one long text many times.
+  const repeated = Buffer.from(
+    zipSync({
+      "xl/sharedStrings.xml": strToU8(
+        `<sst xmlns="x"><si><t>${"a".repeat(100000)}</t></si></sst>`,
+      ),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `<worksheet xmlns="x"><row>${'<c t="s"><v>0</v></c>'.repeat(5000)}</row></worksheet>`,
+      ),
+      "xl/media.bin": randomBytes(200000),
+    }),
+  );
+  await assert.rejects(collect(readPieces("xlsx", { bytes: repeated })), {
+    code: "too_large",
   });
   const typed = Buffer.from(
     zipSync({

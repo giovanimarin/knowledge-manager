@@ -1122,4 +1122,11 @@ Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo
 - Fora do modo de desenvolvimento local, a tela não renova o acesso, que dura 10 minutos. Um envio mais longo para e continua depois de entrar de novo com o mesmo arquivo. Renovar o acesso durante o envio é decisão do proprietário.
 - Os demais limites estão no README.
 
-**Não validado:** documentos reais, arquivo acima de 1,1 GB de ponta a ponta, ameaça comprimida acima de 1,9 GB, muitas pessoas enviando ao mesmo tempo e Google Drive com arquivo grande.
+**Corrigido depois da revisão de segurança do commit**
+
+- Uma janela de PDF sem cabeçalho escondia o que estava comprimido. Cada janela agora começa como PDF. Comprovado com o ClamAV real e janelas de 4 MB. As partes de um Office acima de 1,9 GB são examinadas uma a uma (`apps/worker/src/sources/package.ts`).
+- O exame tem teto de 15 minutos, e o texto produzido por uma planilha tem limite.
+- O espaço em disco é conferido de novo a cada parte, porque outra organização pode tê-lo ocupado.
+- Um documento recém-publicado passa na frente do repreparo de uma base inteira. Antes, a troca de índice ocupava 10 s entre um documento e outro.
+
+**Não validado:** documentos reais, arquivo acima de 1,1 GB de ponta a ponta, muitas pessoas enviando ao mesmo tempo e Google Drive com arquivo grande.

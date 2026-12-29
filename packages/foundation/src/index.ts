@@ -283,6 +283,9 @@ export { seal, sourceCredential, unseal } from "./vault.js";
 export {
   scanAttachment,
   scanFile,
+  scanStream,
+  scanWindow,
+  type Verdict,
   windows as scanWindows,
   type ScanResult,
 } from "./scan.js";

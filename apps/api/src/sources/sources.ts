@@ -4,6 +4,7 @@ import {
   directProviders,
   fileDigest,
   googleKey,
+  diskFits,
   maxPart,
   maxWholeFile,
   purgeDocuments,
@@ -656,6 +657,9 @@ export class Sources {
     if (at !== upload.received) throw new IdentityError(409, "out_of_order");
     // A file of the wrong kind is refused before the rest is sent.
     if (at === 0 && sourceFileProblem(upload.name, body)) throw invalid();
+    // Other organizations may have filled the disk since this one started.
+    if (!(await diskFits(body.length)))
+      throw new IdentityError(429, "storage_full");
     const kept = await putPart(this.tenant, key, at, body);
     const received = kept ? at + body.length : 0;
     await sql`update km.knowledge_uploads set received=${received},updated_at=now() where id=${key}`.execute(

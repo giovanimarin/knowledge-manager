@@ -126,7 +126,8 @@ Limites atuais:
 - Na instalação padrão, o acesso dura 10 minutos. Se terminar durante um envio longo, entre de novo e escolha o mesmo arquivo para continuar.
 - Página digitalizada sem texto não é lida. A tela informa quantas são.
 - O preparo da busca usa o processador e faz cerca de 2,6 trechos por segundo. Um livro longo leva horas para terminar.
-- Acima de 1,9 GB, o antivírus examina o arquivo em janelas. Uma ameaça comprimida dentro de um arquivo desse tamanho pode não ser reconhecida.
+- Acima de 1,9 GB, o antivírus examina o arquivo em janelas e cada parte de um arquivo do Office em separado. O que ele não consegue examinar fica bloqueado. Em um PDF desse tamanho, uma ameaça em um objeto comprimido com mais de 64 MB, na divisa de duas janelas, pode não ser reconhecida.
+- Planilha com mais de 256 MB de textos distintos, ou feita para crescer demais ao abrir, é recusada.
 - Arquivo do GitHub vai até 100 MB. Cada fonte conectada lê até 500 arquivos.
 - Anexos de páginas da Wiki continuam com os limites da Wiki.
 
