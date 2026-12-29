@@ -1,3 +1,4 @@
+import { plannedSources } from "./options";
 import {
   BookOpen,
   Cloud,
@@ -486,22 +487,29 @@ function Connect({
         onSubmit={submit}
         aria-label="Conectar uma fonte"
       >
-        {providers.length > 1 && (
-          <fieldset>
-            <legend>De onde vem o conteúdo</legend>
-            {providers.map((name) => (
+        <fieldset>
+          <legend>De onde vem o conteúdo</legend>
+          {providers.map((name) => (
+            <label key={name} className="km-source-choice">
+              <input
+                type="radio"
+                name="kind"
+                checked={provider === name}
+                onChange={() => setProvider(name)}
+              />
+              {providerNames[name]}
+            </label>
+          ))}
+          <details>
+            <summary>Ainda não disponíveis</summary>
+            {plannedSources.map((name) => (
               <label key={name} className="km-source-choice">
-                <input
-                  type="radio"
-                  name="kind"
-                  checked={provider === name}
-                  onChange={() => setProvider(name)}
-                />
-                {providerNames[name]}
+                <input type="radio" name="kind" disabled />
+                {name}
               </label>
             ))}
-          </fieldset>
-        )}
+          </details>
+        </fieldset>
         {provider === "github" ? (
           <>
             <label>

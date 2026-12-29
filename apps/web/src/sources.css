@@ -198,3 +198,46 @@
 .km-question-form button {
   justify-self: start;
 }
+
+.km-options,
+.km-options li {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.km-options ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.km-options li {
+  align-content: start;
+  justify-items: start;
+  padding: 1rem;
+  border: 1px solid var(--km-line);
+  border-radius: var(--km-radius);
+  background: var(--km-surface);
+}
+
+.km-options li[data-ready="false"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+.km-options {
+  margin-block-end: 1.2rem;
+}
+
+.km-options h3,
+.km-options p,
+.km-options li button {
+  margin: 0;
+}
+
+.km-options p {
+  color: var(--km-muted);
+}

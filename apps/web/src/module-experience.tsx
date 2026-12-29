@@ -498,7 +498,7 @@ export const modulePanes = {
       id: "external",
       title: "Conectores externos",
       group: "Avançado",
-      description: "Configure as conexões e confira o escopo de cada conector.",
+      description: "Veja quais origens podem ser conectadas.",
     },
     {
       id: "index",
@@ -511,7 +511,7 @@ export const modulePanes = {
       title: "Modelos de IA",
       group: "Avançado",
       description:
-        "Cadastre e teste os modelos usados para responder perguntas.",
+        "Veja, cadastre e teste os modelos que escrevem as respostas.",
     },
     {
       id: "embeddings",
@@ -537,8 +537,7 @@ export const modulePanes = {
     {
       id: "installations",
       title: "Integrações",
-      description:
-        "Configure e teste instalações oficiais do WhatsApp e Microsoft Teams.",
+      description: "Veja por onde a equipe pode conversar com o conhecimento.",
     },
     {
       id: "preferences",

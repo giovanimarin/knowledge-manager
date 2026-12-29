@@ -1,6 +1,7 @@
 import { TaskDrawer } from "./module-experience";
 import "./integration-layout.css";
 import { OnboardingOperations } from "./onboarding-operations";
+import { Options } from "./options";
 import { downloadFile } from "./wiki-transfer";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -112,6 +113,8 @@ export function OnboardingResources({
       className="km-integrations"
       aria-label="Configuração inicial de integrações"
     >
+      {view === "models" && <Options of="models" />}
+      {view === "external" && <Options of="sources" />}
       {mode === "knowledge" ? (
         <div className="km-tool-grid">
           {(view === "internal" || view === "all") && (
@@ -182,50 +185,14 @@ export function OnboardingResources({
           )}
         </div>
       ) : (
-        <TaskDrawer title="Nova instalação">
-          {status && <p role="status">{status}</p>}
-          {error && <p role="alert">{error}</p>}
-          <form
-            onSubmit={(event) =>
-              void submit(
-                event,
-                "/installations",
-                "Instalação salva desativada.",
-              )
-            }
-          >
-            <h4>Canal</h4>
-            <label>
-              Provedor
-              <select name="provider">
-                <option value="whatsapp">WhatsApp</option>
-                <option value="teams">Microsoft Teams</option>
-              </select>
-            </label>
-            <label>
-              Nome da instalação
-              <input name="name" maxLength={160} required />
-            </label>
-            <label>
-              Credencial da instalação em JSON
-              <input
-                type="password"
-                name="credential"
-                autoComplete="new-password"
-                maxLength={8192}
-                required
-              />
-            </label>
-            <button disabled={busy}>Cadastrar canal</button>
-          </form>
-        </TaskDrawer>
+        <Options of="channels" />
       )}
 
       <OnboardingOperations
         request={request}
         revision={revision}
         mode={mode}
-        view={view}
+        view={mode === "channels" ? "channels" : view}
       />
       {mode === "knowledge" &&
         view === "internal" &&

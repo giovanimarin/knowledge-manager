@@ -228,11 +228,33 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
       .click();
     await expect(page.getByText("Carregando perfis…")).toBeHidden();
     await capture(page, "conhecimento");
+    // What is not ready is shown, and cannot be configured.
+    await knowledge.getByRole("button", { name: "Modelos de IA" }).click();
+    await expect(
+      page.getByRole("button", { name: "Configurar OpenAI" }),
+    ).toBeDisabled();
+    await capture(page, "modelos");
+    await knowledge
+      .getByRole("button", { name: "Conectores externos" })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Configurar Notion" }),
+    ).toBeDisabled();
+    await capture(page, "conectores");
     await navigation.getByRole("button", { name: "Canais" }).click();
     await expect(
       page.getByRole("region", { name: "Vínculos pessoais" }),
     ).toBeVisible();
     await capture(page, "canais");
+    await page
+      .getByRole("complementary", { name: "Canais" })
+      .getByRole("button", { name: "Integrações" })
+      .click();
+    for (const name of ["WhatsApp", "Microsoft Teams", "Slack"])
+      await expect(
+        page.getByRole("button", { name: "Configurar " + name }),
+      ).toBeDisabled();
+    await capture(page, "integracoes");
     await navigation.getByRole("button", { name: "Administração" }).click();
     const company = page.getByRole("complementary", { name: "Administração" });
     await company.getByRole("button", { name: "Segurança" }).click();
