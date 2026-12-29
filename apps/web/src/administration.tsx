@@ -4,6 +4,7 @@ import { EventTable, type AuditEvent } from "./event-table";
 import { Invitations } from "./invitations";
 import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
+import { Recovery } from "./recovery";
 import { PlatformBackups } from "./platform-backups";
 import { ConnectorControl, useConnectors } from "./platform-connectors";
 import { LocalAiControl, useLocalAi } from "./platform-local-ai";
@@ -931,6 +932,7 @@ export function CompanyAdministration({
           </form>
         )}
       </div>
+      {pane === "recovery" && <Recovery request={request} />}
       <div hidden={pane !== "audit"}>
         <button
           type="button"

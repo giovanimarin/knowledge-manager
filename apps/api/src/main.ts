@@ -3,6 +3,7 @@ import "reflect-metadata";
 import { IdentityController } from "./identity/controller.js";
 import { Sessions } from "./identity/sessions.js";
 import { runBackupAlerts } from "./control/backup-files.js";
+import { runRecovery } from "./recovery/recovery.js";
 import { runLocalAi } from "./knowledge/local-ai.js";
 import { Controller, Get, Inject, Module, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -63,11 +64,13 @@ async function main() {
     dependencies,
   );
   const stopLocalAi = runLocalAi(dependencies);
+  const stopRecovery = runRecovery(dependencies);
   const stopBackupAlerts = runBackupAlerts(dependencies);
   console.log(JSON.stringify({ service: "api", event: "listening" }));
 
   const shutdown = async () => {
     stopLocalAi();
+    stopRecovery();
     stopBackupAlerts();
     closeSockets();
     await api.close();

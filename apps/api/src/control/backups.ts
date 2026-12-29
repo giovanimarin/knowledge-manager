@@ -100,8 +100,19 @@ export async function backups(
     await record(enabled ? "schedule.on" : "schedule.off");
     return { saved: true };
   }
-  const one = /^\/v1\/platform\/backups\/([^/]+)(\/download)?$/.exec(path);
-  if (one && one[2] && method === "POST") {
+  const one = /^\/v1\/platform\/backups\/([^/]+)(\/download|\/test)?$/.exec(
+    path,
+  );
+  if (one && one[2] === "/test" && method === "POST") {
+    const backup = id(one[1]);
+    const { rows } = await sql<{
+      job: string | null;
+    }>`select km.control_backup_test(${backup}) job`.execute(tx);
+    if (!rows[0]?.job) throw new IdentityError(404);
+    await record("test", backup);
+    return { job: rows[0].job };
+  }
+  if (one && one[2] === "/download" && method === "POST") {
     const backup = id(one[1]);
     const ticket = randomBytes(32).toString("hex");
     const { rows } = await sql<{ ready: boolean }>`

@@ -37,7 +37,7 @@ type Stored = { key: string; sha256: string | null; size: string | null };
 
 // Space that stays free after the copy.
 const margin = 512 * 1024 * 1024;
-async function requireSpace(path: string, bytes: number) {
+export async function requireSpace(path: string, bytes: number) {
   const disk = await statfs(path);
   if (disk.bavail * disk.bsize < bytes + margin) throw new Failure("disk_full");
 }
@@ -100,6 +100,9 @@ export async function backup(
           "km.maintenance_jobs",
           "km.backups",
           "km.backup_downloads",
+          "km.recovery_catalogs",
+          "km.recovery_items",
+          "km.recovery_copies",
         ]);
         return {
           objects: rows,

@@ -575,6 +575,12 @@ export const modulePanes = {
       description: "Revise o plano, os limites e a identidade visual.",
     },
     {
+      id: "recovery",
+      title: "Recuperar do backup",
+      description:
+        "Traga de volta páginas e arquivos da empresa, como rascunho.",
+    },
+    {
       id: "audit",
       title: "Auditoria",
       description:

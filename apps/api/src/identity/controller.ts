@@ -6,6 +6,7 @@ import {
   requestPublicTrial,
 } from "../control/public-trial.js";
 import { demo } from "../control/demo.js";
+import { recovery } from "../recovery/recovery.js";
 import { sendBackup } from "../control/backup-files.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
@@ -372,6 +373,18 @@ export class IdentityController {
         body,
         new URL(req.url ?? "/", "http://localhost").searchParams,
         req.headers["idempotency-key"],
+      );
+    if (/^\/v1\/recovery(?:\/|$)/.test(pathname))
+      return this.sessions.withActor(auth, (tx, tenant, actor) =>
+        recovery(
+          tx,
+          tenant,
+          actor,
+          req.method ?? "",
+          pathname,
+          body,
+          new URL(req.url ?? "/", "http://localhost").searchParams,
+        ),
       );
     if (/^\/v1\/gaps(?:\/|$)/.test(pathname))
       return new Gaps(this.sessions).dispatch(

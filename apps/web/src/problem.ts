@@ -15,6 +15,8 @@ const byCode: Record<string, string> = {
   backup_key_missing: "Crie a chave de recuperação antes do primeiro backup.",
   backup_key_different:
     "Esta não é a chave que acabou de ser criada. Confira o que você guardou ou crie outra.",
+  recovery_busy:
+    "Outro backup está sendo aberto para você. Espere terminar para escolher outra data.",
   backup_schedule:
     "Não foi possível salvar. Crie a chave de recuperação e confira o fuso horário.",
   local_ai_stopped:

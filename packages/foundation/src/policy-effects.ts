@@ -42,6 +42,8 @@ export async function policyEffects(
       join km.ingest_sources s on (s.tenant_id,s.id)=(a.tenant_id,a.source_id)
       where a.tenant_id=${tenant} and (s.revoked_at is not null or
         not(coalesce(${member}::uuid=any(a.member_ids),false) or coalesce(${client}::uuid=s.runner_id,false))))
+    and not exists(select from km.private_resources v join lineage l on l.id=v.id
+      where v.tenant_id=${tenant} and v.member_id is distinct from ${member}::uuid)
     and g.tenant_id=${tenant} and (g.member_id=${member} or g.client_id=${client} or g.group_id in (select id from groups))
       and ${request.action}=any(r.actions)
       and (g.resource_id is null or g.resource_id in (select id from lineage))

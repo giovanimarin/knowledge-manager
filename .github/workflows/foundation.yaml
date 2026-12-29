@@ -108,6 +108,8 @@ jobs:
             screen: backup pela tela
           - test: schedule
             screen: agenda dos backups
+          - test: recovery
+            screen: recupera do backup
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

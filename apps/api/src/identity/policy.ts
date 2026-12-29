@@ -121,6 +121,7 @@ export async function decisionGroups(
     where r.tenant_id=${tenant} and r.id=any(${resources}::uuid[])
     group by r.parent_id,r.classification,p.source_id,case when r.parent_id is null
       or exists(select from km.identity_grants g where g.tenant_id=${tenant} and g.resource_id=r.id)
+      or exists(select from km.private_resources v where v.tenant_id=${tenant} and v.id=r.id)
       or exists(select from km.ingest_origin_denials d where d.tenant_id=${tenant} and d.page_id=r.id)
       or exists(select from km.ingest_origin_acl a where a.tenant_id=${tenant} and a.page_id=r.id)
       or exists(select from km.ingest_objects o where o.tenant_id=${tenant} and o.page_id=r.id

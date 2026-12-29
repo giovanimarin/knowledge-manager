@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { createReadStream, createWriteStream } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
@@ -11,6 +13,8 @@ export type Problem =
   | "corrupted"
   | "missing_file"
   | "interrupted"
+  | "area_down"
+  | "backup_gone"
   | "unexpected";
 export class Failure extends Error {
   constructor(readonly problem: Problem) {
@@ -133,4 +137,53 @@ export async function decrypt<T>(
     ended,
   ]);
   return result as T;
+}
+
+// Fills an empty database with the copy of another.
+export async function load(
+  host: string,
+  user: string,
+  database: string,
+  path: string,
+) {
+  const { child, ended } = run(
+    "pg_restore",
+    [
+      ...["-h", host, "-U", user, "-d", database],
+      ...["--exit-on-error", "--single-transaction", path],
+    ],
+    false,
+  );
+  child.stdout!.resume();
+  await settle([ended]);
+}
+
+const schema = process.env.KM_SCHEMA_PATH ?? "/app/infra";
+// The names the migrations expect, read from the script that uses them.
+async function migrationValues(folder: string) {
+  const script = await readFile(join(folder, "migrate.sql"), "utf8");
+  const values: [string, string][] = [];
+  for (const [, version, name] of script.matchAll(
+    /INSERT INTO km\.migrations VALUES \((\d+), :'([a-z_]+)'\)/g,
+  )) {
+    const text = await readFile(join(folder, `v${version}-up.sql`));
+    values.push([name!, createHash("sha256").update(text).digest("hex")]);
+  }
+  return values;
+}
+
+export async function migrate(host: string, user: string, database: string) {
+  const values = await migrationValues(schema);
+  const { child, ended } = run(
+    "psql",
+    [
+      ...["-X", "-q", "-v", "ON_ERROR_STOP=1"],
+      ...values.flatMap(([name, value]) => ["-v", `${name}=${value}`]),
+      ...["-h", host, "-U", user, "-d", database],
+      ...["-f", join(schema, "migrate.sql")],
+    ],
+    false,
+  );
+  child.stdout!.resume();
+  await settle([ended]);
 }

@@ -9,12 +9,22 @@ import {
   type MaintenanceDatabase,
 } from "@km/foundation";
 import { backup, backupPath, discard } from "./backup.js";
+import {
+  catalog,
+  closeArea,
+  closeIdleArea,
+  extract,
+  refuse,
+  test,
+  type Asked,
+} from "./area.js";
 import { Failure, installationRecipient } from "./tools.js";
 
 const log = (event: string) =>
   console.log(JSON.stringify({ service: "maintenance", event }));
 const database = maintenanceDatabase();
 const maxAttempts = 3;
+type Job = Asked & { id: string; kind: string };
 
 async function eraseExpired(held: MaintenanceDatabase) {
   // Left by a stop, or by a failure, between the two steps below.
@@ -41,13 +51,20 @@ await database.connection().execute(async (held) => {
   log("ready");
 
   // What was running belongs to a service that stopped.
-  const interrupted = await sql<{ id: string }>`
+  const interrupted = await sql<Job & { state: string }>`
     update km.maintenance_jobs set stage=null,done=0,total=0,
       state=case when attempts<${maxAttempts} then 'queued' else 'failed' end,
       problem=case when attempts<${maxAttempts} then null else 'interrupted' end,
       finished_at=case when attempts<${maxAttempts} then null else clock_timestamp() end
-    where state='running' returning id`.execute(held);
-  for (const { id } of interrupted.rows) await discard(id);
+    where state='running' returning id,kind,state,backup_id backup,tenant_id tenant,catalog_id catalog`.execute(
+    held,
+  );
+  for (const job of interrupted.rows)
+    if (job.kind === "backup") await discard(job.id);
+    else if (job.state === "failed" && job.kind !== "test")
+      await refuse(database, job.kind, job, "interrupted");
+  // What was open for a check does not stay after a stop.
+  await closeArea().catch(() => log("area_down"));
 
   for (;;) {
     await sql`update km.maintenance_settings set seen_at=clock_timestamp()`.execute(
@@ -56,13 +73,17 @@ await database.connection().execute(async (held) => {
     await writeFile("/tmp/alive", "");
     await sql`select km.maintenance_due()`.execute(held);
     const job = (
-      await sql<{ id: string }>`update km.maintenance_jobs
+      await sql<Job>`update km.maintenance_jobs
         set state='running',attempts=attempts+1,started_at=clock_timestamp()
         where id=(select id from km.maintenance_jobs where state='queued'
-          order by created_at limit 1) returning id`.execute(held)
+          order by kind<>'backup',created_at limit 1)
+        returning id,kind,backup_id backup,tenant_id tenant,catalog_id catalog`.execute(
+        held,
+      )
     ).rows[0];
     if (!job) {
       await eraseRemoved();
+      await closeIdleArea().catch(() => {});
       await pause(2000);
       continue;
     }
@@ -85,21 +106,39 @@ await database.connection().execute(async (held) => {
         .execute(database)
         .catch(() => {});
     }, 10000);
+    const finished = (tx: MaintenanceDatabase) =>
+      sql`update km.maintenance_jobs set state='done',stage=null,finished_at=clock_timestamp()
+        where id=${job.id}`.execute(tx);
     try {
-      const made = await backup(database, job.id, report);
-      await sql`with made as (
-          insert into km.backups(id,taken_at,verified_at,size_bytes,objects,migration,duration_ms)
-          values(${job.id},${made.takenAt}::timestamptz,clock_timestamp(),${made.size},
-            ${made.objects},${made.migration},${made.duration}))
-        update km.maintenance_jobs set state='done',stage=null,finished_at=clock_timestamp()
-          where id=${job.id}`.execute(held);
-      log("backup_ready");
-      // Only after a good copy, so a failure never erases another. What could
-      // not be erased is tried again after the next one.
-      await eraseExpired(held).catch(() => log("erase_failed"));
+      if (job.kind === "backup") {
+        const made = await backup(database, job.id, report);
+        await sql`with made as (
+            insert into km.backups(id,taken_at,verified_at,size_bytes,objects,migration,duration_ms)
+            values(${job.id},${made.takenAt}::timestamptz,clock_timestamp(),${made.size},
+              ${made.objects},${made.migration},${made.duration}))
+          update km.maintenance_jobs set state='done',stage=null,finished_at=clock_timestamp()
+            where id=${job.id}`.execute(held);
+        // Only after a good copy, so a failure never erases another. What could
+        // not be erased is tried again after the next one.
+        await eraseExpired(held).catch(() => log("erase_failed"));
+      } else {
+        if (job.kind === "test") {
+          await test(database, job.backup, report);
+          await sql`update km.backups set tested_at=clock_timestamp(),test_problem=null
+            where id=${job.backup}`.execute(held);
+        } else if (job.kind === "catalog") await catalog(database, job, report);
+        else await extract(database, job, report);
+        await finished(held);
+      }
+      log(job.kind + "_ready");
     } catch (error) {
       const problem = error instanceof Failure ? error.problem : "unexpected";
-      log("backup_failed_" + problem);
+      log(job.kind + "_failed_" + problem);
+      if (job.kind === "test")
+        await sql`update km.backups set tested_at=clock_timestamp(),test_problem=${problem}
+          where id=${job.backup}`.execute(held);
+      else if (job.kind !== "backup")
+        await refuse(database, job.kind, job, problem);
       await sql`update km.maintenance_jobs set state='failed',problem=${problem},
         finished_at=clock_timestamp() where id=${job.id}`.execute(held);
     } finally {

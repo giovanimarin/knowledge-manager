@@ -38,6 +38,15 @@ type Overview = {
     duration_ms: number;
     origin: string;
     keep: boolean;
+    tested_at: string | null;
+    test_problem: string | null;
+  }[];
+  tests: {
+    backup_id: string;
+    state: string;
+    stage: string | null;
+    done: number;
+    total: number;
   }[];
 };
 
@@ -55,6 +64,9 @@ const problems: Record<string, string> = {
     "Um arquivo guardado está diferente do registrado, ou a cópia não pôde ser relida. Tente de novo. Se repetir, confira o disco desta máquina e guarde a última cópia boa.",
   missing_file:
     "Um arquivo registrado não está no armazenamento. Confira o disco desta máquina e guarde a última cópia boa.",
+  area_down:
+    "O banco usado no teste não está respondendo. Execute “make start” nesta máquina.",
+  backup_gone: "O arquivo deste backup não está mais na pasta.",
   interrupted: "O serviço parou várias vezes durante a cópia. Tente de novo.",
   unexpected: "A cópia parou no meio. Tente de novo.",
 };
@@ -78,6 +90,42 @@ const duration = (ms: number) =>
   ms < 60000
     ? Math.max(1, Math.round(ms / 1000)) + " s"
     : Math.round(ms / 60000) + " min";
+
+const testStages: Record<string, string> = {
+  opening: "Abrindo a cópia",
+  schema: "Montando o banco em uma área separada",
+  comparing: "Comparando banco e arquivos",
+};
+function TestResult({
+  backup,
+  test,
+}: {
+  backup: Overview["backups"][number];
+  test?: Overview["tests"][number];
+}) {
+  if (test)
+    return (
+      <p role="status">
+        Teste:{" "}
+        {test.state === "queued"
+          ? "na fila"
+          : (testStages[test.stage ?? ""] ?? "Preparando")}
+        {test.total > 0 && ` · ${Math.floor((test.done / test.total) * 100)}%`}
+      </p>
+    );
+  if (!backup.tested_at) return null;
+  return backup.test_problem ? (
+    <p role="alert">
+      O teste de {day(backup.tested_at)} falhou.{" "}
+      {backup.test_problem === "corrupted" ||
+      backup.test_problem === "missing_file"
+        ? "Esta cópia não pode ser usada. Faça outro backup agora."
+        : (problems[backup.test_problem] ?? "Tente de novo.")}
+    </p>
+  ) : (
+    <p>Testado em {day(backup.tested_at)}: abriu, e banco e arquivos batem.</p>
+  );
+}
 
 const weekdays = [
   "segunda-feira",
@@ -123,7 +171,7 @@ function ScheduleForm({
         });
       }}
     >
-      <label>
+      <label className="km-inline-choice">
         <input
           type="checkbox"
           name="enabled"
@@ -220,15 +268,16 @@ export function PlatformBackups({ request }: { request: Request }) {
   }, [refresh]);
   const job = overview?.job;
   const working = job?.state === "queued" || job?.state === "running";
+  const testing = !!overview?.tests.length;
   useEffect(() => {
-    if (!working) return;
+    if (!working && !testing) return;
     const until = Date.now() + 480000;
     const timer = setInterval(() => {
       if (Date.now() > until) clearInterval(timer);
       else void refresh();
     }, 2000);
     return () => clearInterval(timer);
-  }, [working, refresh]);
+  }, [working, testing, refresh]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -276,6 +325,10 @@ export function PlatformBackups({ request }: { request: Request }) {
   const keep = (backup: string, wanted: boolean) =>
     void act(async () => {
       await request("/platform/backups/" + backup, "PATCH", { keep: wanted });
+    });
+  const test = (backup: string) =>
+    void act(async () => {
+      await request(`/platform/backups/${backup}/test`, "POST", {});
     });
   const download = (backup: string) =>
     void act(async () => {
@@ -430,10 +483,18 @@ export function PlatformBackups({ request }: { request: Request }) {
                   <td>{day(backup.taken_at)}</td>
                   <td>{size(backup.size_bytes)}</td>
                   <td>{duration(backup.duration_ms)}</td>
-                  <td>Pronto, conferido em {day(backup.verified_at)}</td>
+                  <td>
+                    Pronto, conferido em {day(backup.verified_at)}
+                    <TestResult
+                      backup={backup}
+                      test={overview.tests.find(
+                        ({ backup_id }) => backup_id === backup.id,
+                      )}
+                    />
+                  </td>
                   <td>{origins[backup.origin] ?? backup.origin}</td>
                   <td>
-                    <label>
+                    <label className="km-inline-choice">
                       <input
                         type="checkbox"
                         checked={backup.keep}
@@ -444,6 +505,18 @@ export function PlatformBackups({ request }: { request: Request }) {
                       />{" "}
                       Manter
                     </label>{" "}
+                    <button
+                      type="button"
+                      disabled={
+                        busy ||
+                        overview.tests.some(
+                          ({ backup_id }) => backup_id === backup.id,
+                        )
+                      }
+                      onClick={() => test(backup.id)}
+                    >
+                      Testar este backup
+                    </button>{" "}
                     <button
                       type="button"
                       disabled={busy}

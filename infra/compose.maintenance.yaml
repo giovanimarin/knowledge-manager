@@ -34,7 +34,7 @@ services:
         source: ${KM_MAINTENANCE_KEYS:?Execute make start}
         target: /km-keys
         read_only: true
-    networks: [default]
+    networks: [default, rehearsal]
     init: true
     read_only: true
     tmpfs: ["/tmp:size=16m"]
@@ -44,6 +44,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      rehearsal:
+        condition: service_started
     healthcheck:
       test:
         [
@@ -56,5 +58,29 @@ services:
       timeout: 3s
       retries: 6
 
+  # Where a backup is opened to be checked. Only the service above reaches it.
+  rehearsal:
+    image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-db:0.1.0
+    environment:
+      POSTGRES_DB: km
+      POSTGRES_USER: km_bootstrap
+      POSTGRES_PASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+      KM_APP_PASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+    volumes:
+      - rehearsal:/var/lib/postgresql/data
+    networks: [rehearsal]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, km_bootstrap, -d, km]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+networks:
+  rehearsal:
+    internal: true
+
 volumes:
   maintenance:
+  rehearsal:

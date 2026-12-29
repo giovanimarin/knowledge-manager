@@ -968,6 +968,11 @@
 .km-data-table [role="group"] {
   min-width: 15rem;
 }
+.km-inline-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .km-table-scroll {
   overflow-x: auto;
 }

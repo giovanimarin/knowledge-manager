@@ -194,3 +194,42 @@ test("o operador muda a agenda dos backups pela tela", async ({ page }) => {
   expect((await saved).suggestedFilename()).toMatch(/\.kmbackup$/);
   await capture(page, "agenda");
 });
+
+test("a empresa recupera do backup pela tela", async ({ page, browser }) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(240000);
+  await signIn(page, "operator", "&plataforma=1");
+  const backups = page.getByRole("region", { name: "Backups" });
+  await backups
+    .getByRole("button", { name: "Testar este backup" })
+    .first()
+    .click();
+  await expect(
+    backups.getByText(/Testado em .*banco e arquivos batem/).first(),
+  ).toBeVisible({ timeout: 90000 });
+  await capture(page, "teste-do-backup");
+
+  const context = await browser.newContext();
+  const admin = await context.newPage();
+  await signIn(admin, "a");
+  await admin.getByRole("button", { name: "Administração" }).click();
+  await admin.getByRole("button", { name: "Recuperar do backup" }).click();
+  const recovery = admin.getByRole("region", { name: "Recuperar do backup" });
+  await recovery
+    .getByRole("button", { name: "Ver backups disponíveis" })
+    .click();
+  await recovery
+    .getByRole("button", { name: "Ver itens deste backup" })
+    .click();
+  await recovery.getByLabel("Título").fill("Portaria");
+  await recovery.getByLabel("Marcar Portaria", { exact: true }).check();
+  await capture(admin, "recuperar");
+  await recovery
+    .getByRole("button", { name: "Recuperar como rascunho (1)" })
+    .click();
+  await expect(
+    recovery.getByRole("listitem").filter({ hasText: "Portaria" }),
+  ).toContainText("pronto como rascunho", { timeout: 90000 });
+  await capture(admin, "recuperado");
+  await context.close();
+});
