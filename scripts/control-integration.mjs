@@ -73,6 +73,18 @@ try {
   await assert.rejects(endpoint(weak, "GET", "/v1/platform/tenants"), {
     status: 403,
   });
+  const localAi = "/v1/platform/tenants/" + foreign + "/local-ai";
+  for (const refused of [foreignAuth, weak]) {
+    await assert.rejects(endpoint(refused, "GET", "/v1/platform/local-ai"), {
+      status: 403,
+    });
+    await assert.rejects(
+      endpoint(refused, "PUT", localAi, { enabled: false }),
+      {
+        status: 403,
+      },
+    );
+  }
   await db.inTenant(organization, async (tx) => {
     const foreignRows =
       await sql`select tenant_id from km.organizations where tenant_id=${foreign}`.execute(

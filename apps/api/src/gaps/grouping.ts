@@ -77,7 +77,7 @@ export async function findSimilar(
   for (const { gap_id, content } of candidates) {
     const verdict = await whileAuthorized(allowed, (cancellation) =>
       sameQuestion(
-        store.tenant,
+        store,
         model,
         question,
         content,

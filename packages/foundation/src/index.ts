@@ -325,10 +325,6 @@ export {
   selectEmbedding,
   type Profile,
 } from "./knowledge-profiles.js";
-export {
-  embeddingReleased,
-  listedAiTenants,
-  localAiTenants,
-} from "./local-ai.js";
+export { embeddingReleased, localAiReleased } from "./local-ai.js";
 export { googleAssertion, googleKey } from "./google-key.js";
 export { mayStillPublish, policyEffects } from "./policy-effects.js";

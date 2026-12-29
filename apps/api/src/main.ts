@@ -2,6 +2,7 @@ import { installCollaboration } from "./editor/socket.js";
 import "reflect-metadata";
 import { IdentityController } from "./identity/controller.js";
 import { Sessions } from "./identity/sessions.js";
+import { runLocalAi } from "./knowledge/local-ai.js";
 import { Controller, Get, Inject, Module, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -60,9 +61,11 @@ async function main() {
     api.get(Sessions),
     dependencies,
   );
+  const stopLocalAi = runLocalAi(dependencies);
   console.log(JSON.stringify({ service: "api", event: "listening" }));
 
   const shutdown = async () => {
+    stopLocalAi();
     closeSockets();
     await api.close();
     await dependencies.close();

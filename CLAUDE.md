@@ -50,9 +50,9 @@ apenas os modelos configurados. A placa tem 6 GB: confira memória e disco
 antes de baixar um modelo. Se a qualidade não atingir a meta, compare outros
 modelos locais gratuitos que caibam na placa antes de propor um modelo pago.
 
-A IA fica desligada por padrão. `make ai-enable ORG=<id>` libera uma
-organização, `make ai-disable ORG=<id>` desliga e `make ai-status` mostra o
-estado. A liberação vale só para Ollama e chat web. Teste, avaliação e
+A IA fica desligada por padrão. O operador liga e desliga por empresa na tela
+Plataforma, e a decisão fica no banco. `make ai-enable ORG=<id>`,
+`make ai-disable ORG=<id>` e `make ai-status` usam o mesmo estado. A liberação vale só para Ollama e chat web. Teste, avaliação e
 ativação passam pela mesma regra, em `apps/api/src/knowledge/rollout.ts`.
 
 ## Contexto barato

@@ -52,7 +52,7 @@ export async function selectableModels(
   store: EditorStore,
   space: string | null,
 ) {
-  if (!modelAllowed(store.tenant)) return [];
+  if (!(await modelAllowed(store))) return [];
   const { matching, activeScope, approved } = modelEligibility(space);
   return (
     await sql`select p.id,p.model,p.provider,(p.state='active' and p.provider='ollama' and p.settings->>'allowGeneralComplement'='true') as allows_general
@@ -75,7 +75,7 @@ export async function activeConfiguration(
   const model = (
     await sql<ModelProfile>`select id,model,provider,endpoint_alias,credential_ciphertext,settings
       from km.knowledge_model_profiles p
-      where ${modelAllowed(store.tenant, "ollama", webChat)} and ${localOnly} and ${matching} and
+      where ${await modelAllowed(store, "ollama", webChat)} and ${localOnly} and ${matching} and
         ((${requestedRevision}::uuid is null and state='active') or
          (id=${requestedRevision} and scope=(${activeScope}) and
             (state='active' or (state='validated' and settings->>'allowOverride'='true'))))
@@ -347,7 +347,7 @@ export async function configureKnowledge(
   ) {
     if (
       revision.state !== "draft" ||
-      !modelAllowed(store.tenant, revision.provider)
+      !(await modelAllowed(store, revision.provider))
     )
       throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant, true);
@@ -357,7 +357,7 @@ export async function configureKnowledge(
       revision,
       (cancellation) =>
         generateSelection(
-          store.tenant,
+          store,
           revision,
           "Question intentionally has no authorized evidence.",
           [],
@@ -406,7 +406,7 @@ export async function configureKnowledge(
     )
       throw new IdentityError(409);
     if (models) {
-      if (!modelAllowed(store.tenant, revision.provider))
+      if (!(await modelAllowed(store, revision.provider)))
         throw new IdentityError(409);
       const reviewed =
         await sql`select 1 from km.knowledge_evaluation_runs where profile_id=${operated}

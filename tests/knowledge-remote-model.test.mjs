@@ -145,7 +145,13 @@ test("remote adapter rejects arbitrary destinations, limits payloads, redacts er
     { name: "AbortError" },
   );
   await assert.rejects(
-    generateSelection("tenant", profile("openai"), "question", [], null),
+    generateSelection(
+      { tenant: "tenant" },
+      profile("openai"),
+      "question",
+      [],
+      null,
+    ),
     { status: 409 },
   );
 });

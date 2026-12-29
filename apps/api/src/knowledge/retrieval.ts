@@ -323,7 +323,7 @@ class Retrieval {
   }
 
   async mayDispatch(profile: ModelProfile, entries: Evidence[]) {
-    if (profile.provider === "ollama") return true;
+    if (profile.provider === "ollama") return modelAllowed(this.store);
     const allowed = profile.settings.allowedClassifications ?? [];
     // User queries and their glossary are treated as at least internal.
     if (!allowed.includes("internal")) return false;
@@ -658,7 +658,7 @@ export async function knowledge(
       throw new IdentityError(409);
     await reserveGenerationSlot(store.tx, store.tenant);
     const result = await whileAuthorized(allowed, (signal) =>
-      generalComplement(store.tenant, model, question, signal),
+      generalComplement(store, model, question, signal),
     );
     if (!(await allowed())) throw new IdentityError(403);
     if (!result) throw new IdentityError(502);
@@ -685,7 +685,7 @@ export async function knowledge(
       return revalidate(entries);
     };
     // Written answers read more excerpts than the list of loose ones.
-    const written = modelAllowed(store.tenant, "ollama", webChat);
+    const written = await modelAllowed(store, "ollama", webChat);
     if (written && channel === "web" && asksForChanges(question)) {
       const past = new Retrieval(store, stillAuthenticated);
       const history = await historyAnswer(store, question, {
@@ -712,13 +712,7 @@ export async function knowledge(
             (await past.revalidate(entries));
           await reserveGenerationSlot(store.tx, store.tenant);
           const chosen = await whileAuthorized(allowed, (cancellation) =>
-            chooseChanges(
-              store.tenant,
-              model,
-              question,
-              candidates,
-              cancellation,
-            ),
+            chooseChanges(store, model, question, candidates, cancellation),
           );
           if (!chosen) {
             if (await allowed()) throw new IdentityError(502);
@@ -818,7 +812,7 @@ export async function knowledge(
             (await dispatchAllowed());
           const fresh = await whileAuthorized(allowed, (cancellation) =>
             generateSelection(
-              store.tenant,
+              store,
               model,
               question,
               entries,

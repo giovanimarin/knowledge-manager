@@ -12,6 +12,10 @@ const byCode: Record<string, string> = {
     "Um dos documentos já está marcado como substituído. Abra o histórico dele para conferir.",
   another_approver:
     "Este espaço pede a aprovação de outra pessoa, que possa aprovar e publicar.",
+  local_ai_stopped:
+    "O Ollama não está respondendo nesta máquina. Inicie o Ollama e tente de novo.",
+  local_ai_disconnected:
+    "A ligação com o Ollama está parada. Execute “make start” nesta máquina e tente de novo.",
   member_limit:
     "O plano chegou ao limite de pessoas. Suspenda um acesso ou aumente o limite.",
 };

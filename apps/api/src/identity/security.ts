@@ -26,6 +26,8 @@ export class IdentityError extends Error {
       | "already_replaced"
       | "another_approver"
       | "storage_full"
+      | "local_ai_stopped"
+      | "local_ai_disconnected"
       | "out_of_order",
   ) {
     super(problem[status]);

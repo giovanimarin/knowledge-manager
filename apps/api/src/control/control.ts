@@ -18,6 +18,7 @@ import {
   unseal,
 } from "../identity/security.js";
 import { audit, type Sessions } from "../identity/sessions.js";
+import { localModels } from "../knowledge/local-ai.js";
 
 export function platformOperator(
   policy: string,
@@ -118,6 +119,42 @@ export function control(
           tenants: rows.slice(0, 50),
           next: rows.length > 50 ? rows[49]?.tenant_id : null,
         };
+      }
+      if (path === "/v1/platform/local-ai" && method === "GET") {
+        const { rows } =
+          await sql`select * from km.control_local_ai_overview()`.execute(tx);
+        const { state, models } = await localModels();
+        return { ollama: state, models, tenants: rows };
+      }
+      const localAi = /^\/v1\/platform\/tenants\/([^/]+)\/local-ai$/.exec(path);
+      if (method === "PUT" && localAi) {
+        const target = id(localAi[1]);
+        if (typeof body.enabled !== "boolean") throw new IdentityError(400);
+        const model = body.enabled ? string(body.model, 150) : null;
+        if (model) {
+          const available = await localModels();
+          if (available.state !== "ready")
+            throw new IdentityError(
+              409,
+              `local_ai_${available.state}` as const,
+            );
+          if (!available.models.includes(model)) throw new IdentityError(400);
+        }
+        const { rows } = await sql<{
+          request: string | null;
+        }>`select km.control_local_ai(${target}::uuid,${body.enabled},${model}) request`.execute(
+          tx,
+        );
+        if (body.enabled && !rows[0]?.request) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.local-ai-" + (body.enabled ? "on" : "off"),
+          "success",
+          target,
+        );
+        return { enabled: body.enabled, model };
       }
       const quota = /^\/v1\/platform\/tenants\/([^/]+)\/quotas$/.exec(path);
       if (method === "PATCH" && quota) {

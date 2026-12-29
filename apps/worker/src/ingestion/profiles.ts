@@ -11,7 +11,7 @@ export async function backfill(
   tenant: string,
   profile: Profile,
 ) {
-  const embedding = selectEmbedding(profile, tenant);
+  const embedding = await selectEmbedding(tx, profile, tenant);
   const pending =
     // The origin is checked once for each document, not for each excerpt.
     (

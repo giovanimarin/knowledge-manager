@@ -4,10 +4,13 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { modelAllowed } from "../apps/api/dist/knowledge/rollout.js";
+import { localModels } from "../apps/api/dist/knowledge/local-ai.js";
 import {
-  localAiTenants,
-  modelReleased,
-} from "../apps/api/dist/knowledge/rollout.js";
+  embeddingReleased,
+  localAiReleased,
+} from "../packages/foundation/dist/index.js";
+import { answering } from "./answering.mjs";
 import {
   answerSources,
   visibleAnswer,
@@ -17,36 +20,54 @@ import { createBridge } from "../scripts/ollama-bridge.mjs";
 const tenant = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
 
-test("local AI is off by default and any malformed entry keeps it off", () => {
-  for (const value of [
-    undefined,
-    "",
-    "*",
-    "all",
-    tenant + ",*",
-    tenant + ", " + other,
-    tenant.slice(0, 8),
-  ])
-    assert.equal(localAiTenants(value).size, 0, String(value));
-  assert.deepEqual([...localAiTenants(tenant)], [tenant]);
+// Answers the release query as the database would, or fails like it.
+const scope = (released, organization = tenant) => ({
+  tenant: organization,
+  tx: answering(() => {
+    if (released instanceof Error) throw released;
+    return released === undefined ? [] : [{ enabled: released }];
+  }),
 });
 
-test("release needs the exact organization, Ollama and the web chat", () => {
-  const listed = localAiTenants(tenant);
-  const released = (...rest) => modelReleased(listed, false, ...rest);
-  assert.equal(released(tenant, "ollama", true), true);
-  assert.equal(released(other, "ollama", true), false);
-  assert.equal(released(tenant, "openai", true), false);
-  assert.equal(released(tenant, "ollama", false), false);
-  assert.equal(modelReleased(new Set(), false, tenant, "ollama", true), false);
+test("local AI is off without a decision, when withdrawn and when unreadable", async () => {
+  assert.equal(await localAiReleased(scope(undefined).tx, tenant), false);
+  assert.equal(await localAiReleased(scope(false).tx, tenant), false);
+  assert.equal(await localAiReleased(scope(true).tx, tenant), true);
+  await assert.rejects(modelAllowed(scope(new Error("down"))));
 });
 
-test("tests, evaluation and generation refuse an unlisted organization", async () => {
+test("release needs the exact organization, Ollama and the web chat", async () => {
+  assert.equal(await modelAllowed(scope(true), "ollama", true), true);
+  assert.equal(await modelAllowed(scope(undefined, other)), false);
+  assert.equal(await modelAllowed(scope(true), "openai", true), false);
+  assert.equal(await modelAllowed(scope(true), "ollama", false), false);
+  const asked = [];
+  await localAiReleased(
+    answering((query) => {
+      asked.push(query);
+      return [];
+    }),
+    other,
+  );
+  assert.deepEqual(asked[0].parameters, [other]);
+});
+
+test("the decision is read again at each use", async () => {
+  const answers = [true, false];
+  const changing = {
+    tenant,
+    tx: answering(() => [{ enabled: answers.shift() }]),
+  };
+  assert.equal(await modelAllowed(changing), true);
+  assert.equal(await modelAllowed(changing), false);
+});
+
+test("tests, evaluation and generation refuse an organization without release", async () => {
   const { generateSelection } =
     await import("../apps/api/dist/knowledge/model.js");
   await assert.rejects(
     generateSelection(
-      other,
+      scope(undefined, other),
       { id: other, model: "m", provider: "ollama", settings: {} },
       "pergunta",
       [],
@@ -73,6 +94,12 @@ test("the bridge forwards only configured models and the two operations", async 
   const ollama = createServer(async (req, res) => {
     let body = "";
     for await (const part of req) body += part;
+    if (req.url === "/api/tags")
+      return res.end(
+        JSON.stringify({
+          models: [{ name: "answers:latest" }, { name: "private:7b" }],
+        }),
+      );
     received.push({ url: req.url, body: JSON.parse(body) });
     res.end("{}");
   });
@@ -81,7 +108,7 @@ test("the bridge forwards only configured models and the two operations", async 
   const socketPath = join(directory, "ollama.sock");
   const bridge = createBridge({
     endpoint: "http://127.0.0.1:" + ollama.address().port,
-    answerModel: "answers",
+    answerModels: ["answers", "absent:4b"],
     embedModel: "search",
   });
   await new Promise((resolve) => bridge.listen(socketPath, resolve));
@@ -116,19 +143,32 @@ test("the bridge forwards only configured models and the two operations", async 
     ["/api/pull", { model: "answers" }],
     ["/api/delete", { model: "answers" }],
     ["/api/tags", "", "GET"],
+    ["/km/models", ""],
   ])
     assert.ok([400, 404].includes(await send(path, body, method)), path);
   assert.equal(received.length, 2);
+  // The list tells only the authorized models that exist here.
+  assert.deepEqual(await localModels(socketPath), {
+    state: "ready",
+    models: ["answers"],
+    search: false,
+  });
+  ollama.closeAllConnections();
+  await new Promise((resolve) => ollama.close(resolve));
+  assert.equal((await localModels(socketPath)).state, "stopped");
+  assert.equal(
+    (await localModels(join(directory, "none.sock"))).state,
+    "disconnected",
+  );
 });
 
-test("the bridge serves search only to listed organizations", async () => {
-  const { embeddingReleased } =
-    await import("../packages/foundation/dist/index.js");
-  const listed = new Set(["listed"]);
+test("the bridge serves search only to released organizations", async () => {
   const bridge = "/km-ai/ollama.sock";
-  assert.equal(embeddingReleased("listed", listed, bridge, false), true);
-  assert.equal(embeddingReleased("other", listed, bridge, false), false);
-  assert.equal(embeddingReleased("other", new Set(), bridge, false), false);
+  const released = (value, socket) =>
+    embeddingReleased(scope(value).tx, tenant, socket, false);
+  assert.equal(await released(true, bridge), true);
+  assert.equal(await released(false, bridge), false);
+  assert.equal(await released(undefined, bridge), false);
   // An endpoint configured by the operator outside the bridge is unaffected.
-  assert.equal(embeddingReleased("other", new Set(), undefined, false), true);
+  assert.equal(await released(undefined, undefined), true);
 });

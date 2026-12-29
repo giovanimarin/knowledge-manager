@@ -11,7 +11,7 @@ import {
 import { type Evidence } from "./pipeline.js";
 import type { Candidate } from "./history-answer.js";
 import { passage, literal, type Statement } from "./grounding.js";
-import { modelAllowed } from "./rollout.js";
+import { modelAllowed, type ModelScope } from "./rollout.js";
 
 export const modelEvidenceMode =
   synthetic && process.env.KM_MODEL_EVIDENCE === "stub"
@@ -368,13 +368,16 @@ export function rivals(evidence: Evidence[], cited: Set<string>) {
 // Chooses which recorded changes answer the question. It writes nothing.
 // Whether one answer serves both questions.
 export async function sameQuestion(
-  tenant: string,
+  scope: ModelScope,
   profile: ModelProfile,
   asked: string,
   existing: string,
   cancellation: AbortSignal,
 ) {
-  if (!modelAllowed(tenant, profile.provider) || profile.provider !== "ollama")
+  if (
+    !(await modelAllowed(scope, profile.provider)) ||
+    profile.provider !== "ollama"
+  )
     throw new IdentityError(409);
   const settings = { ...modelDefaults, ...profile.settings };
   const line = (text: string) => text.replace(/\s+/g, " ");
@@ -417,13 +420,16 @@ export async function sameQuestion(
 }
 
 export async function chooseChanges(
-  tenant: string,
+  scope: ModelScope,
   profile: ModelProfile,
   question: string,
   candidates: Candidate[],
   cancellation: AbortSignal,
 ) {
-  if (!modelAllowed(tenant, profile.provider) || profile.provider !== "ollama")
+  if (
+    !(await modelAllowed(scope, profile.provider)) ||
+    profile.provider !== "ollama"
+  )
     throw new IdentityError(409);
   const settings = { ...modelDefaults, ...profile.settings };
   const short = (text: string | null) =>
@@ -624,7 +630,7 @@ export const credentialPurpose = (tenant: string, profile: string) =>
   "knowledge-provider-v1:" + tenant + ":" + profile;
 
 export async function generateSelection(
-  tenant: string,
+  scope: ModelScope,
   profile: ModelProfile,
   question: string,
   evidence: Evidence[],
@@ -640,7 +646,8 @@ export async function generateSelection(
   const prompt = modelPrompt(question, evidence, instructions);
   if (Buffer.byteLength(prompt) > settings.maxContextBytes)
     throw new IdentityError(400);
-  if (!modelAllowed(tenant, profile.provider)) throw new IdentityError(409);
+  if (!(await modelAllowed(scope, profile.provider)))
+    throw new IdentityError(409);
   if (profile.provider === "ollama")
     return localModel(
       question,
@@ -662,7 +669,7 @@ export async function generateSelection(
   try {
     const credential = await unseal(
       profile.credential_ciphertext,
-      credentialPurpose(tenant, profile.id),
+      credentialPurpose(scope.tenant, profile.id),
     );
     const settle = await options.reserveBudget(
       Buffer.byteLength(system) +
@@ -695,13 +702,13 @@ export async function generateSelection(
 }
 
 export async function generalComplement(
-  tenant: string,
+  scope: ModelScope,
   profile: ModelProfile,
   question: string,
   cancellation: AbortSignal,
 ) {
   if (
-    !modelAllowed(tenant, profile.provider) ||
+    !(await modelAllowed(scope, profile.provider)) ||
     profile.provider !== "ollama" ||
     !profile.settings.allowGeneralComplement
   )

@@ -84,20 +84,33 @@ os dados em isolamento. A reativação dessas empresas para retomar a operação
 
 ## Respostas escritas pela IA local
 
-A IA vem desligada. Para ligar em uma organização, com o Ollama em execução
-nesta máquina:
+A IA vem desligada. Baixe os modelos uma vez, com o Ollama em execução nesta
+máquina:
 
 ```bash
 ollama pull bge-m3
 ollama pull qwen3.5:4b
-make ai-enable ORG=ID_DA_ORGANIZACAO
-make ai-status
 ```
 
-Com uma única organização ativa, `ORG` é opcional. O comando prepara a busca
-por significado, avalia o modelo e só o ativa se ele passar. Perguntas e
-documentos não saem da máquina. `make ai-disable ORG=ID_DA_ORGANIZACAO`
-desliga. Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
+Depois, em **Plataforma**, o operador liga e desliga a IA de cada empresa e
+escolhe o modelo. A preparação e a avaliação correm em segundo plano, e fechar a
+página não as cancela. O modelo só responde se passar na avaliação. Ao trocar, o
+modelo anterior continua respondendo até o novo passar. Desligar vale a partir
+da próxima pergunta, e nenhum serviço reinicia. Um modelo que a administração
+da empresa desativou não volta por esta tela.
+
+Perguntas e documentos não saem da máquina. `make start` deixa pronta uma ponte
+que só aceita os modelos autorizados. O padrão é `qwen3.5:4b,qwen2.5:7b`. Para
+mudar, defina `KM_AI_MODELS`, separados por vírgula, e execute `make start`.
+Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
+
+Pelo terminal, em emergência, com o mesmo estado da tela:
+
+```bash
+make ai-enable ORG=ID_DA_ORGANIZACAO MODEL=qwen3.5:4b
+make ai-disable ORG=ID_DA_ORGANIZACAO
+make ai-status
+```
 
 ## Arquivos e fontes conectadas
 

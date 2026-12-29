@@ -1,23 +1,31 @@
-import { listedAiTenants, synthetic } from "@km/foundation";
+import {
+  localAiReleased,
+  synthetic,
+  type TenantTransaction,
+} from "@km/foundation";
 import type { Provider } from "./remote-model.js";
 
-export { localAiTenants } from "@km/foundation";
+export type ModelScope = { tx: TenantTransaction; tenant: string };
 
-export function modelReleased(
-  listed: ReadonlySet<string>,
+export async function modelReleased(
+  released: () => Promise<boolean>,
   disposable: boolean,
-  tenant: string,
   provider: Provider,
   webChat: boolean,
 ) {
-  return disposable || (provider === "ollama" && webChat && listed.has(tenant));
+  return disposable || (provider === "ollama" && webChat && (await released()));
 }
 
 // Tests, evaluation, activation and answers all go through this rule.
 export function modelAllowed(
-  tenant: string,
+  { tx, tenant }: ModelScope,
   provider: Provider = "ollama",
   webChat = true,
 ) {
-  return modelReleased(listedAiTenants, synthetic, tenant, provider, webChat);
+  return modelReleased(
+    () => localAiReleased(tx, tenant),
+    synthetic,
+    provider,
+    webChat,
+  );
 }
