@@ -7,6 +7,8 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  statfsSync,
   writeFileSync,
 } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
@@ -216,14 +218,17 @@ assert.equal(
   "disk_full",
 );
 inside("rm", "/tmp/copy");
-const sized = (change) =>
-  database(`update km.wiki_attachments set object_size=object_size${change}
-    where id='${object}'`);
-sized("+1000000000000000");
+const filler = state + "/filler";
+const { bavail, bsize } = statfsSync(state);
+execFileSync("fallocate", [
+  "-l",
+  String(bavail * bsize - 400 * 1024 * 1024),
+  filler,
+]);
 await platform("POST", "/platform/backups", {});
 const crowded = await ended();
+rmSync(filler);
 assert.deepEqual([crowded.state, crowded.problem], ["failed", "disk_full"]);
-sized("-1000000000000000");
 assert.equal((await overview()).backups.length, 4);
 assert.equal(readdirSync(files).length, 4);
 console.log("arquivo danificado e disco cheio: erro claro, fora da lista");

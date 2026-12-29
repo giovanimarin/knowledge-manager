@@ -41,8 +41,8 @@ RUN --mount=type=secret,id=build_ca,mode=0444 \
       printf 'Acquire::https::CaInfo "/run/secrets/build_ca";\n' > /etc/apt/apt.conf.d/99-build-ca; \
     fi; \
     apt-get -o APT::Update::Error-Mode=any update; \
-    apt-get install -y --no-install-recommends age postgresql-17 postgresql-17-pgvector; \
-    rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-build-ca /var/lib/postgresql/17; \
+    apt-get install -y --no-install-recommends age postgresql-client-17; \
+    rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-build-ca; \
     install -d -o node -g node -m 0700 /var/lib/km-maintenance
 ENV PATH=/usr/lib/postgresql/17/bin:$PATH
 USER node

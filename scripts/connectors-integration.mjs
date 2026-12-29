@@ -153,6 +153,22 @@ await set(a.tenant, "github", false);
 await set(a.tenant, "github", true);
 await until(() => found(person, "norte"), true, "A did not return");
 assert.deepEqual((await row(a)).problems, []);
+
+// Neither when the space started to require approval while it was off.
+const approval = (required) =>
+  database(`insert into km.editor_space_policy(tenant_id,space_id,approval_required,retention_days)
+    values('${a.tenant}','${a.space}',${required},365)
+    on conflict(tenant_id,space_id) do update set approval_required=excluded.approval_required`);
+await set(a.tenant, "github", false);
+approval(true);
+await set(a.tenant, "github", true);
+assert.deepEqual((await row(a)).problems, ["approval_required"]);
+await pause(5000);
+assert.equal(await found(person, "norte"), false);
+await set(a.tenant, "github", false);
+approval(false);
+await set(a.tenant, "github", true);
+await until(() => found(person, "norte"), true, "A did not return");
 console.log("religar: o conteúdo volta só depois de conferir a origem");
 
 const times = await finish();

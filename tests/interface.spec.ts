@@ -78,6 +78,23 @@ test("o operador liga e desliga a IA de uma empresa pela tela", async ({
   await expect(company.getByRole("alert")).toContainText("não passou");
   await capture(page, "ia-erro");
 
+  // With Ollama stopped the screen explains and the rest goes on.
+  const ollama = (stopped: boolean) =>
+    fetch(process.env.KM_OLLAMA_URL + "/test", {
+      method: "POST",
+      body: JSON.stringify({ stopped }),
+    });
+  const again = page.getByRole("button", { name: "Atualizar", exact: true });
+  await ollama(true);
+  await again.click();
+  await expect(
+    page.getByText("O Ollama não está respondendo.", { exact: false }),
+  ).toBeVisible();
+  await capture(page, "ia-ollama-parado");
+  await ollama(false);
+  await again.click();
+  await expect(page.getByText("O Ollama está respondendo.")).toBeVisible();
+
   // The administration of this one withdrew the model, and that is kept.
   const withdrawn = page.getByRole("group", { name: "IA local de Primeira" });
   await withdrawn.getByLabel("Modelo").selectOption("segundo:1b");
