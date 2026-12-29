@@ -1,6 +1,8 @@
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
+DROP FUNCTION IF EXISTS km.control_source_release(uuid,text,boolean),km.control_source_overview();
+DROP TABLE IF EXISTS km.source_releases;
 DROP FUNCTION IF EXISTS km.control_local_ai(uuid,boolean,text),km.control_local_ai_overview(),km.local_ai_waiting();
 DROP TABLE IF EXISTS km.local_ai,km.installation_imports;
 DROP TABLE IF EXISTS km.ingest_progress,km.ingest_slices,km.ingest_readings,km.knowledge_uploads;
@@ -78,5 +80,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53);
 COMMIT;

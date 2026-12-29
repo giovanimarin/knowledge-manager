@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  directProviders,
   finalizeDocument,
   identifyDocument,
   mayStillPublish,
@@ -9,6 +8,7 @@ import {
   putStream,
   readPart,
   recordStage,
+  releasedSource,
   rejectDocument,
   removeObject,
   scanFile,
@@ -89,8 +89,7 @@ const providers: Record<string, Provider> = {
   drive: drive(),
 };
 
-export const running = (tenant: string) =>
-  sql`s.direct and s.revoked_at is null and s.provider=any(${directProviders(tenant)}::text[])
+export const running = sql`s.direct and s.revoked_at is null and ${releasedSource("s")}
     -- A connection pauses when the person who made it leaves, or when its space
     -- starts to require the approval of someone else.
     and (s.provider='upload' or (
@@ -104,8 +103,7 @@ export const running = (tenant: string) =>
 
 // What a person sent is checked again when it is published: the space may have
 // started to require approval, or the person may have left meanwhile.
-export const publishable = (tenant: string) =>
-  sql`${running(tenant)} and (s.provider<>'upload' or (
+export const publishable = sql`${running} and (s.provider<>'upload' or (
     not exists(select from km.editor_space_policy e
       where (e.tenant_id,e.space_id)=(s.tenant_id,s.space_id) and e.approval_required)
     and exists(select from km.memberships m where (m.tenant_id,m.id)=(o.tenant_id,coalesce(o.sent_by,s.created_by))
@@ -145,7 +143,7 @@ export class SourceWorker {
               select w.tenant_id,w.source_id,w.remote_key from km.ingest_objects w
               join km.ingest_sources s on (s.tenant_id,s.id)=(w.tenant_id,w.source_id)
               where w.tenant_id=${tenant} and w.state='direct' and w.status='processing' and w.next_at<=now()
-                and s.access_state='ok' and ${running(tenant)}
+                and s.access_state='ok' and ${running}
               order by w.next_at,w.remote_key limit 1 for update of w skip locked)
             returning ${sourceColumns},o.remote_key,o.title,o.url,o.pending_version,o.pending_attachment,o.attempts`.execute(
             tx,
@@ -162,7 +160,7 @@ export class SourceWorker {
           await sql<Source>`update km.ingest_sources s set next_sync_at=now()+interval '10 minutes'
             where (s.tenant_id,s.id)=(select s.tenant_id,s.id from km.ingest_sources s
               where s.tenant_id=${tenant} and s.next_sync_at<=now() and s.provider<>'upload'
-                and ${running(tenant)} order by s.next_sync_at,s.id limit 1 for update skip locked)
+                and ${running} order by s.next_sync_at,s.id limit 1 for update skip locked)
             returning ${sourceColumns}`.execute(tx)
         ).rows[0],
     );
@@ -353,7 +351,7 @@ export class SourceWorker {
               where o.tenant_id=${tenant} and o.source_id=${work.id} and o.remote_key=${key}
                 and o.pending_version=${work.pending_version} and o.pending_attachment is null
                 and s.credential_version=${work.credential_version} and s.access_state='ok'
-                and ${running(tenant)} for update of o,s`.execute(tx);
+                and ${running} for update of o,s`.execute(tx);
         if (!current.rows.length) return null;
         if (await storageFull(tx, tenant, size, true))
           throw new SourceProblem("storage_full");
@@ -546,7 +544,7 @@ export class SourceWorker {
         key,
         attachment,
         reading.unread,
-        publishable(tenant),
+        publishable,
       );
     });
     if (!published && work.provider === "upload")
@@ -731,7 +729,7 @@ export class SourceWorker {
       );
       const live =
         await sql`select from km.ingest_sources s where s.tenant_id=${tenant} and s.id=${source.id}
-        and s.credential_version=${source.credential_version} and ${running(tenant)} for update`.execute(
+        and s.credential_version=${source.credential_version} and ${running} for update`.execute(
           tx,
         );
       if (!live.rows.length) return [];
@@ -764,7 +762,7 @@ export class SourceWorker {
                   source_id: string;
                   remote_key: string;
                   readable: boolean;
-                }>`select o.source_id,o.remote_key,s.access_state='ok' readable
+                }>`select o.source_id,o.remote_key,s.access_state<>'denied' readable
                 from km.ingest_objects o join km.ingest_sources s
                 on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
                 where o.tenant_id=${tenant} and o.source_id<>${source.id} and s.provider='drive'

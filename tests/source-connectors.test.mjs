@@ -3,12 +3,13 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import {
-  directProviders,
+  releasedProviders,
   seal,
   unseal,
   sourceCredential,
 } from "../packages/foundation/dist/index.js";
 import { destination, gateway } from "../scripts/source-gateway.mjs";
+import { answering } from "./answering.mjs";
 import { drive } from "../apps/worker/dist/sources/drive.js";
 import { gcs } from "../apps/worker/dist/sources/gcs.js";
 import { github } from "../apps/worker/dist/sources/github.js";
@@ -56,14 +57,18 @@ const entry = (path, more = {}) => ({
   ...more,
 });
 
-test("connections stay closed for organizations the operator did not list", () => {
-  assert.deepEqual(directProviders("a", new Set(["b"])), ["upload"]);
-  assert.deepEqual(directProviders("b", new Set(["b"])), [
-    "upload",
-    "github",
-    "gcs",
-    "drive",
-  ]);
+test("only the connectors the operator released are open", async () => {
+  const none = answering(() => []);
+  assert.deepEqual(await releasedProviders(none, "a"), []);
+  const one = answering(() => [{ provider: "github" }]);
+  assert.deepEqual(await releasedProviders(one, "a"), ["github"]);
+  // Something unknown in the table opens nothing.
+  const strange = answering(() => [{ provider: "slack" }]);
+  assert.deepEqual(await releasedProviders(strange, "a"), []);
+  const failing = answering(() => {
+    throw new Error("unreachable");
+  });
+  await assert.rejects(releasedProviders(failing, "a"));
 });
 
 test("a stored key opens only for its own source and organization", async () => {

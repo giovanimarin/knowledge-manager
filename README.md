@@ -118,15 +118,17 @@ Em **Conhecimento → Fontes → Adicionar conhecimento** há três caminhos: en
 
 **Antivírus.** `make setup` e `make start` instalam o ClamAV junto. Ele usa cerca de 1,3 GB de memória, não tem rede e recebe assinaturas novas por um serviço separado. Enquanto não estiver pronto, os arquivos aguardam. `KM_SCANNER=off` deixa de instalá-lo, e nenhum arquivo é aceito como disponível.
 
-**Fontes conectadas.** Ficam desligadas até o operador liberar uma organização:
+**Fontes conectadas.** Ficam desligadas até o operador ligar cada conector de cada empresa em **Plataforma**: GitHub, Google Cloud Storage e Google Drive, só leitura. A tela mostra a data da última leitura e o tipo de erro, sem nomes de arquivos. Desligar vale na próxima consulta e na próxima leitura: o conteúdo sai das respostas, mas não é apagado. Ao ligar de novo, ele volta depois que a origem confirma o acesso. Nenhum serviço reinicia.
+
+Pelo terminal, em emergência, com o mesmo estado da tela (sem `CONNECTOR`, vale para os três):
 
 ```sh
-make sources-enable ORG=ID_DA_ORGANIZACAO
+make sources-enable ORG=ID_DA_ORGANIZACAO CONNECTOR=github
+make sources-disable ORG=ID_DA_ORGANIZACAO CONNECTOR=github
 make sources-status
-make sources-disable ORG=ID_DA_ORGANIZACAO
 ```
 
-A liberação vale para GitHub, bucket do Google Cloud Storage e pasta do Google Drive, só leitura. A única saída para a internet é um serviço com endereços fixos. API e worker continuam sem acesso externo. Repositório privado exige uma chave só de leitura, colada na tela e guardada cifrada. Mudanças são conferidas a cada 15 minutos. Se quem conectou sai ou perde a permissão, a leitura para, e o conteúdo sai das respostas depois de 24 horas.
+A única saída para a internet é um serviço com endereços fixos, sempre pronto e usado só por conector ligado. API e worker continuam sem acesso externo. Repositório privado exige uma chave só de leitura, colada na tela e guardada cifrada. Mudanças são conferidas a cada 15 minutos. Se quem conectou sai ou perde a permissão, a leitura para, e o conteúdo sai das respostas depois de 24 horas.
 
 Para as transcrições do Google Meet, conecte a pasta do Drive onde ele as guarda. É preciso ativar a Google Drive API em um projeto do Google Cloud, criar uma conta de serviço sem papéis e compartilhar só essa pasta com o e-mail dela, como leitor.
 

@@ -21,12 +21,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-  api:
-    environment: &released
-      KM_SOURCE_TENANTS: ${KM_SOURCE_TENANTS:-}
   worker:
     environment:
-      <<: *released
       KM_SOURCE_GATEWAY: http://sources:3080
 
 networks:

@@ -102,6 +102,8 @@ jobs:
         include:
           - test: local-ai
             screen: IA de uma empresa
+          - test: connectors
+            screen: conector de uma empresa
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

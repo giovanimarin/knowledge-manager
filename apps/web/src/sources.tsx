@@ -201,7 +201,9 @@ const otherProblem = "Não foi possível processar. Tente de novo.";
 
 function sourceAdvice(source: Source) {
   if (source.state === "disabled")
-    return "A leitura desta origem está desligada. Quem instalou o sistema pode ligá-la.";
+    return "A leitura desta origem está desligada para a sua empresa. O conteúdo não foi apagado. Quem administra a plataforma pode ligá-la.";
+  if (source.state === "checking")
+    return "O conteúdo volta a aparecer assim que a origem confirmar o acesso.";
   if (source.problem) return sourceHelp[source.problem] ?? otherProblem;
   if (source.failed)
     return `${source.failed === 1 ? "1 arquivo precisa" : source.failed + " arquivos precisam"} de atenção. Abra os arquivos para ver o que fazer.`;
@@ -718,7 +720,7 @@ function SourceFiles({
       )}
       {!documents.length && (
         <p>
-          {["denied", "disabled"].includes(source.state)
+          {["denied", "disabled", "checking"].includes(source.state)
             ? "Os arquivos voltam a aparecer quando a origem voltar a permitir a leitura."
             : "Nenhum arquivo por aqui ainda."}
         </p>

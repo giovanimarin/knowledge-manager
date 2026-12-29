@@ -4,6 +4,7 @@ import { EventTable, type AuditEvent } from "./event-table";
 import { Invitations } from "./invitations";
 import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
+import { ConnectorControl, useConnectors } from "./platform-connectors";
 import { LocalAiControl, useLocalAi } from "./platform-local-ai";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -73,6 +74,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
   const [invitation, setInvitation] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const localAi = useLocalAi(request);
+  const connectors = useConnectors(request);
   useEffect(() => {
     let current = true;
     void request<{ tenants: Company[]; next: string | null }>(
@@ -396,6 +398,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
       )}
       {error && <p role="alert">{error}</p>}
       {localAi.notice}
+      {connectors.problem && <p role="alert">{connectors.problem}</p>}
       <div className="km-table-scroll">
         <table className="km-data-table">
           <thead>
@@ -405,6 +408,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
               <th scope="col">Plano</th>
               <th scope="col">Situação</th>
               <th scope="col">IA local</th>
+              <th scope="col">Conectores</th>
               <th scope="col">Ações</th>
             </tr>
           </thead>
@@ -417,6 +421,9 @@ export function PlatformAdministration({ request }: { request: Request }) {
                 <td>{stateLabel(company.state)}</td>
                 <td>
                   <LocalAiControl company={company} control={localAi} />
+                </td>
+                <td>
+                  <ConnectorControl company={company} control={connectors} />
                 </td>
                 <td>
                   {company.state !== "closed" && (

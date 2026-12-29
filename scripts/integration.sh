@@ -235,7 +235,8 @@ node scripts/gaps-integration.mjs "$scratch/sources" docker compose --env-file "
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 node scripts/session-reading-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
-compose exec -T -e "KM_SOURCE_TENANTS=$sources_tenant" worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
+db -q -v "tenant=$sources_tenant" <<< "SELECT km.control_source_release(:'tenant','drive',true)"
+compose exec -T worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
 # The next checks revoke access, so nothing granted here may remain.
 db -q -v "tenant=$sources_tenant" <<'SQL'
 DELETE FROM km.identity_grants WHERE tenant_id=:'tenant' AND role_id IN

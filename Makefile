@@ -13,5 +13,8 @@ verify:
 ai-enable:
 	@bash scripts/local.sh ai-enable "$(ORG)" "$(MODEL)"
 
-sources-enable sources-disable sources-status ai-disable ai-status:
+sources-enable sources-disable:
+	@bash scripts/local.sh $@ "$(ORG)" "$(CONNECTOR)"
+
+sources-status ai-disable ai-status:
 	@bash scripts/local.sh $@ "$(ORG)"

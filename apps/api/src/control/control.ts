@@ -1,6 +1,6 @@
 import { deploymentRequests } from "./deployments.js";
 import { randomUUID } from "node:crypto";
-import { sql } from "@km/foundation";
+import { connectedProviders, sql } from "@km/foundation";
 import {
   localMember,
   requireStepUp,
@@ -155,6 +155,36 @@ export function control(
           target,
         );
         return { enabled: body.enabled, model };
+      }
+      if (path === "/v1/platform/connectors" && method === "GET") {
+        const { rows } =
+          await sql`select * from km.control_source_overview()`.execute(tx);
+        return { connectors: connectedProviders, releases: rows };
+      }
+      const connector =
+        /^\/v1\/platform\/tenants\/([^/]+)\/connectors\/([^/]+)$/.exec(path);
+      if (method === "PUT" && connector) {
+        const target = id(connector[1]);
+        const provider = connectedProviders.find(
+          (name) => name === connector[2],
+        );
+        if (!provider) throw new IdentityError(404);
+        if (typeof body.enabled !== "boolean") throw new IdentityError(400);
+        const { rows } = await sql<{
+          enabled: boolean | null;
+        }>`select km.control_source_release(${target}::uuid,${provider},${body.enabled}) enabled`.execute(
+          tx,
+        );
+        if (rows[0]?.enabled !== body.enabled) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.connector-" + (body.enabled ? "on" : "off"),
+          "success",
+          target,
+        );
+        return { provider, enabled: body.enabled };
       }
       const quota = /^\/v1\/platform\/tenants\/([^/]+)\/quotas$/.exec(path);
       if (method === "PATCH" && quota) {

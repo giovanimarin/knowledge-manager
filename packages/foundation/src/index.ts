@@ -274,7 +274,8 @@ export function parseTenantProbe(data: unknown) {
 export {
   connectorEnabled,
   connectedProviders,
-  directProviders,
+  releasedProviders,
+  releasedSource,
   synthetic,
   unhomologatedLineage,
   type ConnectedProvider,

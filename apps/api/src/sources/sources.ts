@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  connectedProviders,
-  directProviders,
+  releasedProviders,
   fileDigest,
   googleKey,
   diskFits,
@@ -259,13 +258,19 @@ export class Sources {
   }
 
   private async view(row: Row) {
-    const released = directProviders(this.tenant).includes(row.provider);
+    const released =
+      row.provider === "upload" ||
+      (await releasedProviders(this.tx, this.tenant)).some(
+        (name) => name === row.provider,
+      );
     const manage = await this.mayManage(row);
     const problem = row.paused ?? row.sync_error;
     const state = !released
       ? "disabled"
       : row.access_state !== "ok"
-        ? "denied"
+        ? row.access_state === "checking" && !problem
+          ? "checking"
+          : "denied"
         : row.provider !== "upload" && !row.synced_at && !problem
           ? "processing"
           : problem && !row.files
@@ -395,11 +400,10 @@ export class Sources {
     const sources = [];
     for (const row of await this.rows(null))
       if (readable.has(row.space_id)) sources.push(await this.view(row));
-    const released = directProviders(this.tenant);
     return {
       spaces,
       sources,
-      providers: connectedProviders.filter((name) => released.includes(name)),
+      providers: await releasedProviders(this.tx, this.tenant),
     };
   }
 
@@ -408,7 +412,7 @@ export class Sources {
     const before = await this.view(source);
     // Nothing of an origin that stopped allowing access is shown, not even names.
     const closed = ({ state }: { state: string }) =>
-      state === "denied" || state === "disabled";
+      ["denied", "disabled", "checking"].includes(state);
     if (closed(before)) return { source: before, documents: [] };
     const hidden = new Set(await this.hidden(source.id));
     const { rows } = await sql<{
@@ -735,8 +739,9 @@ export class Sources {
   private async connect(body: Record<string, unknown>) {
     const provider = string(body.provider, 30);
     if (
-      !connectedProviders.some((name) => name === provider) ||
-      !directProviders(this.tenant).includes(provider)
+      !(await releasedProviders(this.tx, this.tenant)).some(
+        (name) => name === provider,
+      )
     )
       throw missing();
     const space = id(body.spaceId);

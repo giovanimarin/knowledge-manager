@@ -81,3 +81,33 @@ test("o operador liga e desliga a IA de uma empresa pela tela", async ({
   await expect(company.getByRole("status")).toHaveText("Desligada");
   expect(errors).toEqual([]);
 });
+
+test("o operador liga e desliga um conector de uma empresa pela tela", async ({
+  page,
+}) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(120000);
+  const messages: string[] = [];
+  page.on("dialog", (dialog) => {
+    messages.push(dialog.message());
+    void dialog.accept();
+  });
+  await signIn(page, "operator", "&plataforma=1");
+  const connectors = page.getByRole("list", {
+    name: "Conectores de Primeira",
+  });
+  const github = connectors.getByRole("listitem").filter({ hasText: "GitHub" });
+  await expect(github).toContainText("Última leitura em");
+  await capture(page, "conector-ligado");
+  await github.getByRole("button", { name: /^Desligar/ }).click();
+  await expect(github).toContainText("Desligado");
+  expect(messages[0]).toContain("mas não é apagado");
+  const drive = connectors
+    .getByRole("listitem")
+    .filter({ hasText: "Google Drive" });
+  await expect(drive).toContainText("Desligado");
+  await drive.getByRole("button", { name: /^Ligar/ }).click();
+  await expect(drive).toContainText("Ligado");
+  await expect(github).toContainText("Desligado");
+  await capture(page, "conector-desligado");
+});
