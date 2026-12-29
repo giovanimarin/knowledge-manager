@@ -97,7 +97,8 @@ export const running = sql`s.direct and s.revoked_at is null and ${releasedSourc
         and m.state='active' and (m.guest_until is null or m.guest_until>now()))
       and not exists(select from km.editor_space_policy e
         where (e.tenant_id,e.space_id)=(s.tenant_id,s.space_id) and e.approval_required)))
-    and exists(select from km.organizations t where t.tenant_id=s.tenant_id and t.state='active')
+    and exists(select from km.organizations t where t.tenant_id=s.tenant_id and t.state='active'
+      and t.billing_stage<>'read_only')
     and exists(select from km.wiki_spaces w where (w.tenant_id,w.id)=(s.tenant_id,s.space_id)
       and w.deleted_batch is null)`;
 

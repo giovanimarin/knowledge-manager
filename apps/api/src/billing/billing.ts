@@ -40,7 +40,42 @@ export async function platformBilling(
     const { rows } = await sql<{
       overview: Record<string, unknown>;
     }>`select km.control_billing() overview`.execute(tx);
-    return rows[0]?.overview;
+    const { rows: standing } = await sql<{
+      standing: Record<string, unknown>;
+    }>`select km.control_billing_standing() standing`.execute(tx);
+    return { ...rows[0]?.overview, ...standing[0]?.standing };
+  }
+  if (path === "/v1/platform/billing/rules" && method === "PUT") {
+    const days = [
+      body.notice,
+      body.secondNotice,
+      body.aiPaused,
+      body.readOnly,
+      body.suspended,
+    ].map((value) => whole(value, 1, 365));
+    if (days.some((value, index) => index && value <= days[index - 1]!))
+      throw new IdentityError(400);
+    await sql`select km.control_billing_rules(${sql.join(days.map((value) => sql`${value}::integer`))})`.execute(
+      tx,
+    );
+    await record("billing.rules", tenant);
+    return { saved: true };
+  }
+  const clock =
+    /^\/v1\/platform\/tenants\/([^/]+)\/(simulated-days|late-payment)$/.exec(
+      path,
+    );
+  if (clock && method === "POST") {
+    const target = id(clock[1]);
+    const days = clock[2] === "late-payment" ? null : whole(body.days, 1, 366);
+    const { rows } = await sql<{
+      stage: string | null;
+    }>`select km.control_billing_clock(${target}::uuid,${days}::integer) stage`.execute(
+      tx,
+    );
+    if (!rows[0]?.stage) throw new IdentityError(409, "clock_refused");
+    await record("billing.clock", target);
+    return { stage: rows[0].stage };
   }
   const plan = /^\/v1\/platform\/billing\/plans\/([^/]+)$/.exec(path);
   if (plan && method === "PUT") {
@@ -127,6 +162,26 @@ export async function companyBilling(
     ...rows[0]?.plan,
     questions: Number(usage[0]?.questions ?? 0),
     invoices,
+  };
+}
+
+// Everyone learns what stopped. The next date goes only to who can solve it.
+export async function companyStanding(
+  tx: TenantTransaction,
+  tenant: string,
+  actor: Actor,
+) {
+  const { rows } = await sql<{
+    standing: { stage: string; next: string | null; next_on: string | null };
+  }>`select km.company_standing() standing`.execute(tx);
+  const standing = rows[0]!.standing;
+  if (actor.kind !== "member") return { stage: standing.stage };
+  const billing = await mayReadBilling(tx, tenant, actor.member);
+  if (billing || actor.member.admin) return { ...standing, solves: true };
+  return {
+    stage: ["ai_paused", "read_only"].includes(standing.stage)
+      ? standing.stage
+      : "none",
   };
 }
 

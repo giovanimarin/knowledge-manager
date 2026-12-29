@@ -2,6 +2,11 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
+DROP TRIGGER IF EXISTS billing_changed ON km.billing_invoices;
+DROP FUNCTION IF EXISTS km.billing_changed(),km.billing_due(),km.control_billing_clock(uuid,integer),km.company_standing(),
+  km.control_billing_rules(integer,integer,integer,integer,integer),km.control_billing_standing(),km.billing_refresh(uuid),km.billing_steps();
+DROP TABLE IF EXISTS km.billing_rules,km.billing_clocks,km.company_holds;
+DROP FUNCTION IF EXISTS km.keep_billing_clock();
 DROP FUNCTION IF EXISTS km.company_plan(),km.control_billing(),km.control_plan(uuid,text,integer,bigint,integer,date),
   km.control_subscribe(uuid,uuid,boolean),km.control_invoice(uuid,uuid,date),km.control_payment(uuid,uuid,uuid,text,text),
   km.control_provision_as(text,uuid,text,uuid,text,text,text,text,text,text,text,boolean,uuid),
@@ -104,5 +109,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59);
 COMMIT;

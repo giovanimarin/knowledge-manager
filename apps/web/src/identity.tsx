@@ -5,6 +5,7 @@ import {
   ValueHome,
   modulePanes,
 } from "./module-experience";
+import { StandingNotice } from "./standing";
 import { CompanyBilling } from "./company-billing";
 import { ThemeControl } from "./theme-control";
 import { WorkspaceNavigation, type Workspace } from "./workspace-navigation";
@@ -1082,6 +1083,7 @@ export function Identity() {
               Empresa de teste
             </p>
           )}
+          <StandingNotice request={adminRequest} place={workspace} />
           <div className="km-stage" data-module={workspace} key={workspace}>
             {contextual ? (
               <ModuleLayout

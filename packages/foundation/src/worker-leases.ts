@@ -39,7 +39,7 @@ export class WorkerLeases {
         select coalesce(p.concurrency, 1) as concurrency, coalesce(p.quota, 30) as quota,
           coalesce(p.window_ms, 60000) as window_ms
         from km.organizations o left join km.worker_policy p on p.tenant_id = o.tenant_id
-        where o.tenant_id = ${tenantId} and o.state = 'active'
+        where o.tenant_id = ${tenantId} and o.state = 'active' and o.billing_stage<>'read_only'
       `.execute(tx);
       const policy = result.rows[0];
       if (!policy) return { status: "inactive" };
@@ -96,7 +96,9 @@ export class WorkerLeases {
     return this.transaction(tenantId, async (tx) => {
       // Lock the organization against a concurrent suspension through the commit.
       const active = await sql`select tenant_id from km.organizations
-        where tenant_id=${tenantId} and state='active' for share`.execute(tx);
+        where tenant_id=${tenantId} and state='active' and billing_stage<>'read_only' for share`.execute(
+        tx,
+      );
       if (!active.rows.length) return false;
       const changes = await sql`update km.worker_jobs
         set leased_until = clock_timestamp() + (${workerLeaseMs} * interval '1 millisecond'),

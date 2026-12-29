@@ -238,7 +238,7 @@ export class Management {
       }>`
       delete from km.proofs where tenant_id=${t.tenant}
       and digest=${t.digest} and kind='invite' and expires_at>now()
-      and exists(select from km.organizations where tenant_id=${t.tenant} and state='active')
+      and exists(select from km.organizations where tenant_id=${t.tenant} and state='active' and billing_stage<>'read_only')
       returning payload`.execute(tx)
     ).rows[0];
     if (!proof) throw new IdentityError(401);

@@ -13,7 +13,7 @@ import { asksForChanges } from "./changes.js";
 import { historyAnswer } from "./history-answer.js";
 import { documentHistory, statuses, type Status } from "./history.js";
 import { whileAuthorized } from "./authorized.js";
-import { modelAllowed } from "./rollout.js";
+import { modelAllowed, refusePausedAi } from "./rollout.js";
 import { assess, decisionGroups } from "../identity/policy.js";
 import type { ModelProfile } from "./remote-model.js";
 import { currentEmbedding, sql, unhomologatedLineage } from "@km/foundation";
@@ -607,6 +607,7 @@ export async function knowledge(
   const question = string(search ? query.get("q") : body.question, 1000);
   const scope = search ? query.get("scope") : body.scope;
   const space = scope == null ? null : id(scope);
+  if (answer || general) await refusePausedAi(store);
   const category = search ? query.get("category") : null;
   const tag = search ? query.get("tag") : null;
   const pages = async () =>

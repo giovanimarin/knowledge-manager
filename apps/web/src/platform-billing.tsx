@@ -1,3 +1,4 @@
+import { stageNames } from "./standing";
 import { useCallback, useState, type FormEvent } from "react";
 import {
   day,
@@ -28,7 +29,22 @@ type Company = {
   today: string;
   invoices: Invoice[] | null;
 };
-export type BillingOverview = { plans: Plan[]; companies: Company[] };
+const steps = [
+  ["notice", "Primeiro aviso"],
+  ["second_notice", "Segundo aviso"],
+  ["ai_paused", "IA pausada"],
+  ["read_only", "Somente leitura"],
+  ["suspended", "Suspensão"],
+] as const;
+export type BillingOverview = {
+  plans: Plan[];
+  companies: Company[];
+  rules: Record<(typeof steps)[number][0], number>;
+  stages: Record<
+    string,
+    { stage: string; suspended: boolean; manual: boolean }
+  >;
+};
 type Excess = {
   changed: boolean;
   members: number;
@@ -134,6 +150,17 @@ export function PlatformBilling({
       {done}
     </button>
   );
+  const situation = company && overview?.stages[company.id];
+  const open = company?.invoices?.filter(({ paid_at }) => !paid_at).at(-1);
+  const move = (path: string, body: Record<string, unknown>) =>
+    act(async () => {
+      const { stage } = await request<{ stage: string }>(
+        `/platform/tenants/${company!.id}/${path}`,
+        "POST",
+        body,
+      );
+      return `Situação de ${company!.name}: ${stageNames[stage]?.toLowerCase()}.`;
+    });
   const draft = editing === "new" ? undefined : editing;
 
   return (
@@ -265,6 +292,49 @@ export function PlatformBilling({
             Criar plano
           </button>
         )}
+        {overview && (
+          <details>
+            <summary>Prazos da falta de pagamento</summary>
+            <form
+              aria-label="Prazos"
+              key={JSON.stringify(overview.rules)}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                const value = (name: string) => Number(fields.get(name));
+                void act(async () => {
+                  await request("/platform/billing/rules", "PUT", {
+                    notice: value("notice"),
+                    secondNotice: value("second_notice"),
+                    aiPaused: value("ai_paused"),
+                    readOnly: value("read_only"),
+                    suspended: value("suspended"),
+                  });
+                  return "Prazos salvos.";
+                });
+              }}
+            >
+              <p>
+                Dias depois do vencimento, em ordem crescente. Valem na hora,
+                também para quem já está em atraso.
+              </p>
+              {steps.map(([name, label]) => (
+                <label key={name}>
+                  {label}{" "}
+                  <input
+                    name={name}
+                    type="number"
+                    min={1}
+                    max={365}
+                    required
+                    defaultValue={overview.rules[name]}
+                  />
+                </label>
+              ))}
+              <button disabled={busy}>Salvar prazos</button>
+            </form>
+          </details>
+        )}
         {company && !!overview?.plans.length && (
           <>
             <h4>Empresa</h4>
@@ -372,6 +442,75 @@ export function PlatformBilling({
                     </label>
                     <button disabled={busy}>Gerar fatura de teste</button>
                   </form>
+                )}
+                {situation && (
+                  <section aria-label="Falta de pagamento">
+                    <h4>Falta de pagamento</h4>
+                    <p>
+                      Data simulada: {day(company.today)}. Situação:{" "}
+                      <strong>{stageNames[situation.stage]}</strong>.
+                      {situation.manual &&
+                        " Esta empresa também foi suspensa por você. O pagamento não retira essa suspensão."}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busy || !open}
+                      onClick={() => void move("late-payment", {})}
+                    >
+                      Simular falta de pagamento
+                    </button>{" "}
+                    {open && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void act(async () => {
+                            await request(
+                              `/platform/tenants/${company.id}/invoices/${open.id}/payments`,
+                              "POST",
+                              { request: key, answer: "approved" },
+                            );
+                            return `Fatura ${open.number} paga.`;
+                          })
+                        }
+                      >
+                        Simular pagamento
+                      </button>
+                    )}
+                    <form
+                      aria-label="Avançar dias"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void move("simulated-days", {
+                          days: Number(
+                            new FormData(event.currentTarget).get("days"),
+                          ),
+                        });
+                      }}
+                    >
+                      <label>
+                        Avançar dias{" "}
+                        <input
+                          name="days"
+                          type="number"
+                          min={1}
+                          max={366}
+                          defaultValue={5}
+                          required
+                        />
+                      </label>
+                      <button disabled={busy}>Avançar</button>
+                    </form>
+                    <p>
+                      O relógio vale só para esta empresa e não volta. Com a IA
+                      pausada, os canais respondem só com um aviso. A partir de
+                      somente leitura, eles não respondem, e as mensagens desse
+                      período não são respondidas depois. Na suspensão, todos
+                      saem e a ligação de cada pessoa com os canais é desfeita.
+                      Depois do pagamento, cada pessoa entra de novo e refaz a
+                      ligação em Canais. Nada é apagado em nenhuma etapa.
+                    </p>
+                  </section>
                 )}
                 <InvoiceTable
                   invoices={company.invoices ?? []}

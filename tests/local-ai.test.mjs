@@ -4,7 +4,10 @@ import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { modelAllowed } from "../apps/api/dist/knowledge/rollout.js";
+import {
+  modelAllowed,
+  refusePausedAi,
+} from "../apps/api/dist/knowledge/rollout.js";
 import { localModels } from "../apps/api/dist/knowledge/local-ai.js";
 import {
   embeddingReleased,
@@ -20,10 +23,13 @@ import { createBridge } from "../scripts/ollama-bridge.mjs";
 const tenant = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
 
+const standing = (query) => query.sql.includes("billing_stage");
+
 // Answers the release query as the database would, or fails like it.
-const scope = (released, organization = tenant) => ({
+const scope = (released, organization = tenant, paused = false) => ({
   tenant: organization,
-  tx: answering(() => {
+  tx: answering((query) => {
+    if (standing(query)) return paused === null ? [] : [{ paused }];
     if (released instanceof Error) throw released;
     return released === undefined ? [] : [{ enabled: released }];
   }),
@@ -56,10 +62,22 @@ test("the decision is read again at each use", async () => {
   const answers = [true, false];
   const changing = {
     tenant,
-    tx: answering(() => [{ enabled: answers.shift() }]),
+    tx: answering((query) =>
+      standing(query) ? [{ paused: false }] : [{ enabled: answers.shift() }],
+    ),
   };
   assert.equal(await modelAllowed(changing), true);
   assert.equal(await modelAllowed(changing), false);
+});
+
+test("late payment pauses a released organization, and so does not knowing", async () => {
+  assert.equal(await modelAllowed(scope(true, tenant, true)), false);
+  assert.equal(await modelAllowed(scope(true, tenant, null)), false);
+  await refusePausedAi(scope(true));
+  await assert.rejects(refusePausedAi(scope(true, tenant, true)), {
+    status: 403,
+    reason: "ai_paused",
+  });
 });
 
 test("tests, evaluation and generation refuse an organization without release", async () => {

@@ -20,6 +20,14 @@ const byCode: Record<string, string> = {
     "Este conteúdo recuperado é só de quem o recuperou. Mova o documento para outro espaço antes de compartilhar.",
   restore_refused:
     "Não foi possível começar. Confira o nome da empresa e se já não há outra volta em andamento.",
+  ai_paused:
+    "As respostas com IA estão pausadas nesta empresa. A busca e a leitura continuam. Fale com quem administra a empresa.",
+  read_only:
+    "A empresa está em somente leitura. Você pode consultar e exportar. Para o resto, fale com quem administra a empresa.",
+  clock_refused:
+    "Não há fatura de teste em aberto, ou a empresa não é de teste. Gere uma fatura antes.",
+  late_payment:
+    "Esta empresa não está suspensa por você. Se for falta de pagamento, simule o pagamento.",
   plan_refused:
     "Não foi possível salvar o plano. Confira se já existe outro com este nome e se o preço começa hoje ou depois.",
   invoice_refused:

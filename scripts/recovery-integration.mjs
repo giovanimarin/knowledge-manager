@@ -194,7 +194,7 @@ const register = (id, migration) => {
     values('${id}',now()-interval '1 day',now(),1,0,${migration},1)`);
 };
 const damaged = randomUUID();
-register(damaged, 57);
+register(damaged, 59);
 const altered = readFileSync(`${files}/${backup}.kmbackup`);
 altered[Math.floor(altered.length / 2)] ^= 1;
 writeFileSync(`${files}/${damaged}.kmbackup`, altered, { mode: 0o644 });
@@ -216,7 +216,7 @@ docker(
    const from = text.indexOf("SELECT EXISTS (SELECT FROM km.migrations WHERE version=56)");
    if (from < 0) throw new Error("No version 56");
    writeFileSync(script, text.slice(0, from)
-     .replace(/ OR \\(version = 5[67] AND checksum <> :'\\w+'\\)/g, "") + "COMMIT;\\n");
+     .replace(/ OR \\(version = 5[6-9] AND checksum <> :'\\w+'\\)/g, "") + "COMMIT;\\n");
    const at = ["-h", "rehearsal", "-U", "km_bootstrap"];
    const psql = (name, sql) => execFileSync("psql", ["-XAtq", "-v", "ON_ERROR_STOP=1", ...at, "-d", name, "-c", sql]);
    psql("postgres", "create database former template template0");

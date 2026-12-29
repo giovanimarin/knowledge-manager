@@ -77,7 +77,7 @@ export async function advanceProfile(tx: TenantTransaction, tenant: string) {
   const building = (
     await sql<Profile>`
     select p.version,p.model,p.dimension from km.ingest_profiles p
-    join km.organizations o on o.tenant_id=p.tenant_id and o.state='active'
+    join km.organizations o on o.tenant_id=p.tenant_id and o.state='active' and o.billing_stage<>'read_only'
     where p.state='building' and p.next_at<=now()
   `.execute(tx)
   ).rows[0];

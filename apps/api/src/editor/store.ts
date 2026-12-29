@@ -140,17 +140,18 @@ export class EditorStore {
     await this.lock();
     const page = await this.page(key);
     const state = await this.state(page);
-    const epoch = (
+    const { policy_epoch: epoch, reading } = (
       await sql<{
         policy_epoch: string;
-      }>`select policy_epoch from km.organizations where tenant_id=${this.tenant}`.execute(
+        reading: boolean;
+      }>`select policy_epoch,billing_stage='read_only' reading from km.organizations where tenant_id=${this.tenant}`.execute(
         this.tx,
       )
-    ).rows[0]!.policy_epoch;
+    ).rows[0]!;
     return {
       tenant: this.tenant,
       member: this.member,
-      write: await this.can("content.edit", key),
+      write: !reading && (await this.can("content.edit", key)),
       sequence: state.revision,
       generation: state.generation,
       epoch,

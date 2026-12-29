@@ -1,4 +1,8 @@
-import { companyBilling, platformBilling } from "../billing/billing.js";
+import {
+  companyBilling,
+  companyStanding,
+  platformBilling,
+} from "../billing/billing.js";
 import { restores } from "./restores.js";
 import { backups } from "./backups.js";
 import { randomUUID } from "node:crypto";
@@ -292,7 +296,11 @@ export function control(
           ${target}::uuid,${body.state},${member.id}::uuid) changed`.execute(
           tx,
         );
-        if (!rows[0]?.changed) throw new IdentityError(409);
+        if (!rows[0]?.changed)
+          throw new IdentityError(
+            409,
+            body.state === "active" ? "late_payment" : undefined,
+          );
         await audit(
           tx,
           tenant,
@@ -318,6 +326,8 @@ export function control(
         where e.tenant_id=${tenant}`.execute(tx);
       return rows[0] ?? null;
     }
+    if (path === "/v1/organization/standing" && method === "GET")
+      return companyStanding(tx, tenant, actor);
     if (path === "/v1/organization/billing" && method === "GET")
       return companyBilling(tx, tenant, actor);
     if (path === "/v1/organization/branding") {

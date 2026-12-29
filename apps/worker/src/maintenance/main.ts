@@ -80,6 +80,9 @@ await database.connection().execute(async (held) => {
     );
     await writeFile("/tmp/alive", "");
     await sql`select km.maintenance_due()`.execute(held);
+    await sql`select km.billing_due()`
+      .execute(held)
+      .catch(() => log("billing_failed"));
     // Nobody expects a company to go back long after it was confirmed.
     await sql`update km.maintenance_jobs set state='failed',problem='interrupted',finished_at=clock_timestamp()
       where kind='restore' and state='queued' and created_at<clock_timestamp()-interval '1 hour'`.execute(

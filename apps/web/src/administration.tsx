@@ -5,6 +5,7 @@ import { Invitations } from "./invitations";
 import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { Recovery } from "./recovery";
+import { stageNames } from "./standing";
 import { PlatformBilling, type BillingOverview } from "./platform-billing";
 import { PlatformBackups } from "./platform-backups";
 import { ConnectorControl, useConnectors } from "./platform-connectors";
@@ -118,6 +119,23 @@ export function PlatformAdministration({ request }: { request: Request }) {
     }
   }
 
+  // The step of a company may have changed its state.
+  const reload = useCallback(async () => {
+    const result = await request<{ tenants: Company[]; next: string | null }>(
+      "/platform/tenants",
+    );
+    const now = new Map(result.tenants.map((row) => [row.tenant_id, row]));
+    setPage((rows) => [
+      ...rows.map((row) => now.get(row.tenant_id) ?? row),
+      ...result.tenants.filter(
+        ({ tenant_id }) => !rows.some((row) => row.tenant_id === tenant_id),
+      ),
+    ]);
+  }, [request]);
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshBilling(), reload()]);
+  }, [refreshBilling, reload]);
+
   async function toggleGuide(company: Company) {
     const onboardingGuide = !company.onboarding_guide;
     if (!window.confirm("Alterar guia inicial de " + company.name + "?"))
@@ -169,8 +187,12 @@ export function PlatformAdministration({ request }: { request: Request }) {
     }
   }
 
+  // Late payment suspends by itself, and only the payment takes that away.
+  const byOperator = (company: Company) =>
+    company.state !== "active" &&
+    (billing?.stages[company.tenant_id]?.manual ?? true);
   async function lifecycle(company: Company) {
-    const state = company.state === "active" ? "suspended" : "active";
+    const state = byOperator(company) ? "active" : "suspended";
     const verb = state === "suspended" ? "Suspender" : "Reativar";
     if (!window.confirm(verb + " " + company.name + "?")) return;
     setBusy(true);
@@ -181,11 +203,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         "PATCH",
         { state },
       );
-      setPage((rows) =>
-        rows.map((row) =>
-          row.tenant_id === company.tenant_id ? { ...row, state } : row,
-        ),
-      );
+      await reload();
+      await refreshBilling();
     } catch (error) {
       setError(reason(error));
     } finally {
@@ -244,7 +263,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
       }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
-      await refreshBilling();
+      await refreshAll();
     } catch (error) {
       setError(reason(error));
     } finally {
@@ -270,7 +289,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
       <PlatformBilling
         request={request}
         overview={billing}
-        refresh={refreshBilling}
+        refresh={refreshAll}
       />
       <TaskDrawer title="Provisionar empresa">
         {error && <p role="alert">{error}</p>}
@@ -347,7 +366,19 @@ export function PlatformAdministration({ request }: { request: Request }) {
                 </td>
                 <td>{company.member_count}</td>
                 <td>{stateLabel(company.plan)}</td>
-                <td>{stateLabel(company.state)}</td>
+                <td>
+                  {stateLabel(company.state)}
+                  {billing?.stages[company.tenant_id] &&
+                    billing.stages[company.tenant_id]!.stage !== "none" && (
+                      <>
+                        <br />
+                        <small>
+                          Falta de pagamento (teste):{" "}
+                          {stageNames[billing.stages[company.tenant_id]!.stage]}
+                        </small>
+                      </>
+                    )}
+                </td>
                 <td>
                   <LocalAiControl company={company} control={localAi} />
                 </td>
@@ -361,7 +392,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
                         disabled={busy}
                         onClick={() => void lifecycle(company)}
                       >
-                        {company.state === "active" ? "Suspender" : "Reativar"}
+                        {byOperator(company) ? "Reativar" : "Suspender"}
                       </button>
                       {company.plan === "trial" && (
                         <button

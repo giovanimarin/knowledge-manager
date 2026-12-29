@@ -114,6 +114,8 @@ jobs:
             screen: volta uma empresa
           - test: billing
             screen: cria plano, empresa de teste
+          - test: late
+            screen: vai do vencimento à suspensão
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

@@ -93,6 +93,7 @@ export const tenantTables = {
   worker_attempts: "kept",
   worker_jobs: "kept",
   // Plan, settings, artificial intelligence and usage.
+  billing_clocks: "kept",
   billing_invoices: "kept",
   billing_payments: "kept",
   billing_subscriptions: "kept",
@@ -117,6 +118,7 @@ export const tenantTables = {
   // What must never come back, and the operations over backups.
   wiki_tombstones: "kept",
   backup_downloads: "kept",
+  company_holds: "kept",
   company_restores: "kept",
   departed_access: "kept",
   maintenance_jobs: "kept",

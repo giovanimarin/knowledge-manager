@@ -63,6 +63,8 @@ CREATE UNIQUE INDEX maintenance_one_restore ON km.maintenance_jobs(kind) WHERE k
 -- What comes back is prepared here, out of the reach of the product.
 DO $$ BEGIN
  EXECUTE 'RESET ROLE';
+ -- Only a copy under way lives here, and it is left over when an older backup comes back.
+ EXECUTE 'DROP SCHEMA IF EXISTS km_restore CASCADE';
  EXECUTE 'CREATE SCHEMA km_restore AUTHORIZATION km_maintenance';
  EXECUTE 'REVOKE ALL ON SCHEMA km_restore FROM PUBLIC';
  EXECUTE 'SET LOCAL ROLE km_migrate';

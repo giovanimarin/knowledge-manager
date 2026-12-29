@@ -1,3 +1,4 @@
+import { aiPaused } from "../knowledge/rollout.js";
 import { readObject } from "../wiki/objects.js";
 import { Wiki } from "../wiki/wiki.js";
 import { assess } from "../identity/policy.js";
@@ -29,7 +30,7 @@ async function identity(tx: TenantTransaction, principal: Principal) {
      join km.organizations o on o.tenant_id=l.tenant_id
      where l.id=${principal.link_id} and m.id=${principal.member_id}
        and l.provider_subject is not null and l.revoked_at is null
-       and l.expires_at>clock_timestamp() and i.active and m.state='active' and o.state='active'
+       and l.expires_at>clock_timestamp() and i.active and m.state='active' and o.state='active' and o.billing_stage<>'read_only'
        and (m.guest_until is null or m.guest_until>clock_timestamp())
        and (not (m.admin or o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) or m.totp_secret is not null)`.execute(
       tx,
@@ -39,6 +40,9 @@ async function identity(tx: TenantTransaction, principal: Principal) {
 
 const usePrivate =
   "Para continuar, envie sua mensagem diretamente ao Knowledge Manager.";
+
+const paused =
+  "As respostas com IA estão pausadas nesta empresa. Fale com quem administra a empresa.";
 
 export class ChannelConversations implements ChannelRuntime {
   private readonly chat: Chat;
@@ -352,6 +356,7 @@ export class ChannelConversations implements ChannelRuntime {
       );
       return null;
     }
+    if (await aiPaused(store)) return { reference: "km-ai-paused" };
     const payload = {
       message: string(
         event.text ||
@@ -509,6 +514,7 @@ export class ChannelConversations implements ChannelRuntime {
       };
     }
     if (reference === "km-use-private") return usePrivate;
+    if (reference === "km-ai-paused") return paused;
     if (reference.startsWith("{")) {
       if (member.distribution !== "public") return usePrivate;
       const expected = JSON.parse(reference) as {

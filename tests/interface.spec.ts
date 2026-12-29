@@ -322,3 +322,52 @@ test("o operador cria plano, empresa de teste, fatura e pagamento pela tela", as
   await capture(admin, "plano-da-empresa");
   await context.close();
 });
+
+test("a falta de pagamento vai do vencimento à suspensão e volta pela tela", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(240000);
+  await signIn(page, "operator", "&plataforma=1");
+  await page.getByText("Planos e faturas de teste").click();
+  const billing = page.getByRole("region", { name: "Planos e faturas" });
+  await billing
+    .getByRole("combobox", { name: "Empresa", exact: true })
+    .selectOption({ label: "Empresa em atraso (empresa de teste)" });
+  await billing.getByRole("button", { name: "Gerar fatura de teste" }).click();
+  const late = billing.getByRole("region", { name: "Falta de pagamento" });
+  await late
+    .getByRole("button", { name: "Simular falta de pagamento" })
+    .click();
+  await expect(late).toContainText("Situação: Primeiro aviso");
+
+  const context = await browser.newContext();
+  const admin = await context.newPage();
+  await signIn(admin, "c");
+  const notice = admin.getByRole("region", { name: "Situação da empresa" });
+  await expect(notice).toContainText("primeiro aviso");
+
+  const ahead = async (days: number, situation: string) => {
+    await late.getByLabel("Avançar dias").fill(String(days));
+    await late.getByRole("button", { name: "Avançar", exact: true }).click();
+    await expect(late).toContainText("Situação: " + situation);
+  };
+  await ahead(4, "Segundo aviso");
+  await ahead(5, "IA pausada");
+  await ahead(5, "Somente leitura");
+  await admin.reload();
+  await expect(notice).toContainText("somente leitura");
+  await expect(notice).toContainText("a empresa é suspensa");
+  await capture(admin, "somente-leitura");
+  await ahead(15, "Suspensa");
+  await capture(page, "falta-de-pagamento");
+  await admin.reload();
+  await expect(admin.getByLabel("Senha", { exact: true })).toBeVisible();
+
+  await late.getByRole("button", { name: "Simular pagamento" }).click();
+  await expect(late).toContainText("Situação: Em dia");
+  await signIn(admin, "c");
+  await expect(notice).toHaveCount(0);
+  await context.close();
+});

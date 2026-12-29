@@ -1,3 +1,4 @@
+import { changesCompany, requestContext } from "./request-context.js";
 import { Gaps } from "../gaps/gaps.js";
 import { requiresMfa } from "./auth-config.js";
 import {
@@ -99,10 +100,22 @@ export class IdentityController {
   }
 
   @All("*path")
-  async handle(
+  handle(
     @Req() req: IncomingMessage & { rawBody?: Buffer },
     @Res() res: ServerResponse,
     @Body() raw: unknown,
+  ) {
+    const { pathname } = new URL(req.url ?? "/", "http://localhost");
+    return requestContext.run(
+      { changes: changesCompany(req.method ?? "GET", pathname, raw) },
+      () => this.respond(req, res, raw),
+    );
+  }
+
+  private async respond(
+    req: IncomingMessage & { rawBody?: Buffer },
+    res: ServerResponse,
+    raw: unknown,
   ) {
     const correlationId = randomUUID();
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -285,6 +298,8 @@ export class IdentityController {
     if (
       pathname.startsWith("/v1/platform/") ||
       pathname === "/v1/organization/branding" ||
+      pathname === "/v1/organization/billing" ||
+      pathname === "/v1/organization/standing" ||
       pathname === "/v1/organization/entitlements" ||
       pathname === "/v1/organization/features" ||
       pathname === "/v1/trials" ||
