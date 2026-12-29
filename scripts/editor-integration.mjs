@@ -55,6 +55,9 @@ async function request(method, path, body, token = adminA, status = 200) {
     method,
     headers: {
       "Content-Type": "application/json",
+      // This script stops while Docker works, and a kept connection may end
+      // meanwhile without being noticed.
+      connection: "close",
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

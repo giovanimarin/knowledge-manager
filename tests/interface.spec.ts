@@ -170,3 +170,24 @@ test("o operador faz um backup pela tela", async ({ page }) => {
   await expect(rows).toHaveCount(before + 1, { timeout: 90000 });
   await capture(page, "backups");
 });
+
+test("o operador muda a agenda dos backups pela tela", async ({ page }) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(120000);
+  await signIn(page, "operator", "&plataforma=1");
+  const backups = page.getByRole("region", { name: "Backups" });
+  await backups.getByText("Agenda e cópias guardadas").click();
+  const agenda = backups.getByRole("form", { name: "Agenda de backups" });
+  await agenda.getByLabel("Frequência").selectOption("week");
+  await agenda.getByLabel("Dia", { exact: true }).selectOption("1");
+  await agenda.getByLabel("Horário", { exact: true }).fill("04:30");
+  await agenda.getByLabel("Cópias semanais").fill("6");
+  await agenda.getByRole("button", { name: "Salvar agenda" }).click();
+  await expect(backups.getByText("Agenda salva.")).toBeVisible();
+  await expect(backups).toContainText(/Próximo: .*04:30/);
+
+  const saved = page.waitForEvent("download");
+  await backups.getByRole("button", { name: "Baixar cópia" }).first().click();
+  expect((await saved).suggestedFilename()).toMatch(/\.kmbackup$/);
+  await capture(page, "agenda");
+});

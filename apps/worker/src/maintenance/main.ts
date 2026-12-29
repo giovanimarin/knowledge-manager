@@ -1,15 +1,31 @@
 // Carries out what the operator asks for on the screen, one operation at a
 // time. This service has no internet, no access to Docker and no open port.
 import { setTimeout as pause } from "node:timers/promises";
-import { writeFile } from "node:fs/promises";
-import { eraseRemoved, maintenanceDatabase, sql } from "@km/foundation";
-import { backup, discard } from "./backup.js";
+import { rm, writeFile } from "node:fs/promises";
+import {
+  eraseRemoved,
+  maintenanceDatabase,
+  sql,
+  type MaintenanceDatabase,
+} from "@km/foundation";
+import { backup, backupPath, discard } from "./backup.js";
 import { Failure, installationRecipient } from "./tools.js";
 
 const log = (event: string) =>
   console.log(JSON.stringify({ service: "maintenance", event }));
 const database = maintenanceDatabase();
 const maxAttempts = 3;
+
+async function eraseExpired(held: MaintenanceDatabase) {
+  const { rows } = await sql<{ id: string }>`
+    select id from km.expired_backups()`.execute(held);
+  for (const { id } of rows) {
+    await rm(backupPath(id), { force: true });
+    await sql`update km.backups set erased_at=clock_timestamp() where id=${id}`.execute(
+      held,
+    );
+  }
+}
 
 await database.connection().execute(async (held) => {
   // Lasts as long as this connection. Another copy of the service waits.
@@ -33,6 +49,7 @@ await database.connection().execute(async (held) => {
       held,
     );
     await writeFile("/tmp/alive", "");
+    await sql`select km.maintenance_due()`.execute(held);
     const job = (
       await sql<{ id: string }>`update km.maintenance_jobs
         set state='running',attempts=attempts+1,started_at=clock_timestamp()
@@ -72,6 +89,9 @@ await database.connection().execute(async (held) => {
         update km.maintenance_jobs set state='done',stage=null,finished_at=clock_timestamp()
           where id=${job.id}`.execute(held);
       log("backup_ready");
+      // Only after a good copy, so a failure never erases another. What could
+      // not be erased is tried again after the next one.
+      await eraseExpired(held).catch(() => log("erase_failed"));
     } catch (error) {
       const problem = error instanceof Failure ? error.problem : "unexpected";
       log("backup_failed_" + problem);

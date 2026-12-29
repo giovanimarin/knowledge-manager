@@ -106,6 +106,8 @@ jobs:
             screen: conector de uma empresa
           - test: backups
             screen: backup pela tela
+          - test: schedule
+            screen: agenda dos backups
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

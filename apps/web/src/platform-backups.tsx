@@ -13,7 +13,19 @@ type Job = {
   total: number;
   problem: string | null;
 };
+type Schedule = {
+  enabled: boolean;
+  every: "day" | "week";
+  weekday: number;
+  at: string;
+  zone: string;
+  daily: number;
+  weekly: number;
+  next: string | null;
+};
 type Overview = {
+  schedule: Schedule;
+  last_success: string | null;
   service: boolean;
   key: "ready" | "missing";
   location: string | null;
@@ -25,6 +37,7 @@ type Overview = {
     size_bytes: number;
     duration_ms: number;
     origin: string;
+    keep: boolean;
   }[];
 };
 
@@ -48,6 +61,7 @@ const problems: Record<string, string> = {
 const origins: Record<string, string> = {
   manual: "Pela tela",
   command: "Pelo terminal",
+  schedule: "Agenda",
 };
 const day = (value: string) => new Date(value).toLocaleString("pt-BR");
 function size(bytes: number) {
@@ -64,6 +78,125 @@ const duration = (ms: number) =>
   ms < 60000
     ? Math.max(1, Math.round(ms / 1000)) + " s"
     : Math.round(ms / 60000) + " min";
+
+const weekdays = [
+  "segunda-feira",
+  "terça-feira",
+  "quarta-feira",
+  "quinta-feira",
+  "sexta-feira",
+  "sábado",
+  "domingo",
+];
+
+function ScheduleForm({
+  schedule,
+  busy,
+  save,
+}: {
+  schedule: Schedule;
+  busy: boolean;
+  save: (body: Record<string, unknown>) => void;
+}) {
+  const [every, setEvery] = useState(schedule.every);
+  const zones = [
+    ...new Set([
+      schedule.zone,
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...Intl.supportedValuesOf("timeZone"),
+    ]),
+  ];
+  return (
+    <form
+      aria-label="Agenda de backups"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        save({
+          enabled: data.get("enabled") === "on",
+          every,
+          weekday: Number(data.get("weekday") ?? schedule.weekday),
+          at: data.get("at"),
+          zone: data.get("zone"),
+          daily: Number(data.get("daily")),
+          weekly: Number(data.get("weekly")),
+        });
+      }}
+    >
+      <label>
+        <input
+          type="checkbox"
+          name="enabled"
+          defaultChecked={schedule.enabled}
+        />{" "}
+        Fazer backup sozinho
+      </label>
+      <label>
+        Frequência{" "}
+        <select
+          value={every}
+          onChange={(event) => setEvery(event.target.value as "day" | "week")}
+        >
+          <option value="day">Todo dia</option>
+          <option value="week">Toda semana</option>
+        </select>
+      </label>
+      {every === "week" && (
+        <label>
+          Dia{" "}
+          <select name="weekday" defaultValue={schedule.weekday}>
+            {weekdays.map((name, index) => (
+              <option key={name} value={index + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Horário{" "}
+        <input type="time" name="at" required defaultValue={schedule.at} />
+      </label>
+      <label>
+        Fuso horário{" "}
+        <select name="zone" defaultValue={schedule.zone}>
+          {zones.map((zone) => (
+            <option key={zone}>{zone}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Cópias diárias{" "}
+        <input
+          type="number"
+          name="daily"
+          min={1}
+          max={60}
+          required
+          defaultValue={schedule.daily}
+        />
+      </label>
+      <label>
+        Cópias semanais{" "}
+        <input
+          type="number"
+          name="weekly"
+          min={0}
+          max={52}
+          required
+          defaultValue={schedule.weekly}
+        />
+      </label>
+      <p>
+        Com a agenda ligada, cada backup concluído apaga as cópias que passaram
+        desse limite, inclusive as feitas pela tela. A última cópia boa e as
+        marcadas com “Manter” nunca são apagadas. Se a máquina estiver desligada
+        no horário, um único backup é feito quando ela voltar.
+      </p>
+      <button disabled={busy}>Salvar agenda</button>
+    </form>
+  );
+}
 
 export function PlatformBackups({ request }: { request: Request }) {
   const [overview, setOverview] = useState<Overview>();
@@ -115,6 +248,7 @@ export function PlatformBackups({ request }: { request: Request }) {
       const { key } = await request<{ key: string }>(
         "/platform/backups/recovery-key",
         "POST",
+        {},
       );
       setSecret(key);
     });
@@ -131,7 +265,29 @@ export function PlatformBackups({ request }: { request: Request }) {
   };
   const start = () =>
     act(async () => {
-      await request("/platform/backups", "POST");
+      await request("/platform/backups", "POST", {});
+    });
+
+  const saveSchedule = (body: Record<string, unknown>) =>
+    void act(async () => {
+      await request("/platform/backups/schedule", "PUT", body);
+      setStatus("Agenda salva. Já está valendo.");
+    });
+  const keep = (backup: string, wanted: boolean) =>
+    void act(async () => {
+      await request("/platform/backups/" + backup, "PATCH", { keep: wanted });
+    });
+  const download = (backup: string) =>
+    void act(async () => {
+      const { address } = await request<{ address: string }>(
+        `/platform/backups/${backup}/download`,
+        "POST",
+        {},
+      );
+      const link = document.createElement("a");
+      link.href = address;
+      link.download = "";
+      link.click();
     });
 
   if (!overview)
@@ -236,6 +392,25 @@ export function PlatformBackups({ request }: { request: Request }) {
         </p>
       )}
 
+      <p>
+        Último backup com sucesso:{" "}
+        {overview.last_success ? day(overview.last_success) : "nenhum"}.{" "}
+        {overview.schedule.next
+          ? `Próximo: ${new Date(overview.schedule.next).toLocaleString("pt-BR", { timeZone: overview.schedule.zone })} (${overview.schedule.zone}).`
+          : "A agenda está desligada."}
+      </p>
+      {overview.key === "ready" && (
+        <details>
+          <summary>Agenda e cópias guardadas</summary>
+          <ScheduleForm
+            key={JSON.stringify({ ...overview.schedule, next: null })}
+            schedule={overview.schedule}
+            busy={busy}
+            save={saveSchedule}
+          />
+        </details>
+      )}
+
       {overview.backups.length ? (
         <div className="km-table-scroll">
           <table className="km-data-table">
@@ -246,6 +421,7 @@ export function PlatformBackups({ request }: { request: Request }) {
                 <th scope="col">Duração</th>
                 <th scope="col">Situação</th>
                 <th scope="col">Origem</th>
+                <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -256,6 +432,26 @@ export function PlatformBackups({ request }: { request: Request }) {
                   <td>{duration(backup.duration_ms)}</td>
                   <td>Pronto, conferido em {day(backup.verified_at)}</td>
                   <td>{origins[backup.origin] ?? backup.origin}</td>
+                  <td>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={backup.keep}
+                        disabled={busy}
+                        onChange={(event) =>
+                          keep(backup.id, event.target.checked)
+                        }
+                      />{" "}
+                      Manter
+                    </label>{" "}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => download(backup.id)}
+                    >
+                      Baixar cópia
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

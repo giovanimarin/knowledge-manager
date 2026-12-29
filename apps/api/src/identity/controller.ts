@@ -6,6 +6,7 @@ import {
   requestPublicTrial,
 } from "../control/public-trial.js";
 import { demo } from "../control/demo.js";
+import { sendBackup } from "../control/backup-files.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
@@ -150,6 +151,11 @@ export class IdentityController {
           req.headers["last-event-id"],
           res,
         );
+        return;
+      }
+      const ticket = /^\/v1\/backup-files\/([a-f0-9]{64})$/.exec(pathname);
+      if (req.method === "GET" && ticket) {
+        await sendBackup(this.sessions.dependencies, ticket[1]!, res);
         return;
       }
       const result = await this.dispatch(req, pathname, raw);

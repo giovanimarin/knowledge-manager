@@ -1,5 +1,14 @@
 # Makes and checks backups. It has no internet, no Docker socket and no port.
 services:
+  # Only to send the encrypted copy the operator downloads.
+  api:
+    environment:
+      KM_BACKUP_PATH: /km-backups
+    volumes:
+      - type: bind
+        source: ${KM_BACKUP_FILES:?Execute make start}
+        target: /km-backups
+        read_only: true
   maintenance:
     image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-maintenance:0.1.0
     build:

@@ -1,6 +1,8 @@
 import { generateX25519Identity, identityToRecipient } from "age-encryption";
 import { sql, type TenantTransaction } from "@km/foundation";
-import { IdentityError, string } from "../identity/security.js";
+import { randomBytes } from "node:crypto";
+import { ticketDigest } from "./backup-files.js";
+import { id, IdentityError, string } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
 
 // The operator asks and follows. The maintenance service does the work, and
@@ -64,6 +66,51 @@ export async function backups(
       throw new IdentityError(409, "backup_key_different");
     await record("key.confirm");
     return { confirmed: true };
+  }
+  if (path === "/v1/platform/backups/schedule" && method === "PUT") {
+    const { enabled, every, weekday, at, zone, daily, weekly } = body;
+    const whole = (value: unknown, least: number, most: number) =>
+      Number.isInteger(value) &&
+      (value as number) >= least &&
+      (value as number) <= most;
+    if (
+      typeof enabled !== "boolean" ||
+      !["day", "week"].includes(every as string) ||
+      !whole(weekday, 1, 7) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(string(at, 5)) ||
+      !whole(daily, 1, 60) ||
+      !whole(weekly, 0, 52)
+    )
+      throw new IdentityError(400);
+    const { rows } = await sql<{ saved: boolean }>`
+      select km.control_backup_schedule(${enabled},${every},${weekday}::int,
+        ${at}::time,${string(zone, 64)},${daily}::int,${weekly}::int) saved`.execute(
+      tx,
+    );
+    if (!rows[0]?.saved) throw new IdentityError(409, "backup_schedule");
+    await record("schedule");
+    return { saved: true };
+  }
+  const one = /^\/v1\/platform\/backups\/([^/]+)(\/download)?$/.exec(path);
+  if (one && one[2] && method === "POST") {
+    const backup = id(one[1]);
+    const ticket = randomBytes(32).toString("hex");
+    const { rows } = await sql<{ ready: boolean }>`
+      select km.control_backup_ticket(${backup},${ticketDigest(ticket)}) ready`.execute(
+      tx,
+    );
+    if (!rows[0]?.ready) throw new IdentityError(404);
+    await record("download", backup);
+    return { address: "/v1/backup-files/" + ticket };
+  }
+  if (one && !one[2] && method === "PATCH") {
+    const backup = id(one[1]);
+    if (typeof body.keep !== "boolean") throw new IdentityError(400);
+    const { rows } = await sql<{ saved: boolean }>`
+      select km.control_backup_keep(${backup},${body.keep}) saved`.execute(tx);
+    if (!rows[0]?.saved) throw new IdentityError(404);
+    await record("keep", backup);
+    return { keep: body.keep };
   }
   throw new IdentityError(404);
 }

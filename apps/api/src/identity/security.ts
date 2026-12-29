@@ -28,6 +28,7 @@ export class IdentityError extends Error {
       | "storage_full"
       | "backup_key_missing"
       | "backup_key_different"
+      | "backup_schedule"
       | "local_ai_stopped"
       | "local_ai_disconnected"
       | "out_of_order",
