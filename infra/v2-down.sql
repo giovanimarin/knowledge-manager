@@ -2,6 +2,15 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
+DROP FUNCTION IF EXISTS km.company_plan(),km.control_billing(),km.control_plan(uuid,text,integer,bigint,integer,date),
+  km.control_subscribe(uuid,uuid,boolean),km.control_invoice(uuid,uuid,date),km.control_payment(uuid,uuid,uuid,text,text),
+  km.control_provision_as(text,uuid,text,uuid,text,text,text,text,text,text,text,boolean,uuid),
+  km.billing_usage(uuid),km.billing_today(uuid),km.billing_price(uuid,date);
+DROP TABLE IF EXISTS km.billing_payments,km.billing_invoices,km.billing_subscriptions,km.billing_prices,km.billing_plans;
+DROP FUNCTION IF EXISTS km.billing_guard();
+DROP TRIGGER IF EXISTS keep_test_mark ON km.organizations;
+DROP TRIGGER IF EXISTS mark_test_company ON km.organizations;
+DROP FUNCTION IF EXISTS km.keep_test_mark(),km.mark_test_company();
 DROP FUNCTION IF EXISTS km.control_restore_preview(uuid,uuid),km.control_restore_request(uuid,uuid,text,uuid),km.control_restores();
 DROP TRIGGER IF EXISTS forget_departed_access ON km.memberships;
 DROP FUNCTION IF EXISTS km.forget_departed_access();
@@ -95,5 +104,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58);
 COMMIT;

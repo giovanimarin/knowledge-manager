@@ -5,6 +5,7 @@ import {
   ValueHome,
   modulePanes,
 } from "./module-experience";
+import { CompanyBilling } from "./company-billing";
 import { ThemeControl } from "./theme-control";
 import { WorkspaceNavigation, type Workspace } from "./workspace-navigation";
 import { ChannelLinks } from "./channel-links";
@@ -50,6 +51,7 @@ type Profile = {
   tenant: string;
   mfaRequired: boolean;
   mfaEnrolled: boolean;
+  billing: boolean;
 };
 type Session = { id: string; created_at: string };
 type Login = Credentials | { challenge: string };
@@ -177,13 +179,14 @@ export function Identity() {
     session: string;
     label: string;
     accent: string;
+    test: boolean;
   }>();
   const [guideSession, setGuideSession] = useState<string>();
   const brandingSession = credentials?.sessionId;
   useEffect(() => {
     if (!brandingSession) return;
     let active = true;
-    void adminRequest<{ label: string; accent: string }>(
+    void adminRequest<{ label: string; accent: string; test: boolean }>(
       "/organization/branding",
     )
       .then((brand) => {
@@ -391,14 +394,17 @@ export function Identity() {
       ? (workspace as keyof typeof modulePanes)
       : undefined;
   const panes = contextual
-    ? modulePanes[contextual].filter(
-        (entry) =>
+    ? modulePanes[contextual].filter((entry) => {
+        if (entry.id === "billing") return profile?.billing;
+        if (workspace === "company" && !profile?.ssoAdmin) return false;
+        return (
           profile?.ssoAdmin ||
           (workspace === "channels"
             ? entry.id !== "installations"
             : workspace !== "knowledge" ||
-              ["sources", "gaps"].includes(entry.id)),
-      )
+              ["sources", "gaps"].includes(entry.id))
+        );
+      })
     : [];
   const pane =
     selectedPane?.module === workspace ? selectedPane.id : (panes[0]?.id ?? "");
@@ -943,13 +949,22 @@ export function Identity() {
             workspace !== "channels" &&
             workspace !== "home" &&
             workspace !== "platform" &&
-            (workspace === "company" && profile.ssoAdmin ? (
+            (workspace === "company" && pane === "billing" ? (
+              <CompanyBilling
+                request={adminRequest}
+                key={credentials.sessionId}
+              />
+            ) : workspace === "company" && profile.ssoAdmin ? (
               <CompanyAdministration
                 pane={pane}
                 request={adminRequest}
                 key={credentials.sessionId}
                 onBranding={(brand) =>
-                  setBranding({ session: credentials.sessionId, ...brand })
+                  setBranding({
+                    test: branding?.test ?? false,
+                    ...brand,
+                    session: credentials.sessionId,
+                  })
                 }
               />
             ) : workspace === "notifications" ? (
@@ -1047,6 +1062,7 @@ export function Identity() {
               setWorkspace(module);
             }}
             admin={profile.ssoAdmin}
+            billing={profile.billing}
             organization={
               branding && branding.session === brandingSession
                 ? branding.label
@@ -1061,6 +1077,11 @@ export function Identity() {
               setSelectedPane(undefined);
             }}
           />
+          {branding?.session === brandingSession && branding?.test && (
+            <p className="km-test-mode" role="note">
+              Empresa de teste
+            </p>
+          )}
           <div className="km-stage" data-module={workspace} key={workspace}>
             {contextual ? (
               <ModuleLayout

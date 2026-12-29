@@ -575,6 +575,11 @@ export const modulePanes = {
       description: "Revise o plano, os limites e a identidade visual.",
     },
     {
+      id: "billing",
+      title: "Plano e faturas",
+      description: "Veja o plano, o uso, as faturas e a situação da empresa.",
+    },
+    {
       id: "recovery",
       title: "Recuperar do backup",
       description:

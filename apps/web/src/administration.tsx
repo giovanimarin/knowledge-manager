@@ -5,10 +5,11 @@ import { Invitations } from "./invitations";
 import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
 import { Recovery } from "./recovery";
+import { PlatformBilling, type BillingOverview } from "./platform-billing";
 import { PlatformBackups } from "./platform-backups";
 import { ConnectorControl, useConnectors } from "./platform-connectors";
 import { LocalAiControl, useLocalAi } from "./platform-local-ai";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type Request = <T>(
   path: string,
@@ -22,6 +23,7 @@ type Company = {
   member_count: string;
   plan: string;
   onboarding_guide: boolean;
+  is_test: boolean;
 };
 type Member = {
   id: string;
@@ -72,6 +74,14 @@ export function PlatformAdministration({ request }: { request: Request }) {
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const localAi = useLocalAi(request);
   const connectors = useConnectors(request);
+  const [billing, setBilling] = useState<BillingOverview>();
+  const refreshBilling = useCallback(
+    () => request<BillingOverview>("/platform/billing").then(setBilling),
+    [request],
+  );
+  useEffect(() => {
+    refreshBilling().catch((error) => setError(reason(error)));
+  }, [refreshBilling]);
   useEffect(() => {
     let current = true;
     void request<{ tenants: Company[]; next: string | null }>(
@@ -221,6 +231,10 @@ export function PlatformAdministration({ request }: { request: Request }) {
           email: fields.get("email"),
           owner: fields.get("owner"),
           termsRevision: "v1",
+          test: fields.get("test") === "on",
+          ...(String(fields.get("plan")).startsWith("plan:")
+            ? { plan: String(fields.get("plan")).slice(5) }
+            : {}),
         },
       );
       const link = new URL("/", location.origin);
@@ -230,6 +244,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
       }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
+      await refreshBilling();
     } catch (error) {
       setError(reason(error));
     } finally {
@@ -252,6 +267,11 @@ export function PlatformAdministration({ request }: { request: Request }) {
       </button>
       {!!platformEvents.length && <EventTable events={platformEvents} />}
       <PlatformBackups request={request} />
+      <PlatformBilling
+        request={request}
+        overview={billing}
+        refresh={refreshBilling}
+      />
       <TaskDrawer title="Provisionar empresa">
         {error && <p role="alert">{error}</p>}
         <form onSubmit={(event) => void provision(event)}>
@@ -273,7 +293,16 @@ export function PlatformAdministration({ request }: { request: Request }) {
                   Avaliação gratuita, 14 dias, 10 pessoas, 1 GB e R$ 20
                 </option>
                 <option value="standard">Padrão</option>
+                {billing?.plans.map(({ id, name }) => (
+                  <option key={id} value={"plan:" + id}>
+                    {name} (preço de teste)
+                  </option>
+                ))}
               </select>
+            </label>
+            <label>
+              <input type="checkbox" name="test" /> Empresa de teste. Só ela
+              recebe faturas simuladas, e isto não muda depois.
             </label>
             <label>
               <input type="checkbox" required /> Registrar termos versão v1
@@ -307,7 +336,15 @@ export function PlatformAdministration({ request }: { request: Request }) {
           <tbody>
             {page.map((company) => (
               <tr key={company.tenant_id}>
-                <td>{company.name}</td>
+                <td>
+                  {company.name}
+                  {company.is_test && (
+                    <>
+                      <br />
+                      <small className="km-test-mode">Empresa de teste</small>
+                    </>
+                  )}
+                </td>
                 <td>{company.member_count}</td>
                 <td>{stateLabel(company.plan)}</td>
                 <td>{stateLabel(company.state)}</td>

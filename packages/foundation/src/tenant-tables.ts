@@ -93,6 +93,9 @@ export const tenantTables = {
   worker_attempts: "kept",
   worker_jobs: "kept",
   // Plan, settings, artificial intelligence and usage.
+  billing_invoices: "kept",
+  billing_payments: "kept",
+  billing_subscriptions: "kept",
   control_provision_requests: "kept",
   deployment_requests: "kept",
   ingest_profiles: "kept",

@@ -20,6 +20,11 @@ const byCode: Record<string, string> = {
     "Este conteúdo recuperado é só de quem o recuperou. Mova o documento para outro espaço antes de compartilhar.",
   restore_refused:
     "Não foi possível começar. Confira o nome da empresa e se já não há outra volta em andamento.",
+  plan_refused:
+    "Não foi possível salvar o plano. Confira se já existe outro com este nome e se o preço começa hoje ou depois.",
+  invoice_refused:
+    "O período atual já tem fatura. A próxima pode ser gerada quando ele terminar.",
+  payment_refused: "Esta fatura já foi paga.",
   recovery_busy:
     "Outro backup está sendo aberto para você. Espere terminar para escolher outra data.",
   backup_schedule:

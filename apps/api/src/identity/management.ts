@@ -274,7 +274,7 @@ export class Management {
         (tenant_id,id,role_id,member_id,effect)
         select tenant_id,gen_random_uuid(),id,${memberId},'allow'
         from km.identity_roles where tenant_id=${t.tenant}
-        and name in ('Editor','Administrador de espaço','Gestor de conhecimento')`.execute(
+        and name in ('Editor','Administrador de espaço','Gestor de conhecimento','Financeiro')`.execute(
         tx,
       );
       await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");

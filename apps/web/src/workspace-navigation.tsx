@@ -42,12 +42,15 @@ export function WorkspaceNavigation({
   current,
   onChange,
   admin,
+  billing,
   organization,
   profile,
 }: {
   current: Workspace;
   onChange: (workspace: Workspace) => void;
   admin: boolean;
+  // Whoever may only see the bills enters the administration for that.
+  billing: boolean;
   organization: string;
   profile: string;
 }) {
@@ -108,13 +111,13 @@ export function WorkspaceNavigation({
       const entry = entries.find(
         (item) => "Digit" + item.shortcut === event.code,
       );
-      if (!entry || ("admin" in entry && !admin)) return;
+      if (!entry || ("admin" in entry && !admin && !billing)) return;
       event.preventDefault();
       onChange(entry.key);
     }
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
-  }, [admin, onChange]);
+  }, [admin, billing, onChange]);
 
   return (
     <nav className="km-global-bar" aria-label="Área de trabalho">
@@ -142,7 +145,7 @@ export function WorkspaceNavigation({
           }}
         />
         {entries
-          .filter((item) => admin || !("admin" in item))
+          .filter((item) => admin || billing || !("admin" in item))
           .map(({ key, label, shortcut, Icon }) => (
             <button
               type="button"

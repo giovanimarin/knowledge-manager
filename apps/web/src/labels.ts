@@ -126,6 +126,15 @@ const events: Record<string, string> = {
   "platform.tenant.local-ai-on": "IA local ligada para a empresa",
   "platform.tenant.local-ai-off": "IA local desligada para a empresa",
   "platform.tenants.read": "Empresas consultadas",
+  "platform.billing.plan": "Plano criado ou alterado",
+  "platform.billing.subscribe": "Plano de uma empresa trocado",
+  "platform.billing.invoice": "Fatura de teste gerada",
+  "platform.billing.payment": "Pagamento de teste simulado",
+  "billing.plan-changed": "Plano da empresa trocado",
+  "billing.invoice-issued": "Fatura de teste recebida",
+  "billing.payment-approved": "Pagamento de teste aprovado",
+  "billing.payment-declined": "Pagamento de teste recusado",
+  "billing.payment-pending": "Pagamento de teste em análise",
   "platform.backup.request": "Backup pedido",
   "platform.backup.schedule.on": "Agenda de backup ligada ou alterada",
   "platform.backup.schedule.off": "Agenda de backup desligada",
@@ -153,6 +162,7 @@ const areas: Record<string, string> = {
   ingestion: "Fontes",
   knowledge: "IA",
   channel: "Canais",
+  billing: "Plano",
   platform: "Plataforma",
 };
 // An event without a name of its own still says where it happened.

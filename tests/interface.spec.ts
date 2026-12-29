@@ -9,7 +9,7 @@ const { URI } = createRequire(join(process.cwd(), "apps/api/package.json"))(
   "otpauth",
 );
 
-async function signIn(page: Page, who: "operator" | "a", address = "") {
+async function signIn(page: Page, who: "operator" | "a" | "c", address = "") {
   const { tenant, email, password, uri } = JSON.parse(
     readFileSync(fixture!, "utf8"),
   )[who];
@@ -258,4 +258,65 @@ test("o operador volta uma empresa pela tela", async ({ page }) => {
   await expect(last).toContainText("A empresa esperou", { timeout: 120000 });
   await expect(last.getByRole("button", { name: "Desfazer" })).toBeVisible();
   await capture(page, "empresa-voltou");
+});
+
+test("o operador cria plano, empresa de teste, fatura e pagamento pela tela", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(240000);
+  await signIn(page, "operator", "&plataforma=1");
+  await page.getByText("Planos e faturas de teste").click();
+  const billing = page.getByRole("region", { name: "Planos e faturas" });
+  await expect(billing).toContainText("Modo de teste, nada é cobrado");
+  await billing.getByRole("button", { name: "Criar plano" }).click();
+  const plan = billing.getByRole("form", { name: "Plano", exact: true });
+  await plan.getByLabel("Nome").fill("Equipe");
+  await plan.getByLabel("Preço por mês, em reais").fill("149.9");
+  await plan.getByLabel("Limite de pessoas").fill("20");
+  await plan.getByLabel("Armazenamento em GB").fill("5");
+  await plan.getByRole("button", { name: "Salvar plano" }).click();
+  await expect(billing.getByRole("table", { name: "Planos" })).toContainText(
+    "149,90",
+  );
+
+  await page.getByRole("button", { name: "Provisionar empresa" }).click();
+  await page.getByLabel("Empresa", { exact: true }).last().fill("Pela tela");
+  await page.getByLabel("Responsável").fill("Pessoa de teste");
+  await page.getByLabel("E-mail de convite").fill("tela@example.invalid");
+  await page
+    .getByLabel("Plano", { exact: true })
+    .last()
+    .selectOption({ label: "Equipe (preço de teste)" });
+  await page.getByLabel(/^Empresa de teste/).check();
+  await page.getByLabel(/Registrar termos/).check();
+  await page
+    .getByRole("button", { name: "Provisionar e gerar convite" })
+    .click();
+  await expect(page.getByLabel("Link do convite")).toBeAttached();
+  await page.keyboard.press("Escape");
+
+  await billing
+    .getByRole("combobox", { name: "Empresa", exact: true })
+    .selectOption({ label: "Pela tela (empresa de teste)" });
+  await billing.getByRole("button", { name: "Gerar fatura de teste" }).click();
+  const invoices = billing.getByRole("table", { name: "Faturas de teste" });
+  await expect(invoices).toContainText("Em aberto");
+  await invoices.getByRole("button", { name: "Recusado" }).click();
+  await expect(invoices).toContainText("Pagamento recusado");
+  await capture(page, "planos-e-faturas");
+  await invoices.getByRole("button", { name: "Aprovado" }).click();
+  await expect(invoices).toContainText("Paga");
+
+  const context = await browser.newContext();
+  const admin = await context.newPage();
+  await signIn(admin, "c");
+  await admin.getByRole("button", { name: "Administração" }).click();
+  await admin.getByRole("button", { name: "Plano e faturas" }).click();
+  const own = admin.getByRole("region", { name: "Plano e faturas" });
+  await expect(own).toContainText("Modo de teste, nada é cobrado");
+  await expect(own).not.toContainText("Equipe");
+  await capture(admin, "plano-da-empresa");
+  await context.close();
 });

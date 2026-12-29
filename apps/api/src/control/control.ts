@@ -1,3 +1,4 @@
+import { companyBilling, platformBilling } from "../billing/billing.js";
 import { restores } from "./restores.js";
 import { backups } from "./backups.js";
 import { randomUUID } from "node:crypto";
@@ -66,6 +67,15 @@ export function control(
           path,
           body,
         );
+      const billed = await platformBilling(
+        tx,
+        tenant,
+        member.id,
+        method,
+        path,
+        body,
+      );
+      if (billed !== undefined) return billed;
       if (
         method === "POST" &&
         (path === "/v1/trials" || path === "/v1/tenant-provisioning")
@@ -76,6 +86,9 @@ export function control(
         const owner = string(body.owner, 160);
         const plan = path === "/v1/trials" ? "trial" : "standard";
         if (body.termsRevision !== "v1") throw new IdentityError(400);
+        const test = body.test === true;
+        const chosen = body.plan == null ? null : id(body.plan);
+        if (chosen && plan === "trial") throw new IdentityError(400);
         const organization = randomUUID();
         const principal = tenant + "/" + member.id;
         const invitation = token(organization, "i");
@@ -83,10 +96,12 @@ export function control(
         const encrypted = await seal(invitation, purpose);
         const { rows } = await sql<{
           result: { tenant: string; invitation: string } | null;
-        }>`select km.control_provision(
-          ${principal},${request}::uuid,${digest(JSON.stringify([name, address, owner, plan, "v1"]))},
+        }>`select km.control_provision_as(
+          ${principal},${request}::uuid,${digest(JSON.stringify([name, address, owner, plan, "v1", ...(test || chosen ? [test, chosen] : [])]))},
           ${organization}::uuid,${name},${address},${owner},${plan},'v1',
-          ${digest(invitation)},${encrypted}) result`.execute(tx);
+          ${digest(invitation)},${encrypted},${test},${chosen}::uuid) result`.execute(
+          tx,
+        );
         const result = rows[0]?.result;
         if (!result) throw new IdentityError(409);
         await audit(
@@ -303,10 +318,12 @@ export function control(
         where e.tenant_id=${tenant}`.execute(tx);
       return rows[0] ?? null;
     }
+    if (path === "/v1/organization/billing" && method === "GET")
+      return companyBilling(tx, tenant, actor);
     if (path === "/v1/organization/branding") {
       if (method === "GET") {
         return (
-          await sql`select o.name,coalesce(b.label,o.name) label,coalesce(b.accent,'#344454') accent
+          await sql`select o.name,coalesce(b.label,o.name) label,coalesce(b.accent,'#344454') accent,o.is_test test
             from km.organizations o left join km.organization_branding b using (tenant_id)
             where o.tenant_id=${tenant}`.execute(tx)
         ).rows[0];

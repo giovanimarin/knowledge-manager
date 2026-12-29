@@ -8,6 +8,7 @@ import {
 import { demo } from "../control/demo.js";
 import { recovery } from "../recovery/recovery.js";
 import { sendBackup } from "../control/backup-files.js";
+import { mayReadBilling } from "../billing/billing.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
@@ -564,6 +565,7 @@ export class IdentityController {
           language: m.language,
           mfaRequired: requiresMfa(m),
           mfaEnrolled: !!m.totp_secret,
+          billing: await mayReadBilling(tx, tenant, m),
         };
       }
       if (key === "POST /v1/mfa/enroll")

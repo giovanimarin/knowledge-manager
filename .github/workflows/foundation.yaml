@@ -112,6 +112,8 @@ jobs:
             screen: recupera do backup
           - test: restore
             screen: volta uma empresa
+          - test: billing
+            screen: cria plano, empresa de teste
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:
