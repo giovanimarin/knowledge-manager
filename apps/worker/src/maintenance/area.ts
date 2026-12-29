@@ -24,7 +24,7 @@ const dumped = join(work, "area.dump");
 const objects = join(required("STORAGE_PATH"), "objects");
 // In the same volume, until the whole request was read. What a stop leaves here
 // goes away when the service starts again.
-const staged = join(required("STORAGE_PATH"), "recovering");
+export const staged = join(required("STORAGE_PATH"), "recovering");
 export const clearStaged = () => rm(staged, { recursive: true, force: true });
 // The same file of the same request always has the same name, so doing it again
 // after a stop leaves nothing behind.
@@ -68,7 +68,7 @@ export async function closeIdleArea() {
 }
 
 // Goes through every file of a backup, telling how much was read.
-async function through(
+export async function through(
   backup: string,
   report: Progress,
   stage: string,
@@ -128,7 +128,7 @@ async function room(database: MaintenanceDatabase) {
   // The copy of the database and the database made from it.
   await requireSpace(work, 2 * Number(rows[0]!.size));
 }
-const store = (path: string, content: AsyncIterable<Buffer>) =>
+export const store = (path: string, content: AsyncIterable<Buffer>) =>
   pipeline(content, createWriteStream(path, { mode: 0o600 }));
 
 // Opens the whole copy and compares every file with its database.
@@ -182,11 +182,11 @@ export async function test(
   }
 }
 
-async function opened(
+export async function opened(
   database: MaintenanceDatabase,
   backup: string,
   report: Progress,
-) {
+): Promise<MaintenanceDatabase> {
   if (open?.backup !== backup) {
     await closeArea();
     await room(database);

@@ -1,3 +1,4 @@
+import { restores } from "./restores.js";
 import { backups } from "./backups.js";
 import { randomUUID } from "node:crypto";
 import { connectedProviders, sql } from "@km/foundation";
@@ -53,6 +54,8 @@ export function control(
       )
         throw new IdentityError(403);
       requireStepUp(member);
+      if (/^\/v1\/platform\/restores(\/|$)/.test(path))
+        return restores(tx, tenant, member.id, method, path, body);
       if (/^\/v1\/platform\/backups(\/|$)/.test(path))
         return backups(
           tx,

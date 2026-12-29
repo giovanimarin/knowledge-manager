@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PlatformRestores } from "./platform-restores";
 
 type Request = <T>(
   path: string,
@@ -74,6 +75,7 @@ const origins: Record<string, string> = {
   manual: "Pela tela",
   command: "Pelo terminal",
   schedule: "Agenda",
+  restore: "Segurança, antes de uma volta",
 };
 const day = (value: string) => new Date(value).toLocaleString("pt-BR");
 function size(bytes: number) {
@@ -556,6 +558,7 @@ export function PlatformBackups({ request }: { request: Request }) {
           </button>
         </details>
       )}
+      <PlatformRestores request={request} backups={overview.backups} />
     </section>
   );
 }

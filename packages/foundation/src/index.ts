@@ -254,6 +254,7 @@ export function maintenanceDatabase(
 }
 export type MaintenanceDatabase = ReturnType<typeof maintenanceDatabase>;
 export * from "./archive.js";
+export * from "./tenant-tables.js";
 export type TenantTransaction = import("kysely").Transaction<Database>;
 
 export { DelayedError } from "bullmq";

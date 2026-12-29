@@ -14,6 +14,8 @@ export type Problem =
   | "missing_file"
   | "interrupted"
   | "area_down"
+  | "unknown_table"
+  | "no_company"
   | "backup_gone"
   | "unexpected";
 export class Failure extends Error {
@@ -87,6 +89,7 @@ export async function dump(path: string, snapshot: string, skipped: string[]) {
       "--compress=1",
       "--snapshot=" + snapshot,
       ...skipped.map((table) => "--exclude-table-data=" + table),
+      "--exclude-table=km_restore.*",
     ],
     false,
   );
@@ -186,4 +189,39 @@ export async function migrate(host: string, user: string, database: string) {
   );
   child.stdout!.resume();
   await settle([ended]);
+}
+
+// Takes the rows of one organization from the opened backup to the place where
+// they are prepared. The parameters are names of the schema and an identifier.
+export async function copyRows(
+  table: string,
+  columns: string[],
+  tenant: string,
+) {
+  if (![table, ...columns].every((name) => /^[a-z0-9_]+$/.test(name)))
+    throw new Error("Invalid name");
+  if (!/^[0-9a-f-]{36}$/.test(tenant)) throw new Error("Invalid organization");
+  const list = columns.join(",");
+  const options = ["-X", "-q", "-v", "ON_ERROR_STOP=1"];
+  const from = run(
+    "psql",
+    [
+      ...options,
+      ...["-h", process.env.KM_REHEARSAL_HOST ?? "rehearsal"],
+      ...["-U", "km_bootstrap", "-d", "area", "-c"],
+      `copy (select ${list} from km.${table} where tenant_id='${tenant}') to stdout`,
+    ],
+    false,
+  );
+  const to = run(
+    "psql",
+    [...options, "-c", `copy km_restore.${table}(${list}) from stdin`],
+    true,
+  );
+  to.child.stdout!.resume();
+  await settle([
+    pipeline(from.child.stdout!, to.child.stdin!),
+    from.ended,
+    to.ended,
+  ]);
 }

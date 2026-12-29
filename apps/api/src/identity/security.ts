@@ -31,6 +31,7 @@ export class IdentityError extends Error {
       | "backup_schedule"
       | "recovery_busy"
       | "backup_gone"
+      | "restore_refused"
       | "private_resource"
       | "local_ai_stopped"
       | "local_ai_disconnected"

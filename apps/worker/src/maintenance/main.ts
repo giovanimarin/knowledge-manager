@@ -19,6 +19,7 @@ import {
   test,
   type Asked,
 } from "./area.js";
+import { clearPrepared, removeLeaving, restoreCompany } from "./restore.js";
 import { Failure, installationRecipient } from "./tools.js";
 
 const log = (event: string) =>
@@ -54,18 +55,23 @@ await database.connection().execute(async (held) => {
   // What was running belongs to a service that stopped.
   const interrupted = await sql<Job & { state: string }>`
     update km.maintenance_jobs set stage=null,done=0,total=0,
-      state=case when attempts<${maxAttempts} then 'queued' else 'failed' end,
-      problem=case when attempts<${maxAttempts} then null else 'interrupted' end,
-      finished_at=case when attempts<${maxAttempts} then null else clock_timestamp() end
+      state=case when attempts<${maxAttempts} and kind<>'restore' then 'queued' else 'failed' end,
+      problem=case when attempts<${maxAttempts} and kind<>'restore' then null else 'interrupted' end,
+      finished_at=case when attempts<${maxAttempts} and kind<>'restore' then null else clock_timestamp() end
     where state='running' returning id,kind,state,backup_id backup,tenant_id tenant,catalog_id catalog`.execute(
     held,
   );
   for (const job of interrupted.rows)
     if (job.kind === "backup") await discard(job.id);
-    else if (job.state === "failed" && job.kind !== "test")
+    else if (
+      job.state === "failed" &&
+      ["catalog", "recover"].includes(job.kind)
+    )
       await refuse(database, job.kind, job, "interrupted");
   // What was open for a check does not stay after a stop.
   await clearStaged();
+  await clearPrepared(database);
+  await removeLeaving(database);
   await closeArea().catch(() => log("area_down"));
 
   for (;;) {
@@ -74,6 +80,11 @@ await database.connection().execute(async (held) => {
     );
     await writeFile("/tmp/alive", "");
     await sql`select km.maintenance_due()`.execute(held);
+    // Nobody expects a company to go back long after it was confirmed.
+    await sql`update km.maintenance_jobs set state='failed',problem='interrupted',finished_at=clock_timestamp()
+      where kind='restore' and state='queued' and created_at<clock_timestamp()-interval '1 hour'`.execute(
+      held,
+    );
     const job = (
       await sql<Job>`update km.maintenance_jobs
         set state='running',attempts=attempts+1,started_at=clock_timestamp()
@@ -128,7 +139,9 @@ await database.connection().execute(async (held) => {
           await test(database, job.backup, report);
           await sql`update km.backups set tested_at=clock_timestamp(),test_problem=null
             where id=${job.backup}`.execute(held);
-        } else if (job.kind === "catalog") await catalog(database, job, report);
+        } else if (job.kind === "restore")
+          await restoreCompany(database, job, report);
+        else if (job.kind === "catalog") await catalog(database, job, report);
         else await extract(database, job, report);
         await finished(held);
       }
@@ -139,7 +152,7 @@ await database.connection().execute(async (held) => {
       if (job.kind === "test")
         await sql`update km.backups set tested_at=clock_timestamp(),test_problem=${problem}
           where id=${job.backup}`.execute(held);
-      else if (job.kind !== "backup")
+      else if (job.kind === "catalog" || job.kind === "recover")
         await refuse(database, job.kind, job, problem);
       await sql`update km.maintenance_jobs set state='failed',problem=${problem},
         finished_at=clock_timestamp() where id=${job.id}`.execute(held);

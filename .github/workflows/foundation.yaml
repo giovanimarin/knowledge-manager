@@ -110,6 +110,8 @@ jobs:
             screen: agenda dos backups
           - test: recovery
             screen: recupera do backup
+          - test: restore
+            screen: volta uma empresa
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

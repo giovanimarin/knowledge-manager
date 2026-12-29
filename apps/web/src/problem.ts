@@ -18,6 +18,8 @@ const byCode: Record<string, string> = {
   backup_gone: "Este backup não está mais guardado. Escolha outra data.",
   private_resource:
     "Este conteúdo recuperado é só de quem o recuperou. Mova o documento para outro espaço antes de compartilhar.",
+  restore_refused:
+    "Não foi possível começar. Confira o nome da empresa e se já não há outra volta em andamento.",
   recovery_busy:
     "Outro backup está sendo aberto para você. Espere terminar para escolher outra data.",
   backup_schedule:

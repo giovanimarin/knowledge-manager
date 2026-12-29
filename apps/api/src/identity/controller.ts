@@ -208,6 +208,17 @@ export class IdentityController {
               : code === "23514"
                 ? 400
                 : 503;
+      // Only what tells the cause apart. The message may quote content.
+      if (status === 503)
+        console.warn(
+          JSON.stringify({
+            service: "api",
+            event: "request_failed",
+            code: typeof code === "string" ? code : null,
+            kind: error instanceof Error ? error.name : null,
+            correlationId,
+          }),
+        );
       res.writeHead(status, {
         "Content-Type": "application/problem+json",
         "Cache-Control": "no-store",

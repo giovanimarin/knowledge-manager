@@ -2,6 +2,10 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
+DROP FUNCTION IF EXISTS km.control_restore_preview(uuid,uuid),km.control_restore_request(uuid,uuid,text,uuid),km.control_restores();
+DROP TABLE IF EXISTS km.company_restores;
+DROP SCHEMA IF EXISTS km_restore CASCADE;
+DROP TRIGGER IF EXISTS record_erasure ON km.knowledge_gap_questions;
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_pages;
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_spaces;
 DROP TRIGGER IF EXISTS record_erasure ON km.wiki_attachments;
@@ -89,5 +93,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57);
 COMMIT;

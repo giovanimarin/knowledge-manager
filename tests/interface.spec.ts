@@ -233,3 +233,29 @@ test("a empresa recupera do backup pela tela", async ({ page, browser }) => {
   await capture(admin, "recuperado");
   await context.close();
 });
+
+test("o operador volta uma empresa pela tela", async ({ page }) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(240000);
+  await signIn(page, "operator", "&plataforma=1");
+  const backups = page.getByRole("region", { name: "Backups" });
+  await backups
+    .getByText("Voltar uma empresa para a data de um backup")
+    .click();
+  const restores = backups.getByRole("region", { name: "Voltar uma empresa" });
+  await restores.getByLabel("Empresa").selectOption({ label: "Primeira" });
+  await restores.getByRole("button", { name: "Ver o que muda" }).click();
+  const form = restores.getByRole("form", { name: "Confirmar a volta" });
+  const confirm = form.getByRole("button", { name: "Voltar a empresa" });
+  await expect(confirm).toBeDisabled();
+  await form.getByRole("textbox").fill("Primeira");
+  await capture(page, "voltar-empresa");
+  await confirm.click();
+  const last = restores
+    .getByRole("list", { name: "Pedidos de volta" })
+    .getByRole("listitem")
+    .first();
+  await expect(last).toContainText("A empresa esperou", { timeout: 120000 });
+  await expect(last.getByRole("button", { name: "Desfazer" })).toBeVisible();
+  await capture(page, "empresa-voltou");
+});
