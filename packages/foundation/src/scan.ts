@@ -9,7 +9,7 @@ export type ScanResult = "pending" | "clean" | "rejected";
 export const scanWindow = 1900 * 1024 * 1024;
 // Longer than the time the scanner gives itself, so its answer always arrives
 // and a file that keeps it busy is not examined again and again.
-const scanLimit = 930000;
+export const scanLimit = 930000;
 const overlap = 64 * 1024 * 1024;
 // Without its beginning, a piece of a PDF would be examined as loose bytes and
 // what is compressed in it would stay closed.

@@ -151,6 +151,13 @@ test("every part of a large package is examined, or it is not clean", async (t) 
     await check({ ...honest, "word/z.bin": new Uint8Array(9000000) }),
     "unverified",
   );
+  // Someone erased the file, or the service is stopping.
+  const bytes = Buffer.from(zipSync(honest));
+  await writeFile(file, bytes);
+  assert.equal(
+    await scanPackage(file, bytes.length, () => false, path),
+    "pending",
+  );
   // A part that declares nothing and still carries content.
   const hidden = Buffer.from(zipSync({ "a.bin": mark }));
   hidden.writeUInt32LE(0, hidden.lastIndexOf(Buffer.from("PK\x01\x02")) + 24);
@@ -338,6 +345,16 @@ test("Office files are read in parts, and one made to exhaust the server is refu
   await assert.rejects(collect(readPieces("xlsx", { bytes: repeated })), {
     code: "too_large",
   });
+  // Text outside a cell is not kept.
+  const loose = Buffer.from(
+    zipSync({
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<worksheet xmlns="x"><row><v>solto</v></row><row><c><v>1</v></c></row></worksheet>',
+      ),
+    }),
+  );
+  const [kept] = await collect(readSlices("xlsx", { bytes: loose }));
+  assert.equal(kept.content.trim(), "1");
   // One row that never ends, longer than what is kept between two stretches.
   const endless = Buffer.from(
     zipSync({

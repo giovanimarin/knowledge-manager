@@ -459,7 +459,10 @@ export class SourceWorker {
       const packaged = ["docx", "xlsx", "pptx"].includes(extensionOf(filename));
       const result =
         whole.result === "clean" && packaged && size > scanWindow
-          ? await scanPackage(path, size, () => tracker.at(check(size)))
+          ? await scanPackage(path, size, () => {
+              tracker.at(check(size));
+              return !tracker.gone && !this.stopping;
+            })
           : whole.result;
       if (tracker.gone) return;
       if (result === "pending")

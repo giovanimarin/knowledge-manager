@@ -284,6 +284,7 @@ export {
   scanAttachment,
   scanFile,
   scanStream,
+  scanLimit,
   scanWindow,
   type Verdict,
   windows as scanWindows,

@@ -320,6 +320,7 @@ const cells =
   (rows: Lines, dictionary: string[]) =>
   (parser: SaxesParser<{ xmlns: true }>) => {
     let row: string[] = [];
+    let within = false;
     let cell = "";
     let kind = "";
     let inside = false;
@@ -330,7 +331,9 @@ const cells =
             ?.value ?? "";
         cell = "";
       }
-      if (tag.local === "v" || tag.local === "t") inside = true;
+      if (tag.local === "c") within = true;
+      // Text outside a cell belongs to nothing.
+      if (within && (tag.local === "v" || tag.local === "t")) inside = true;
     });
     parser.on("text", (text) => {
       if (!inside) return;
@@ -343,6 +346,8 @@ const cells =
         const value = kind === "s" ? (dictionary[Number(cell)] ?? "") : cell;
         rows.count(value.length + 3);
         row.push(value);
+        cell = "";
+        within = false;
       }
       if (tag.local === "row") {
         rows.push(row.join(" | "));

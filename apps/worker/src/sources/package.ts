@@ -1,6 +1,11 @@
 import type { Readable } from "node:stream";
 import yauzl from "yauzl";
-import { scanStream, scanWindow, type Verdict } from "@km/foundation";
+import {
+  scanLimit,
+  scanStream,
+  scanWindow,
+  type Verdict,
+} from "@km/foundation";
 
 const maxEntries = 20000;
 
@@ -10,7 +15,8 @@ const maxEntries = 20000;
 export async function scanPackage(
   path: string,
   size: number,
-  advanced: () => void = () => {},
+  // Says whether the examination is still wanted.
+  advanced: () => boolean = () => true,
   socketPath?: string,
   width = scanWindow,
 ): Promise<Verdict> {
@@ -23,6 +29,8 @@ export async function scanPackage(
   try {
     if (file.entryCount > maxEntries) return "unverified";
     let expanded = 0;
+    // One term for the whole package, however many parts it has.
+    const until = Date.now() + scanLimit + (size / (1024 * 1024)) * 1000;
     for (;;) {
       const entry = await new Promise<yauzl.Entry | null>((resolve, reject) => {
         const settle = (run: () => void) => {
@@ -55,11 +63,13 @@ export async function scanPackage(
         stream,
         entry.uncompressedSize,
         socketPath,
+        Math.max(1000, until - Date.now()),
       );
       stream.destroy();
       if (problem) return "unverified";
       if (verdict !== "clean") return verdict;
-      advanced();
+      if (!advanced()) return "pending";
+      if (Date.now() > until) return "unverified";
     }
   } catch {
     return "unverified";
