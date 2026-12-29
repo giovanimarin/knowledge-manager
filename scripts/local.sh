@@ -40,6 +40,44 @@ ai_folder() {
   chmod 711 "$ai_dir/run"
 }
 
+# The maintenance service is part of the installation. The folder of the backups
+# is outside the Docker volumes. Other users stop at its private parent.
+maintenance_dir="$ai_dir/maintenance"
+backup_dir="${KM_BACKUP_DIR:-$ai_dir/backups}"
+maintenance_included() { [[ -z "${COMPOSE_FILE:-}" ]]; }
+maintenance_folder() {
+  mkdir -p "$maintenance_dir/keys" "$backup_dir/files"
+  chmod 700 "$maintenance_dir" "$backup_dir"
+  chmod 755 "$maintenance_dir/keys"
+  chmod 777 "$backup_dir/files"
+  [[ -s "$maintenance_dir/password" ]] ||
+    node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' > "$maintenance_dir/password"
+}
+# Reads everything to copy it and writes only the state of its own work.
+maintenance_role() {
+  maintenance_folder
+  { printf '\\set password %s\n' "$(cat "$maintenance_dir/password")"; cat <<'SQL'; } | db -q >/dev/null
+SELECT NOT EXISTS(SELECT FROM pg_roles WHERE rolname='km_maintenance') AS absent \gset
+\if :absent
+  CREATE ROLE km_maintenance;
+\endif
+ALTER ROLE km_maintenance LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'password';
+GRANT pg_read_all_data TO km_maintenance;
+GRANT CONNECT ON DATABASE km TO km_maintenance;
+SQL
+}
+# Opens the backups of this machine, so that they can be checked without asking
+# for the recovery key. It never enters the database nor a backup.
+maintenance_key() {
+  local key="$maintenance_dir/keys/backup.key"
+  [[ -s "$key" ]] && return 0
+  docker run --rm --network none "$COMPOSE_PROJECT_NAME-maintenance:0.1.0" age-keygen > "$key.new" 2>/dev/null
+  chmod 644 "$key.new"
+  mv "$key.new" "$key"
+}
+application=(web worker api)
+if maintenance_included; then application+=(maintenance); fi
+
 compose() {
   if ai_included; then
     ai_folder
@@ -52,7 +90,11 @@ compose() {
     files=(-f compose.yaml)
     if [[ -n "${KM_BUILD_CA:-}" ]]; then files+=(-f infra/compose.proxy.yaml); fi
     if scanner_included; then files+=(-f infra/compose.scanner.yaml); fi
-    files+=(-f infra/compose.sources.yaml)
+    files+=(-f infra/compose.sources.yaml -f infra/compose.maintenance.yaml)
+    if [[ -n "${KM_BUILD_CA:-}" ]]; then files+=(-f infra/compose.maintenance-proxy.yaml); fi
+    maintenance_folder
+    local -x KM_MAINTENANCE_PASSWORD KM_BACKUP_FILES="$backup_dir/files" KM_MAINTENANCE_KEYS="$maintenance_dir/keys"
+    KM_MAINTENANCE_PASSWORD="$(cat "$maintenance_dir/password")"
   fi
   docker compose "${files[@]}" --env-file "$env_file" "$@"
 }
@@ -83,7 +125,7 @@ JS
 }
 
 migrate() {
-  local source_releases_checksum local_ai_checksum short_vectors_checksum large_files_checksum gap_authors_checksum knowledge_gaps_checksum knowledge_history_checksum restricted_files_checksum direct_sources_checksum browser_session_checksum trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
+  local backups_checksum source_releases_checksum local_ai_checksum short_vectors_checksum large_files_checksum gap_authors_checksum knowledge_gaps_checksum knowledge_history_checksum restricted_files_checksum direct_sources_checksum browser_session_checksum trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
   checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v1-up.sql")).digest("hex"))')"
   identity_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v2-up.sql")).digest("hex"))')"
   worker_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v3-up.sql")).digest("hex"))')"
@@ -137,7 +179,8 @@ migrate() {
   short_vectors_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v51-up.sql")).digest("hex"))')"
   local_ai_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v52-up.sql")).digest("hex"))')"
   source_releases_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v53-up.sql")).digest("hex"))')"
-  db -v "source_releases_checksum=$source_releases_checksum" -v "local_ai_checksum=$local_ai_checksum" -v "short_vectors_checksum=$short_vectors_checksum" -v "large_files_checksum=$large_files_checksum" -v "gap_authors_checksum=$gap_authors_checksum" -v "knowledge_gaps_checksum=$knowledge_gaps_checksum" -v "knowledge_history_checksum=$knowledge_history_checksum" -v "restricted_files_checksum=$restricted_files_checksum" -v "direct_sources_checksum=$direct_sources_checksum" -v "browser_session_checksum=$browser_session_checksum" -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
+  backups_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v54-up.sql")).digest("hex"))')"
+  db -v "backups_checksum=$backups_checksum" -v "source_releases_checksum=$source_releases_checksum" -v "local_ai_checksum=$local_ai_checksum" -v "short_vectors_checksum=$short_vectors_checksum" -v "large_files_checksum=$large_files_checksum" -v "gap_authors_checksum=$gap_authors_checksum" -v "knowledge_gaps_checksum=$knowledge_gaps_checksum" -v "knowledge_history_checksum=$knowledge_history_checksum" -v "restricted_files_checksum=$restricted_files_checksum" -v "direct_sources_checksum=$direct_sources_checksum" -v "browser_session_checksum=$browser_session_checksum" -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
 }
 
 verify_fixture() {
@@ -175,6 +218,11 @@ verify_identity_key() {
   }
 }
 
+build_images() {
+  compose build api web db
+  if maintenance_included; then compose build maintenance; fi
+}
+
 initialize() {
   local mode="$1" checkpoint expected
   echo 'Verificando dependências e configuração'
@@ -184,10 +232,11 @@ initialize() {
   verify_identity_key
 
   if [[ "$mode" != start ]] ||
-    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1; then
+    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1 ||
+    { maintenance_included && ! docker image inspect "$COMPOSE_PROJECT_NAME-maintenance:0.1.0" >/dev/null 2>&1; }; then
     echo 'Preparando imagens locais'
-    compose build api web db
-    compose stop web worker api
+    build_images
+    compose stop "${application[@]}"
   fi
 
   echo 'Iniciando PostgreSQL e Redis'
@@ -198,8 +247,9 @@ initialize() {
     checkpoint="$(db -Atq -c 'SELECT count(*) FROM km.migrations')"
   fi
   if [[ "$checkpoint" != "$expected" ]]; then
-    compose stop web worker api
+    compose stop "${application[@]}"
   fi
+  maintenance_role
   echo 'Verificando compatibilidade e migrações'
   if ! migrate >/dev/null; then
     echo 'Migração interrompida. Confira a mensagem do PostgreSQL e a versão instalada antes de repetir make start.' >&2
@@ -223,6 +273,11 @@ initialize() {
     # Always ready. Without a released organization, nothing passes through it.
     compose up -d --no-build sources ||
       echo 'A leitura das fontes conectadas não iniciou. Repita make start.' >&2
+  fi
+  if maintenance_included; then
+    maintenance_key
+    compose up -d --no-build maintenance ||
+      echo 'O serviço de backup não iniciou. Repita make start.' >&2
   fi
   echo 'Iniciando API, workers e interface'
   compose up -d --wait --no-build api worker web
@@ -465,7 +520,24 @@ wiki_retention() {
   expired="$(db -Atq -f /km-infra/wiki-retention.sql)"
   printf '%s\n' "$expired" | storage prune
 }
+# Without DIR, the same backup as the screen, with the system in use.
+backup_now() {
+  local job row state='' stage last=''
+  job="$(db -Atc "SELECT km.control_backup_request('command')")"
+  [[ -n "$job" ]] || { echo 'Crie antes a chave de recuperação em Plataforma > Backups' >&2; return 1; }
+  while true; do
+    row="$(db -Atc "SELECT state||'|'||coalesce(stage,'')||'|'||coalesce(problem,'') FROM km.maintenance_jobs WHERE id='$job'")"
+    IFS='|' read -r state stage problem <<< "$row"
+    [[ "$stage" == "$last" || -z "$stage" ]] || { echo "Etapa: $stage"; last="$stage"; }
+    case "$state" in
+      done) echo "Backup pronto e conferido: $backup_dir/files/$job.kmbackup"; return 0 ;;
+      failed) echo "O backup falhou: $problem" >&2; return 1 ;;
+    esac
+    sleep 1
+  done
+}
 backup() (
+  if [[ -z "${1:-}" ]]; then backup_now; return; fi
   local dir scratch started
   dir="$(snapshot_dir "${1:-}")"
   [[ ! -e "$dir" && ! -L "$dir" ]] || { echo 'O destino do backup deve ser novo' >&2; return 1; }
@@ -475,9 +547,9 @@ backup() (
   compose exec -T api node -e 'fetch("http://127.0.0.1:3000/readyz").then(r => { if (!r.ok) process.exit(1) })'
   scratch="$(mktemp -d "${dir}.partial.XXXXXX")"
   started="$(date +%s)"
-  trap 'rm -rf -- "$scratch"; compose up -d --no-build api worker web >/dev/null' EXIT
+  trap 'rm -rf -- "$scratch"; compose up -d --no-build "${application[@]}" >/dev/null' EXIT
   resolve_access_context
-  compose stop web worker api
+  compose stop "${application[@]}"
   verify_fixture
   compose exec -T db pg_dump -Fc -U km_bootstrap -d km > "$scratch/database.dump"
   db -Atc "SELECT tenant_id::text||'/'||id::text FROM km.wiki_attachments WHERE object_size IS NOT NULL UNION ALL SELECT tenant_id::text||'/'||id::text FROM km.knowledge_uploads" | storage reconcile
@@ -486,14 +558,38 @@ backup() (
   node scripts/manifest.mjs verify "$scratch"
   mv "$scratch" "$dir"
   trap - EXIT
-  compose up -d --wait --no-build api worker web
+  compose up -d --wait --no-build "${application[@]}"
   echo "Backup concluído em $(( $(date +%s) - started )) s"
 )
+
+# A backup made by the screen: one encrypted file with everything.
+restore_file() {
+  local identity
+  local unpack=(compose run --rm --no-deps -T)
+  identity="$("${unpack[@]}" -v "$1:/backup.kmbackup:ro" maintenance node worker/dist/maintenance/unpack.js /backup.kmbackup < "$2")" || return 1
+  [[ "$identity" =~ ^[a-f0-9]{64}$ ]] || { echo 'O backup não trouxe a chave das credenciais guardadas' >&2; return 1; }
+  # The place is empty, so nothing depends on the key it had.
+  IDENTITY="$identity" node -e '
+    const { readFileSync, writeFileSync } = require("node:fs");
+    const [path] = process.argv.slice(1);
+    const rest = readFileSync(path, "utf8").split("\n").filter((line) => line && !line.startsWith("KM_IDENTITY_KEY="));
+    writeFileSync(path, [...rest, "KM_IDENTITY_KEY=" + process.env.IDENTITY, ""].join("\n"));
+  ' "$env_file" || return 1
+  "${unpack[@]}" maintenance cat /var/lib/km-maintenance/restore.dump |
+    compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km || return 1
+  "${unpack[@]}" maintenance rm /var/lib/km-maintenance/restore.dump
+}
 
 restore() {
   local dir started
   dir="$(snapshot_dir "${1:-}")"
   started="$(date +%s)"
+  local key=''
+  if [[ -f "$dir" ]]; then
+    key="$(snapshot_dir "${2:-}")" || { echo 'Informe KEY=<arquivo com a chave de recuperação>' >&2; return 1; }
+    [[ -s "$key" ]] || { echo 'O arquivo da chave de recuperação está vazio' >&2; return 1; }
+    maintenance_included || { echo 'Retire COMPOSE_FILE antes de recuperar este backup' >&2; return 1; }
+  fi
   prerequisites
   [[ "$COMPOSE_PROJECT_NAME" != knowledge-manager ]] || { echo 'Use um projeto Compose descartável e distinto' >&2; return 1; }
   initialize_env
@@ -504,20 +600,34 @@ restore() {
     echo 'A restauração requer um projeto descartável sem containers existentes' >&2
     return 1
   fi
-  compose build api web db
+  build_images
   compose up -d --wait --no-build db redis
   [[ "$(db -Atc "SELECT to_regnamespace('km') IS NULL")" == t ]] || {
     echo 'O banco de destino precisa estar vazio' >&2; return 1;
   }
   storage maintenance
-  node scripts/manifest.mjs verify "$dir"
-  storage restore < "$dir/storage.json"
-  compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km < "$dir/database.dump"
+  maintenance_role
+  if [[ -n "$key" ]]; then
+    restore_file "$dir" "$key" || {
+      # Only containers of this place, which was empty. Another attempt can follow.
+      compose rm -sf >/dev/null
+      echo 'Nada foi restaurado. Corrija o problema e repita o comando.' >&2
+      return 1
+    }
+  else
+    node scripts/manifest.mjs verify "$dir"
+    storage restore < "$dir/storage.json"
+    compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km < "$dir/database.dump"
+  fi
   migrate
   db -f /km-infra/restore-identity.sql
   verify_fixture
   storage complete-restore
   resolve_access_context
+  if maintenance_included; then
+    maintenance_key
+    compose up -d --no-build maintenance
+  fi
   compose up -d --wait --no-build api worker web
   echo "Restauração concluída em $(( $(date +%s) - started )) s"
 }

@@ -3,8 +3,11 @@
 setup start stop status logs doctor diagnose smoke:
 	@bash scripts/local.sh $@
 
-backup restore upgrade:
+backup upgrade:
 	@bash scripts/local.sh $@ "$(DIR)"
+
+restore:
+	@bash scripts/local.sh $@ "$(or $(FILE),$(DIR))" "$(KEY)"
 
 verify:
 	pnpm install --frozen-lockfile

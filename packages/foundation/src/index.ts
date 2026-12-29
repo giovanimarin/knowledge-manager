@@ -234,6 +234,23 @@ export function sendHealth(
 export { Queue, QueueEvents, Worker, UnrecoverableError } from "bullmq";
 
 export { sql };
+
+// For the maintenance service, whose work takes longer than a request. It reads
+// everything and writes only the state of its own work.
+export function maintenanceDatabase() {
+  const pool = new Pool({
+    host: required("PGHOST"),
+    database: required("PGDATABASE"),
+    user: required("PGUSER"),
+    password: required("PGPASSWORD"),
+    connectionTimeoutMillis: 5000,
+    max: 4,
+  });
+  pool.on("error", () => {});
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+}
+export type MaintenanceDatabase = ReturnType<typeof maintenanceDatabase>;
+export * from "./archive.js";
 export type TenantTransaction = import("kysely").Transaction<Database>;
 
 export { DelayedError } from "bullmq";
@@ -317,6 +334,8 @@ export {
   readObject,
   readPart,
   removeObject,
+  eraseRemoved,
+  storedObject,
 } from "./objects.js";
 export { recordStage, storageFull, type Stage } from "./source-progress.js";
 export { embed } from "./lexical-embedding.js";

@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import {
   readFile,
   readdir,
+  rename,
   writeFile,
   rm,
   mkdir,
@@ -201,7 +202,14 @@ switch (process.argv[2]) {
     for (const key of (await stdin()).toString().split("\n").filter(Boolean)) {
       if (!objectKey(key) || !key.includes("/"))
         throw new Error("Invalid private object key");
-      await rm(join(objects, key), { force: true });
+      // The maintenance service erases it, after a backup that may need it.
+      await mkdir(join(root, "removed"), { recursive: true, mode: 0o700 });
+      await rename(
+        join(objects, key),
+        join(root, "removed", key.replace("/", ".")),
+      ).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
     }
     break;
   }

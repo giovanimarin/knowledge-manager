@@ -1,0 +1,4 @@
+services:
+  maintenance:
+    build:
+      secrets: [build_ca]

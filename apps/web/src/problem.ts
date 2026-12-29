@@ -12,6 +12,9 @@ const byCode: Record<string, string> = {
     "Um dos documentos já está marcado como substituído. Abra o histórico dele para conferir.",
   another_approver:
     "Este espaço pede a aprovação de outra pessoa, que possa aprovar e publicar.",
+  backup_key_missing: "Crie a chave de recuperação antes do primeiro backup.",
+  backup_key_different:
+    "Esta não é a chave que acabou de ser criada. Confira o que você guardou ou crie outra.",
   local_ai_stopped:
     "O Ollama não está respondendo nesta máquina. Inicie o Ollama e tente de novo.",
   local_ai_disconnected:

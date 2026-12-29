@@ -1,0 +1,84 @@
+// Carries out what the operator asks for on the screen, one operation at a
+// time. This service has no internet, no access to Docker and no open port.
+import { setTimeout as pause } from "node:timers/promises";
+import { writeFile } from "node:fs/promises";
+import { eraseRemoved, maintenanceDatabase, sql } from "@km/foundation";
+import { backup, discard } from "./backup.js";
+import { Failure, installationRecipient } from "./tools.js";
+
+const log = (event: string) =>
+  console.log(JSON.stringify({ service: "maintenance", event }));
+const database = maintenanceDatabase();
+const maxAttempts = 3;
+
+await database.connection().execute(async (held) => {
+  // Lasts as long as this connection. Another copy of the service waits.
+  await sql`select pg_advisory_lock(71189054)`.execute(held);
+  const recipient = await installationRecipient();
+  await sql`update km.maintenance_settings set installation_recipient=${recipient},
+    location=${process.env.KM_BACKUP_LOCATION ?? null}`.execute(held);
+  log("ready");
+
+  // What was running belongs to a service that stopped.
+  const interrupted = await sql<{ id: string }>`
+    update km.maintenance_jobs set stage=null,done=0,total=0,
+      state=case when attempts<${maxAttempts} then 'queued' else 'failed' end,
+      problem=case when attempts<${maxAttempts} then null else 'interrupted' end,
+      finished_at=case when attempts<${maxAttempts} then null else clock_timestamp() end
+    where state='running' returning id`.execute(held);
+  for (const { id } of interrupted.rows) await discard(id);
+
+  for (;;) {
+    await sql`update km.maintenance_settings set seen_at=clock_timestamp()`.execute(
+      held,
+    );
+    await writeFile("/tmp/alive", "");
+    const job = (
+      await sql<{ id: string }>`update km.maintenance_jobs
+        set state='running',attempts=attempts+1,started_at=clock_timestamp()
+        where id=(select id from km.maintenance_jobs where state='queued'
+          order by created_at limit 1) returning id`.execute(held)
+    ).rows[0];
+    if (!job) {
+      await eraseRemoved();
+      await pause(2000);
+      continue;
+    }
+    let told = 0;
+    let stage = "";
+    const report = async (next: string, done = 0, total = 0) => {
+      if (next === stage && Date.now() - told < 1000) return;
+      stage = next;
+      told = Date.now();
+      await writeFile("/tmp/alive", "");
+      await sql`with alive as (
+          update km.maintenance_settings set seen_at=clock_timestamp())
+        update km.maintenance_jobs set stage=${next},done=${done},total=${total}
+          where id=${job.id}`.execute(held);
+    };
+    // The dump of a large database reports nothing by itself.
+    const beat = setInterval(() => {
+      void writeFile("/tmp/alive", "").catch(() => {});
+      void sql`update km.maintenance_settings set seen_at=clock_timestamp()`
+        .execute(database)
+        .catch(() => {});
+    }, 10000);
+    try {
+      const made = await backup(database, job.id, report);
+      await sql`with made as (
+          insert into km.backups(id,taken_at,verified_at,size_bytes,objects,migration,duration_ms)
+          values(${job.id},${made.takenAt}::timestamptz,clock_timestamp(),${made.size},
+            ${made.objects},${made.migration},${made.duration}))
+        update km.maintenance_jobs set state='done',stage=null,finished_at=clock_timestamp()
+          where id=${job.id}`.execute(held);
+      log("backup_ready");
+    } catch (error) {
+      const problem = error instanceof Failure ? error.problem : "unexpected";
+      log("backup_failed_" + problem);
+      await sql`update km.maintenance_jobs set state='failed',problem=${problem},
+        finished_at=clock_timestamp() where id=${job.id}`.execute(held);
+    } finally {
+      clearInterval(beat);
+    }
+  }
+});

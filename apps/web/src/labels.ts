@@ -126,6 +126,9 @@ const events: Record<string, string> = {
   "platform.tenant.local-ai-on": "IA local ligada para a empresa",
   "platform.tenant.local-ai-off": "IA local desligada para a empresa",
   "platform.tenants.read": "Empresas consultadas",
+  "platform.backup.request": "Backup pedido",
+  "platform.backup.key.create": "Chave de recuperação criada",
+  "platform.backup.key.confirm": "Chave de recuperação confirmada",
   "platform.deployment.request": "Operação de instalação solicitada",
   "platform.deployment.cancel": "Operação de instalação cancelada",
 };

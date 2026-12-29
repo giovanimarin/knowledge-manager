@@ -61,14 +61,14 @@ test("o operador liga e desliga a IA de uma empresa pela tela", async ({
   page.on("dialog", (dialog) => void dialog.accept());
   await signIn(page, "operator", "&plataforma=1");
   await expect(page.getByText("O Ollama está respondendo.")).toBeVisible();
-  const company = page.getByRole("group", { name: "IA local de Primeira" });
+  const company = page.getByRole("group", { name: "IA local de Segunda" });
   await expect(company.getByRole("status")).toHaveText("Desligada");
-  await company.getByLabel("Modelo").selectOption("segundo:1b");
+  await company.getByLabel("Modelo").selectOption("primeiro:1b");
   await company.getByRole("button", { name: "Ligar IA" }).click();
   await expect(company.getByRole("status")).toHaveText("Ligada", {
     timeout: 60000,
   });
-  await expect(company).toContainText("Responde com segundo:1b");
+  await expect(company).toContainText("Responde com primeiro:1b");
   await capture(page, "ia-ligada");
   await company.getByLabel("Modelo").selectOption("reprovado:1b");
   await company.getByRole("button", { name: "Usar este modelo" }).click();
@@ -110,4 +110,35 @@ test("o operador liga e desliga um conector de uma empresa pela tela", async ({
   await expect(drive).toContainText("Ligado");
   await expect(github).toContainText("Desligado");
   await capture(page, "conector-desligado");
+});
+
+test("o operador faz um backup pela tela", async ({ page }) => {
+  test.skip(!fixture, "Requer a instalação descartável da interface");
+  test.setTimeout(150000);
+  await signIn(page, "operator", "&plataforma=1");
+  const backups = page.getByRole("region", { name: "Backups" });
+  const rows = backups.getByRole("row");
+  await expect(rows.nth(1)).toContainText("Pronto, conferido em");
+  const before = await rows.count();
+
+  // Another key: shown once, and it counts only when pasted back.
+  await backups.getByText("Trocar a chave de recuperação").click();
+  await backups.getByRole("button", { name: "Criar outra chave" }).click();
+  const shown = backups.getByLabel("Chave de recuperação", { exact: true });
+  await expect(shown).toHaveValue(/^AGE-SECRET-KEY-1/);
+  const key = await shown.inputValue();
+  const typed = backups.getByLabel("Cole aqui a chave que você guardou");
+  await typed.fill("AGE-SECRET-KEY-1ERRADA");
+  await backups.getByRole("button", { name: "Confirmar que guardei" }).click();
+  await expect(backups.getByRole("alert")).toContainText("não é a chave");
+  await typed.fill(key);
+  await backups.getByRole("button", { name: "Confirmar que guardei" }).click();
+  await expect(shown).toHaveCount(0);
+
+  await backups.getByRole("button", { name: "Fazer backup agora" }).click();
+  await expect(backups).toContainText("Você pode fechar esta página");
+  // Closing the page does not stop it.
+  await page.reload();
+  await expect(rows).toHaveCount(before + 1, { timeout: 90000 });
+  await capture(page, "backups");
 });

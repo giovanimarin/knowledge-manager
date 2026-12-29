@@ -104,6 +104,8 @@ jobs:
             screen: IA de uma empresa
           - test: connectors
             screen: conector de uma empresa
+          - test: backups
+            screen: backup pela tela
     env:
       KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
     steps:

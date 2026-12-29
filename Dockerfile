@@ -29,6 +29,25 @@ COPY --chmod=0644 scripts/source-gateway.mjs /app/source-gateway.mjs
 USER node
 CMD ["node", "api/dist/main.js"]
 
+# PostgreSQL tools of the same version as the database, and age, which encrypts.
+FROM runtime AS maintenance
+USER root
+RUN --mount=type=secret,id=build_ca,mode=0444 \
+    set -eu; \
+    # The image has no authorities of its own. Without them, the packages come by
+    # http and are still checked by their signatures.
+    if [ -f /run/secrets/build_ca ]; then \
+      sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
+      printf 'Acquire::https::CaInfo "/run/secrets/build_ca";\n' > /etc/apt/apt.conf.d/99-build-ca; \
+    fi; \
+    apt-get -o APT::Update::Error-Mode=any update; \
+    apt-get install -y --no-install-recommends age postgresql-17 postgresql-17-pgvector; \
+    rm -rf /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-build-ca /var/lib/postgresql/17; \
+    install -d -o node -g node -m 0700 /var/lib/km-maintenance
+ENV PATH=/usr/lib/postgresql/17/bin:$PATH
+USER node
+CMD ["node", "worker/dist/maintenance/main.js"]
+
 FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web
 WORKDIR /app
 COPY --chown=node:node --from=build /src/apps/web/dist /app/site

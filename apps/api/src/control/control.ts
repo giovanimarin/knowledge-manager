@@ -1,4 +1,4 @@
-import { deploymentRequests } from "./deployments.js";
+import { backups } from "./backups.js";
 import { randomUUID } from "node:crypto";
 import { connectedProviders, sql } from "@km/foundation";
 import {
@@ -42,9 +42,7 @@ export function control(
     if (
       path.startsWith("/v1/platform/") ||
       path === "/v1/trials" ||
-      path === "/v1/tenant-provisioning" ||
-      path.startsWith("/v1/deployments/") ||
-      path === "/v1/restore-runs"
+      path === "/v1/tenant-provisioning"
     ) {
       if (
         !platformOperator(
@@ -55,12 +53,8 @@ export function control(
       )
         throw new IdentityError(403);
       requireStepUp(member);
-      if (
-        path.startsWith("/v1/deployments/") ||
-        path === "/v1/restore-runs" ||
-        path.startsWith("/v1/platform/deployment-requests")
-      )
-        return deploymentRequests(tx, tenant, member.id, method, path, body);
+      if (/^\/v1\/platform\/backups(\/|$)/.test(path))
+        return backups(tx, tenant, member.id, method, path, body);
       if (
         method === "POST" &&
         (path === "/v1/trials" || path === "/v1/tenant-provisioning")

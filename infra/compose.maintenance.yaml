@@ -1,0 +1,50 @@
+# Makes and checks backups. It has no internet, no Docker socket and no port.
+services:
+  maintenance:
+    image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-maintenance:0.1.0
+    build:
+      context: .
+      target: maintenance
+    command: [node, worker/dist/maintenance/main.js]
+    environment:
+      PGHOST: db
+      PGDATABASE: km
+      PGUSER: km_maintenance
+      PGPASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+      STORAGE_PATH: /var/lib/km
+      KM_IDENTITY_KEY: ${KM_IDENTITY_KEY:-}
+      KM_BACKUP_LOCATION: ${KM_BACKUP_FILES:?Execute make start}
+    volumes:
+      - storage:/var/lib/km
+      - maintenance:/var/lib/km-maintenance
+      - type: bind
+        source: ${KM_BACKUP_FILES:?Execute make start}
+        target: /km-backups
+      - type: bind
+        source: ${KM_MAINTENANCE_KEYS:?Execute make start}
+        target: /km-keys
+        read_only: true
+    networks: [default]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          'process.exit(Date.now() - require("node:fs").statSync("/tmp/alive").mtimeMs < 45000 ? 0 : 1)',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  maintenance:

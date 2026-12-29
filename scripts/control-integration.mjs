@@ -92,28 +92,15 @@ try {
       );
     assert.equal(foreignRows.rows.length, 0);
   });
-  const deployment = randomUUID();
-  const migration = "/v1/deployments/" + deployment + "/migrations";
-  const operation = { requestId: randomUUID(), tenantId: foreign };
-  await assert.rejects(endpoint(foreignAuth, "POST", migration, operation), {
-    status: 403,
-  });
-  const requested = await endpoint(auth, "POST", migration, operation);
-  assert.equal(requested.state, "requested");
-  assert.deepEqual(
-    await endpoint(auth, "POST", migration, operation),
-    requested,
-  );
-  const restore = await endpoint(auth, "POST", "/v1/restore-runs", {
-    ...operation,
-    requestId: randomUUID(),
-    deploymentId: deployment,
-    artifactId: randomUUID(),
-  });
-  assert.equal(restore.state, "requested");
-  const cancel = "/v1/platform/deployment-requests/" + requested.id;
-  assert.equal((await endpoint(auth, "DELETE", cancel)).state, "cancelled");
-  await assert.rejects(endpoint(auth, "DELETE", cancel), { status: 409 });
+  // Nothing is made without the recovery key, which is shown only once.
+  const copies = "/v1/platform/backups";
+  for (const refused of [foreignAuth, weak]) {
+    await assert.rejects(endpoint(refused, "GET", copies), { status: 403 });
+    await assert.rejects(endpoint(refused, "POST", copies, {}), {
+      status: 403,
+    });
+  }
+  await assert.rejects(endpoint(auth, "POST", copies, {}), { status: 409 });
   const directory = await endpoint(auth, "GET", "/v1/platform/tenants");
   assert.ok(directory.tenants.some((company) => company.tenant_id === foreign));
   const draft = {

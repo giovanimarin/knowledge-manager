@@ -1,0 +1,136 @@
+import { spawn } from "node:child_process";
+import { createReadStream, createWriteStream } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+// Codes the screen explains. Nothing else about the failure leaves the service.
+export type Problem =
+  | "no_key"
+  | "disk_full"
+  | "corrupted"
+  | "missing_file"
+  | "interrupted"
+  | "unexpected";
+export class Failure extends Error {
+  constructor(readonly problem: Problem) {
+    super(problem);
+  }
+}
+
+export const keyFile = process.env.KM_MAINTENANCE_KEY ?? "/km-keys/backup.key";
+
+// The age tool writes the public half as a comment of the private file.
+export async function installationRecipient() {
+  const text = await readFile(keyFile, "utf8");
+  const recipient = /^# public key: (age1[a-z0-9]+)$/m.exec(text)?.[1];
+  if (!recipient) throw new Error("Invalid installation key");
+  return recipient;
+}
+
+const full = /No space left on device|ENOSPC|Disk quota exceeded/i;
+const outOfSpace = (error: unknown) =>
+  ["ENOSPC", "EDQUOT"].includes((error as { code?: string }).code ?? "") ||
+  full.test(String((error as Error)?.message ?? ""));
+
+// Runs a program and tells apart a full disk from the other failures. What the
+// program says may contain names, so it is never recorded.
+function run(command: string, parameters: string[], stdin: boolean) {
+  const child = spawn(command, parameters, {
+    stdio: [stdin ? "pipe" : "ignore", "pipe", "pipe"],
+  });
+  let said = "";
+  child.stderr!.on("data", (part: Buffer) => {
+    if (said.length < 4000) said += part.toString("utf8");
+  });
+  const ended = new Promise<void>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0
+        ? resolve()
+        : reject(
+            full.test(said) ? new Failure("disk_full") : new Error(command),
+          ),
+    );
+  });
+  ended.catch(() => {});
+  return { child, ended };
+}
+
+async function settle(work: Promise<unknown>[]) {
+  const results = await Promise.allSettled(work);
+  const errors = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  );
+  // The cause may come from any side of the pipe. A closed pipe is only an effect.
+  const cause =
+    errors.find((error) => error instanceof Failure) ??
+    errors.find(outOfSpace) ??
+    errors.find((error) => (error as { code?: string }).code !== "EPIPE") ??
+    errors[0];
+  if (!cause) return;
+  if (!(cause instanceof Failure) && outOfSpace(cause))
+    throw new Failure("disk_full");
+  throw cause;
+}
+
+export async function dump(path: string, snapshot: string, skipped: string[]) {
+  const { child, ended } = run(
+    "pg_dump",
+    [
+      "--format=custom",
+      // The whole file is encrypted later. A light compression keeps it quick.
+      "--compress=1",
+      "--snapshot=" + snapshot,
+      ...skipped.map((table) => "--exclude-table-data=" + table),
+    ],
+    false,
+  );
+  await settle([
+    pipeline(child.stdout!, createWriteStream(path, { mode: 0o600 })),
+    ended,
+  ]);
+}
+
+export async function encrypt(
+  content: AsyncIterable<Buffer>,
+  recipients: string[],
+  path: string,
+) {
+  const { child, ended } = run(
+    "age",
+    recipients.flatMap((recipient) => ["-r", recipient]),
+    true,
+  );
+  await settle([
+    pipeline(Readable.from(content, { objectMode: false }), child.stdin!),
+    pipeline(
+      child.stdout!,
+      createWriteStream(path, { flags: "wx", mode: 0o644, flush: true }),
+    ),
+    ended,
+  ]);
+}
+
+export async function decrypt<T>(
+  path: string,
+  key: string,
+  read: (content: AsyncIterable<Buffer>) => Promise<T>,
+) {
+  const { child, ended } = run("age", ["-d", "-i", key], true);
+  let result: T | undefined;
+  await settle([
+    pipeline(createReadStream(path), child.stdin!),
+    read(child.stdout!).then(
+      (value) => {
+        result = value;
+      },
+      (error: unknown) => {
+        child.kill();
+        throw error;
+      },
+    ),
+    ended,
+  ]);
+  return result as T;
+}
