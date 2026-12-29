@@ -205,6 +205,8 @@ console.log("avisos em Notificações, só para o operador");
 // The encrypted copy, with a recent confirmation, once.
 const [newest] = backups;
 const path = `/platform/backups/${newest.id}/download`;
+// The next copy of the same day would take its place.
+await platform("PATCH", "/platform/backups/" + newest.id, { keep: true });
 await person("POST", path, {}, { status: 403 });
 database(`update km.session_families set step_until=now()-interval '1 day'
   where tenant_id='${operator.tenant}'`);
