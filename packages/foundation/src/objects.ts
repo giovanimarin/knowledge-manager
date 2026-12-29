@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { mkdir, open, readFile, rm, statfs } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import {
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  statfs,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { required } from "./configuration.js";
 
@@ -44,8 +54,45 @@ export async function putObject(tenant: string, key: string, bytes: Buffer) {
 export const readObject = (tenant: string, key: string) =>
   readFile(objectPath(tenant, key));
 
-export const removeObject = (tenant: string, key: string) =>
-  rm(objectPath(tenant, key), { force: true });
+const absent = (error: unknown) => {
+  if ((error as { code?: string }).code === "ENOENT") return null;
+  throw error;
+};
+const removed = () => join(required("STORAGE_PATH"), "removed");
+
+// Takes the file out of use at once. The maintenance service erases it moments
+// later, or at the end of a backup that still needs it.
+export async function removeObject(tenant: string, key: string) {
+  const path = objectPath(tenant, key);
+  await mkdir(removed(), { recursive: true, mode: 0o700 });
+  await rename(path, join(removed(), tenant + "." + key)).catch(absent);
+}
+
+// Only for who holds the lock of the maintenance service.
+export async function eraseRemoved() {
+  for (const name of (await readdir(removed()).catch(absent)) ?? [])
+    await rm(join(removed(), name), { force: true });
+}
+
+// A file by its name in a backup, even when it was removed meanwhile.
+export async function storedObject(name: string) {
+  const parts = name.split("/").map(identifier);
+  for (const path of [
+    join(required("STORAGE_PATH"), "objects", ...parts),
+    join(removed(), parts.join(".")),
+  ]) {
+    const found = await stat(path).catch(absent);
+    if (!found) continue;
+    // Opened now, so a later removal does not take the content away.
+    const file = await open(path, "r").catch(absent);
+    if (file)
+      return {
+        size: found.size,
+        content: createReadStream(path, { fd: file, autoClose: true }),
+      };
+  }
+  return null;
+}
 
 // Space that stays free for the database and the system.
 const reserve = 5 * 1024 ** 3;

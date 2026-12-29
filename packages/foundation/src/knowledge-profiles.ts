@@ -48,11 +48,15 @@ export async function currentEmbedding(tx: TenantTransaction) {
       profile: "local-lexical-v1",
       vector: async (content: string) => embed(content),
     };
-  return selectEmbedding(profile, profile.tenant_id);
+  return selectEmbedding(tx, profile, profile.tenant_id);
 }
 
-export function selectEmbedding(profile: Profile, tenant: string) {
-  if (!embeddingReleased(tenant))
+export async function selectEmbedding(
+  tx: TenantTransaction,
+  profile: Profile,
+  tenant: string,
+) {
+  if (!(await embeddingReleased(tx, tenant)))
     throw new Error("Semantic model not released for this organization");
   const semantic = available.get(profile.model);
   if (!semantic || semantic.dimension !== profile.dimension)

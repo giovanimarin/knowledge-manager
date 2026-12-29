@@ -1,3 +1,4 @@
+import { refusePausedAi } from "../knowledge/rollout.js";
 import { recordNotification } from "../channels/notifications.js";
 import { sentQuestions } from "../gaps/gaps.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -465,6 +466,7 @@ export class Chat {
           return { deleted: true };
         }
         if (method === "POST" && route[2] === "turns") {
+          await refusePausedAi(store);
           const requestId = id(key);
           const scope = body.scope == null ? null : id(body.scope);
           const mode = body.mode ?? "hybrid";

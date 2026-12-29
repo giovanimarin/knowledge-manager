@@ -9,7 +9,7 @@ const operations = {
   "/api/embed": { limit: 32000, timeout: 14000 },
 };
 
-export function bridgeRequest(path, input, { answerModel, embedModel }) {
+export function bridgeRequest(path, input, { answerModels, embedModel }) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   if (path === "/api/embed") {
     if (input.model !== embedModel || typeof input.input !== "string")
@@ -25,7 +25,7 @@ export function bridgeRequest(path, input, { answerModel, embedModel }) {
   }
   if (
     path !== "/api/generate" ||
-    input.model !== answerModel ||
+    !answerModels.includes(input.model) ||
     input.stream !== false ||
     typeof input.prompt !== "string" ||
     typeof input.system !== "string"
@@ -49,8 +49,38 @@ export function bridgeRequest(path, input, { answerModel, embedModel }) {
   };
 }
 
+// Ollama names a model without a version as "latest".
+const versioned = (name) => (name.includes(":") ? name : name + ":latest");
+
+// Only the authorized models that this machine already has.
+async function installed(endpoint, { answerModels, embedModel }) {
+  const result = await fetch(new URL("/api/tags", endpoint), {
+    redirect: "error",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!result.ok) throw new Error("Ollama " + result.status);
+  const names = new Set(
+    (await result.json()).models.map(({ name }) => versioned(name)),
+  );
+  return {
+    models: answerModels.filter((model) => names.has(versioned(model))),
+    search: names.has(versioned(embedModel)),
+  };
+}
+
 export function createBridge({ endpoint, ...models }) {
   return createServer(async (request, response) => {
+    if (request.method === "GET" && request.url === "/km/models") {
+      try {
+        const list = JSON.stringify(await installed(endpoint, models));
+        response
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(list);
+      } catch {
+        response.writeHead(503).end();
+      }
+      return;
+    }
     const operation = Object.hasOwn(operations, request.url)
       ? operations[request.url]
       : null;
@@ -113,13 +143,14 @@ export function createBridge({ endpoint, ...models }) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [socket, answerModel, embedModel] = process.argv.slice(2);
+  const [socket, authorized = "", embedModel] = process.argv.slice(2);
+  const answerModels = authorized.split(",").filter(Boolean);
   const endpoint = new URL(
     process.env.KM_OLLAMA_URL || "http://127.0.0.1:11434",
   );
   if (
     !socket?.startsWith("/") ||
-    !answerModel ||
+    !answerModels.length ||
     !embedModel ||
     endpoint.protocol !== "http:" ||
     !["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname)
@@ -129,7 +160,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     );
   const server = createBridge({
     endpoint,
-    answerModel,
+    answerModels,
     embedModel,
   });
   rmSync(socket, { force: true });

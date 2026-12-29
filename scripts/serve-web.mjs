@@ -1,6 +1,7 @@
 import { createServer, request as forward } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 
 const distribution = "/app/site";
 const configuredWorkspace = process.env.KM_ACCESS_DEFAULT_ORG ?? "";
@@ -20,6 +21,8 @@ const authPaths = new Set([
 
 const sourceFile =
   /^\/v1\/sources\/(?:files|uploads\/[^/]+\/(?:parts|completion)|documents\/[^/]+\/file)$/;
+
+const backupFile = /^\/v1\/backup-files\/[a-f0-9]{64}$/;
 
 function loopback(host) {
   return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host ?? "");
@@ -81,7 +84,10 @@ const server = createServer(async (request, response) => {
           ? 300000
           : sourceFile.test(upstreamPath.pathname)
             ? 60000
-            : 15000,
+            : // A large copy takes as long as the network needs.
+              backupFile.test(upstreamPath.pathname)
+              ? 12 * 3600000
+              : 15000,
       ),
     ]);
     const limit = sourceFile.test(upstreamPath.pathname)
@@ -218,6 +224,19 @@ const server = createServer(async (request, response) => {
           forwarded["set-cookie"] = setSessionCookie("", 0);
       }
       if (
+        upstream.ok &&
+        backupFile.test(upstreamPath.pathname) &&
+        upstream.body
+      ) {
+        for (const name of ["content-length", "content-disposition"])
+          forwarded[name] = upstream.headers.get(name);
+        response.writeHead(200, {
+          ...forwarded,
+          "Referrer-Policy": "no-referrer",
+        });
+        // A copy cut halfway must not look complete.
+        await pipeline(upstream.body, response).catch(() => response.destroy());
+      } else if (
         upstream.headers.get("content-type")?.startsWith("text/event-stream") &&
         upstream.body
       ) {

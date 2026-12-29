@@ -20,7 +20,7 @@ O Knowledge Manager reúne o conhecimento de uma pessoa, empresa ou outra organi
 
 ### Preparado para crescer
 
-Vários clientes isolados entre si e futura mensalidade por uso (armazenamento, perguntas e respostas). O uso por cliente deve ser medido desde já, sem implementar cobrança.
+Vários clientes isolados entre si e futura mensalidade por uso (armazenamento, perguntas e respostas). O uso por cliente deve ser medido desde já. Mudado pelo proprietário em 29/12/2026: o produto ganha telas de planos e cobrança em modo de teste, com valores fictícios. Cobrança real continua fora.
 
 ### O que não é
 

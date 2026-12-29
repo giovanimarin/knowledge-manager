@@ -10,6 +10,7 @@ export KM_WEB_PORT="${KM_CONTROL_SMOKE_PORT:-3112}"
 compose() { docker compose --env-file "$KM_ENV_FILE" "$@"; }
 cleanup() {
   if [[ -f "$KM_ENV_FILE" ]]; then
+    bash scripts/local.sh stop >/dev/null 2>&1 || true
     compose down -v --remove-orphans >/dev/null || true
   fi
   rm -rf -- "$scratch"

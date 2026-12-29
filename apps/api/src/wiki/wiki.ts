@@ -1382,9 +1382,7 @@ export class Wiki {
         from km.wiki_attachments a
         -- Files sent as knowledge only count when there is a contracted limit.
         where exists(select from km.tenant_entitlements e where e.tenant_id=a.tenant_id)
-          or exists(select from km.wiki_pages w where (w.tenant_id,w.id)=(a.tenant_id,a.page_id) and w.source_id is null)`.execute(
-          this.tx,
-        )
+          or km.counted_attachment(a.tenant_id,a.page_id,a.id)`.execute(this.tx)
       ).rows[0]!.total;
       const entitlement = (
         await sql<{

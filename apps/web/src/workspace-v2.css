@@ -955,6 +955,24 @@
   display: none;
 }
 
+/* On a phone the table scrolls to the side instead of stretching each row. */
+.km-data-table .km-company-connectors {
+  min-width: 17rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.km-data-table .km-company-connectors li + li {
+  margin-top: 0.4rem;
+}
+.km-data-table [role="group"] {
+  min-width: 15rem;
+}
+.km-inline-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .km-table-scroll {
   overflow-x: auto;
 }

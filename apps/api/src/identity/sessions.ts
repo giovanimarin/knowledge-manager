@@ -1,3 +1,4 @@
+import { requestContext } from "./request-context.js";
 import { requireStepUp } from "./policy.js";
 import { localAuth, localMfaOptional, rememberedDays } from "./auth-config.js";
 import { recordNotification } from "../channels/notifications.js";
@@ -37,7 +38,12 @@ type Member = {
   sso_emergency: boolean;
 };
 type Identity = Member & { session_id: string; stepped_up: boolean };
-type Service = { id: string; name: string };
+type Service = { id: string; name: string; billing_stage?: string };
+// Every route comes here, so nothing changes in a company that may only read.
+const refuseChanges = (stage: string | undefined) => {
+  if (stage === "read_only" && requestContext.getStore()?.changes)
+    throw new IdentityError(403, "read_only");
+};
 export type Actor =
   { kind: "member"; member: Identity } | { kind: "service"; service: Service };
 
@@ -369,7 +375,7 @@ export class Sessions {
           and t.digest=${t.digest} and t.expires_at>clock_timestamp())`;
       const resolve = async (tx: TenantTransaction) =>
         (
-          await sql<Service>`select c.id,c.name from km.service_clients c join km.organizations o using (tenant_id)
+          await sql<Service>`select c.id,c.name,o.billing_stage from km.service_clients c join km.organizations o using (tenant_id)
           where c.tenant_id=${t.tenant} and ${condition} and c.expires_at>clock_timestamp() and c.revoked_at is null
           and o.state='active' ${observeRevocation ? sql` ` : sql`for share of c,o`}`.execute(
             tx,
@@ -388,6 +394,7 @@ export class Sessions {
         }
         const service = await resolve(tx);
         if (!service || service.id !== initial.id) throw denied();
+        refuseChanges(service.billing_stage);
         const stillAuthenticated = async () =>
           (await resolve(tx))?.id === service.id;
         const result = await operation(
@@ -407,7 +414,9 @@ export class Sessions {
     return this.dependencies.inTenant(t.tenant, async (tx) => {
       const resolve = async (lock: boolean, session?: string) =>
         (
-          await sql<Identity>`select m.*,(o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,s.id as session_id,
+          await sql<
+            Identity & { billing_stage: string }
+          >`select m.*,o.billing_stage,(o.require_mfa or km.member_requires_mfa(m.tenant_id,m.id)) require_mfa,s.id as session_id,
           coalesce(s.step_until>clock_timestamp(),false) as stepped_up
         from km.session_families s join km.memberships m on (m.tenant_id,m.id)=(s.tenant_id,s.member_id)
         join km.organizations o on o.tenant_id=s.tenant_id
@@ -420,6 +429,7 @@ export class Sessions {
         ).rows[0];
       const principal = await resolve(!observeRevocation);
       if (!principal) throw denied();
+      refuseChanges(principal.billing_stage);
       const touchSession = () =>
         sql`update km.session_families set last_seen=clock_timestamp() where tenant_id=${t.tenant} and id=${principal.session_id}`.execute(
           tx,

@@ -1,3 +1,4 @@
+import { changesCompany, requestContext } from "./request-context.js";
 import { Gaps } from "../gaps/gaps.js";
 import { requiresMfa } from "./auth-config.js";
 import {
@@ -6,6 +7,9 @@ import {
   requestPublicTrial,
 } from "../control/public-trial.js";
 import { demo } from "../control/demo.js";
+import { recovery } from "../recovery/recovery.js";
+import { sendBackup } from "../control/backup-files.js";
+import { mayReadBilling } from "../billing/billing.js";
 import { control } from "../control/control.js";
 import { Teams } from "../channels/teams.js";
 import { Channels } from "../channels/channels.js";
@@ -96,10 +100,22 @@ export class IdentityController {
   }
 
   @All("*path")
-  async handle(
+  handle(
     @Req() req: IncomingMessage & { rawBody?: Buffer },
     @Res() res: ServerResponse,
     @Body() raw: unknown,
+  ) {
+    const { pathname } = new URL(req.url ?? "/", "http://localhost");
+    return requestContext.run(
+      { changes: changesCompany(req.method ?? "GET", pathname, raw) },
+      () => this.respond(req, res, raw),
+    );
+  }
+
+  private async respond(
+    req: IncomingMessage & { rawBody?: Buffer },
+    res: ServerResponse,
+    raw: unknown,
   ) {
     const correlationId = randomUUID();
     const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -152,6 +168,11 @@ export class IdentityController {
         );
         return;
       }
+      const ticket = /^\/v1\/backup-files\/([a-f0-9]{64})$/.exec(pathname);
+      if (req.method === "GET" && ticket) {
+        await sendBackup(this.sessions.dependencies, ticket[1]!, res);
+        return;
+      }
       const result = await this.dispatch(req, pathname, raw);
       if (
         pathname.startsWith("/v1/ingestion/hooks/") &&
@@ -201,6 +222,17 @@ export class IdentityController {
               : code === "23514"
                 ? 400
                 : 503;
+      // Only what tells the cause apart. The message may quote content.
+      if (status === 503)
+        console.warn(
+          JSON.stringify({
+            service: "api",
+            event: "request_failed",
+            code: typeof code === "string" ? code : null,
+            kind: error instanceof Error ? error.name : null,
+            correlationId,
+          }),
+        );
       res.writeHead(status, {
         "Content-Type": "application/problem+json",
         "Cache-Control": "no-store",
@@ -265,9 +297,9 @@ export class IdentityController {
       return demo(new URL(req.url ?? "/", "http://localhost").searchParams);
     if (
       pathname.startsWith("/v1/platform/") ||
-      pathname.startsWith("/v1/deployments/") ||
-      pathname === "/v1/restore-runs" ||
       pathname === "/v1/organization/branding" ||
+      pathname === "/v1/organization/billing" ||
+      pathname === "/v1/organization/standing" ||
       pathname === "/v1/organization/entitlements" ||
       pathname === "/v1/organization/features" ||
       pathname === "/v1/trials" ||
@@ -368,6 +400,18 @@ export class IdentityController {
         body,
         new URL(req.url ?? "/", "http://localhost").searchParams,
         req.headers["idempotency-key"],
+      );
+    if (/^\/v1\/backup-items(?:\/|$)/.test(pathname))
+      return this.sessions.withActor(auth, (tx, tenant, actor) =>
+        recovery(
+          tx,
+          tenant,
+          actor,
+          req.method ?? "",
+          pathname,
+          body,
+          new URL(req.url ?? "/", "http://localhost").searchParams,
+        ),
       );
     if (/^\/v1\/gaps(?:\/|$)/.test(pathname))
       return new Gaps(this.sessions).dispatch(
@@ -536,6 +580,7 @@ export class IdentityController {
           language: m.language,
           mfaRequired: requiresMfa(m),
           mfaEnrolled: !!m.totp_secret,
+          billing: await mayReadBilling(tx, tenant, m),
         };
       }
       if (key === "POST /v1/mfa/enroll")

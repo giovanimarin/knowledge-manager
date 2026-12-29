@@ -1,6 +1,12 @@
-import { deploymentRequests } from "./deployments.js";
+import {
+  companyBilling,
+  companyStanding,
+  platformBilling,
+} from "../billing/billing.js";
+import { restores } from "./restores.js";
+import { backups } from "./backups.js";
 import { randomUUID } from "node:crypto";
-import { sql } from "@km/foundation";
+import { connectedProviders, sql } from "@km/foundation";
 import {
   localMember,
   requireStepUp,
@@ -18,6 +24,7 @@ import {
   unseal,
 } from "../identity/security.js";
 import { audit, type Sessions } from "../identity/sessions.js";
+import { localModels } from "../knowledge/local-ai.js";
 
 export function platformOperator(
   policy: string,
@@ -41,9 +48,7 @@ export function control(
     if (
       path.startsWith("/v1/platform/") ||
       path === "/v1/trials" ||
-      path === "/v1/tenant-provisioning" ||
-      path.startsWith("/v1/deployments/") ||
-      path === "/v1/restore-runs"
+      path === "/v1/tenant-provisioning"
     ) {
       if (
         !platformOperator(
@@ -54,12 +59,27 @@ export function control(
       )
         throw new IdentityError(403);
       requireStepUp(member);
-      if (
-        path.startsWith("/v1/deployments/") ||
-        path === "/v1/restore-runs" ||
-        path.startsWith("/v1/platform/deployment-requests")
-      )
-        return deploymentRequests(tx, tenant, member.id, method, path, body);
+      if (/^\/v1\/platform\/restores(\/|$)/.test(path))
+        return restores(tx, tenant, member.id, method, path, body);
+      if (/^\/v1\/platform\/backups(\/|$)/.test(path))
+        return backups(
+          tx,
+          tenant,
+          member.id,
+          member.session_id,
+          method,
+          path,
+          body,
+        );
+      const billed = await platformBilling(
+        tx,
+        tenant,
+        member.id,
+        method,
+        path,
+        body,
+      );
+      if (billed !== undefined) return billed;
       if (
         method === "POST" &&
         (path === "/v1/trials" || path === "/v1/tenant-provisioning")
@@ -70,6 +90,9 @@ export function control(
         const owner = string(body.owner, 160);
         const plan = path === "/v1/trials" ? "trial" : "standard";
         if (body.termsRevision !== "v1") throw new IdentityError(400);
+        const test = body.test === true;
+        const chosen = body.plan == null ? null : id(body.plan);
+        if (chosen && plan === "trial") throw new IdentityError(400);
         const organization = randomUUID();
         const principal = tenant + "/" + member.id;
         const invitation = token(organization, "i");
@@ -77,10 +100,12 @@ export function control(
         const encrypted = await seal(invitation, purpose);
         const { rows } = await sql<{
           result: { tenant: string; invitation: string } | null;
-        }>`select km.control_provision(
-          ${principal},${request}::uuid,${digest(JSON.stringify([name, address, owner, plan, "v1"]))},
+        }>`select km.control_provision_as(
+          ${principal},${request}::uuid,${digest(JSON.stringify([name, address, owner, plan, "v1", ...(test || chosen ? [test, chosen] : [])]))},
           ${organization}::uuid,${name},${address},${owner},${plan},'v1',
-          ${digest(invitation)},${encrypted}) result`.execute(tx);
+          ${digest(invitation)},${encrypted},${test},${chosen}::uuid) result`.execute(
+          tx,
+        );
         const result = rows[0]?.result;
         if (!result) throw new IdentityError(409);
         await audit(
@@ -118,6 +143,72 @@ export function control(
           tenants: rows.slice(0, 50),
           next: rows.length > 50 ? rows[49]?.tenant_id : null,
         };
+      }
+      if (path === "/v1/platform/local-ai" && method === "GET") {
+        const { rows } =
+          await sql`select * from km.control_local_ai_overview()`.execute(tx);
+        const { state, models } = await localModels();
+        return { ollama: state, models, tenants: rows };
+      }
+      const localAi = /^\/v1\/platform\/tenants\/([^/]+)\/local-ai$/.exec(path);
+      if (method === "PUT" && localAi) {
+        const target = id(localAi[1]);
+        if (typeof body.enabled !== "boolean") throw new IdentityError(400);
+        const model = body.enabled ? string(body.model, 150) : null;
+        if (model) {
+          const available = await localModels();
+          if (available.state !== "ready")
+            throw new IdentityError(
+              409,
+              `local_ai_${available.state}` as const,
+            );
+          if (!available.models.includes(model)) throw new IdentityError(400);
+        }
+        const { rows } = await sql<{
+          request: string | null;
+        }>`select km.control_local_ai(${target}::uuid,${body.enabled},${model}) request`.execute(
+          tx,
+        );
+        if (body.enabled && !rows[0]?.request) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.local-ai-" + (body.enabled ? "on" : "off"),
+          "success",
+          target,
+        );
+        return { enabled: body.enabled, model };
+      }
+      if (path === "/v1/platform/connectors" && method === "GET") {
+        const { rows } =
+          await sql`select * from km.control_source_overview()`.execute(tx);
+        return { connectors: connectedProviders, releases: rows };
+      }
+      const connector =
+        /^\/v1\/platform\/tenants\/([^/]+)\/connectors\/([^/]+)$/.exec(path);
+      if (method === "PUT" && connector) {
+        const target = id(connector[1]);
+        const provider = connectedProviders.find(
+          (name) => name === connector[2],
+        );
+        if (!provider) throw new IdentityError(404);
+        if (typeof body.enabled !== "boolean") throw new IdentityError(400);
+        const { rows } = await sql<{
+          enabled: boolean | null;
+        }>`select km.control_source_release(${target}::uuid,${provider},${body.enabled}) enabled`.execute(
+          tx,
+        );
+        if (rows[0]?.enabled !== body.enabled) throw new IdentityError(409);
+        await audit(
+          tx,
+          tenant,
+          member.id,
+          "platform.tenant.connector-" + (body.enabled ? "on" : "off"),
+          "success",
+          target,
+        );
+        return { provider, enabled: body.enabled };
       }
       const quota = /^\/v1\/platform\/tenants\/([^/]+)\/quotas$/.exec(path);
       if (method === "PATCH" && quota) {
@@ -205,7 +296,11 @@ export function control(
           ${target}::uuid,${body.state},${member.id}::uuid) changed`.execute(
           tx,
         );
-        if (!rows[0]?.changed) throw new IdentityError(409);
+        if (!rows[0]?.changed)
+          throw new IdentityError(
+            409,
+            body.state === "active" ? "late_payment" : undefined,
+          );
         await audit(
           tx,
           tenant,
@@ -231,10 +326,14 @@ export function control(
         where e.tenant_id=${tenant}`.execute(tx);
       return rows[0] ?? null;
     }
+    if (path === "/v1/organization/standing" && method === "GET")
+      return companyStanding(tx, tenant, actor);
+    if (path === "/v1/organization/billing" && method === "GET")
+      return companyBilling(tx, tenant, actor);
     if (path === "/v1/organization/branding") {
       if (method === "GET") {
         return (
-          await sql`select o.name,coalesce(b.label,o.name) label,coalesce(b.accent,'#344454') accent
+          await sql`select o.name,coalesce(b.label,o.name) label,coalesce(b.accent,'#344454') accent,o.is_test test
             from km.organizations o left join km.organization_branding b using (tenant_id)
             where o.tenant_id=${tenant}`.execute(tx)
         ).rows[0];

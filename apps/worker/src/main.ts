@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { hostname } from "node:os";
 import {
   Dependencies,
+  eraseRemoved,
   parseProbe,
   Queue,
   tenantProbeName,
@@ -12,6 +13,7 @@ import {
   queueName,
   redisOptions,
   sendHealth,
+  sql,
   startTelemetry,
   traced,
   UnrecoverableError,
@@ -24,6 +26,22 @@ const telemetry = startTelemetry();
 const dependencies = new Dependencies();
 const stopIngestion = runIngestion(dependencies);
 const stopSources = runSources(dependencies);
+// The maintenance service erases removed files and holds this lock while it runs.
+// Without it there is no backup under way, and the files still have to go.
+const erasing = setInterval(() => {
+  void dependencies.database
+    .transaction()
+    .execute(async (tx) => {
+      const { rows } = await sql<{ alone: boolean }>`
+        select pg_try_advisory_xact_lock(71189054) alone`.execute(tx);
+      if (rows[0]?.alone) await eraseRemoved();
+    })
+    .catch(() =>
+      console.warn(
+        JSON.stringify({ service: "worker", event: "erase_failed" }),
+      ),
+    );
+}, 30000);
 const queue = new Queue(queueName, { connection: redisOptions() });
 const leases = new WorkerLeases(dependencies);
 const worker = new Worker(
@@ -87,6 +105,7 @@ server.listen(3001, "0.0.0.0", () =>
 );
 
 async function shutdown() {
+  clearInterval(erasing);
   server.close();
   await Promise.all([stopIngestion(), stopSources()]);
   await worker.close();

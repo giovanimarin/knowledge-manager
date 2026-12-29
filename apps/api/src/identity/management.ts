@@ -238,7 +238,7 @@ export class Management {
       }>`
       delete from km.proofs where tenant_id=${t.tenant}
       and digest=${t.digest} and kind='invite' and expires_at>now()
-      and exists(select from km.organizations where tenant_id=${t.tenant} and state='active')
+      and exists(select from km.organizations where tenant_id=${t.tenant} and state='active' and billing_stage<>'read_only')
       returning payload`.execute(tx)
     ).rows[0];
     if (!proof) throw new IdentityError(401);
@@ -274,7 +274,7 @@ export class Management {
         (tenant_id,id,role_id,member_id,effect)
         select tenant_id,gen_random_uuid(),id,${memberId},'allow'
         from km.identity_roles where tenant_id=${t.tenant}
-        and name in ('Editor','Administrador de espaço','Gestor de conhecimento')`.execute(
+        and name in ('Editor','Administrador de espaço','Gestor de conhecimento','Financeiro')`.execute(
         tx,
       );
       await audit(tx, t.tenant, memberId, "identity.terms-v1-accepted");
@@ -493,10 +493,20 @@ export class Management {
     if (!group) throw new IdentityError(404);
     if (!Array.isArray(body.members) || body.members.length > 100)
       throw new IdentityError(400);
+    const members = [...new Set(body.members.map(id))];
+    const added = await sql`select from km.organizations o
+      where o.tenant_id=${tenant} and o.billing_stage='read_only'
+        and exists(select from unnest(${members}::uuid[]) m where not exists(
+          select from km.identity_group_members g
+          where g.tenant_id=${tenant} and g.group_id=${groupId} and g.member_id=m))`.execute(
+      tx,
+    );
+    // Then, a group may only lose people.
+    if (added.rows.length) throw new IdentityError(403, "read_only");
     await sql`delete from km.identity_group_members where tenant_id=${tenant} and group_id=${groupId}`.execute(
       tx,
     );
-    for (const memberId of new Set(body.members.map(id))) {
+    for (const memberId of members) {
       await sql`insert into km.identity_group_members values(${tenant},${groupId},${memberId})`.execute(
         tx,
       );
@@ -667,6 +677,16 @@ export class Management {
     )
       throw new IdentityError(403);
     if (body.effect === "deny") await this.roleActions(tx, tenant, role);
+    // Nobody else reaches it, whatever the grant says.
+    if (resource && body.effect === "allow") {
+      const closed = await sql`with recursive lineage as (
+          select id,parent_id from km.identity_resources where tenant_id=${tenant} and id=${resource}
+          union select r.id,r.parent_id from km.identity_resources r join lineage l on r.id=l.parent_id
+          where r.tenant_id=${tenant})
+        select from km.private_resources v join lineage l on l.id=v.id
+        where v.tenant_id=${tenant}`.execute(tx);
+      if (closed.rows.length) throw new IdentityError(409, "private_resource");
+    }
     await sql`insert into km.identity_grants (tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,valid_until,purpose,channel,require_step_up)
       values (${tenant},${grantId},${role},${member},${group},${client},${resource},${body.effect},
         ${body.validUntil === undefined ? null : date(body.validUntil)},${optionalString(body.purpose)},${optionalString(body.channel)},${body.requireStepUp === true})`.execute(

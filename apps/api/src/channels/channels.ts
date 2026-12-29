@@ -368,11 +368,14 @@ export class Channels {
       string(event.threadId, 240);
     }
     return this.sessions.dependencies.inTenant(tenant, async (tx) => {
-      const live =
-        await sql`select i.id from km.channel_installations i join km.organizations o using (tenant_id)
+      const live = await sql<{
+        billing_stage: string;
+      }>`select o.billing_stage from km.channel_installations i join km.organizations o using (tenant_id)
         where i.id=${installation} and i.active and i.generation=${config.generation}
         and o.state='active' for share of i,o`.execute(tx);
       if (!live.rows.length) throw new IdentityError(403);
+      // Nobody new joins a channel while the company may only read.
+      const reading = live.rows[0]!.billing_stage === "read_only";
       let inserted = false;
       for (const event of events) {
         const saved =
@@ -417,7 +420,7 @@ export class Channels {
           }
           if (!routed.rows.length && event.type === "link") continue;
         }
-        if (saved.rows.length && event.type === "link")
+        if (saved.rows.length && event.type === "link" && !reading)
           await this.claim(tx, tenant, installation, event);
         if (saved.rows.length && event.type === "receipt") {
           const receipt = event.receipt;
@@ -1030,7 +1033,7 @@ export class Channels {
               read_at: Date | null;
               available_at: Date;
               cadence: string;
-            }>`select id,category,substring(event_key from '^((?:gap|file)-[a-z]+):') about,resource_id,critical,created_at,read_at,available_at,cadence
+            }>`select id,category,substring(event_key from '^((?:gap|file|backup)-[a-z]+):') about,resource_id,critical,created_at,read_at,available_at,cadence
             from km.channel_notifications where member_id=${member.id}
               and available_at<=clock_timestamp()
               and (not ${digestOnly} or (cadence<>'immediate' and read_at is null))

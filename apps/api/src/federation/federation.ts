@@ -593,6 +593,15 @@ export class Federation {
       (link && attempt.member && link.member_id !== attempt.member)
     )
       throw new IdentityError(401);
+    // In a company that may only read, whoever already has access signs in, and
+    // nobody new comes in.
+    const reading =
+      (
+        await sql`select from km.organizations where tenant_id=${tenant} and billing_stage='read_only'`.execute(
+          tx,
+        )
+      ).rows.length > 0;
+    if (reading && (!link || link.revoked_at)) throw new IdentityError(401);
     if (!link) {
       let member = attempt.member;
       if (!member) {
@@ -629,7 +638,7 @@ export class Federation {
       await sql`select 1 from km.memberships where id=${link.member_id} and state='active'
       and (guest_until is null or guest_until>clock_timestamp())`.execute(tx);
     if (!active.rows.length) throw new IdentityError(401);
-    const groups = [
+    const mapped = [
       ...new Set(
         principal.groups
           .filter((group) => Object.hasOwn(c.config.groups, group))
@@ -643,6 +652,9 @@ export class Federation {
         tx,
       )
     ).rows;
+    const groups = reading
+      ? mapped.filter((group) => previous.some((g) => g.group_id === group))
+      : mapped;
     if (
       previous.length !== groups.length ||
       previous.some((g) => !groups.includes(g.group_id))

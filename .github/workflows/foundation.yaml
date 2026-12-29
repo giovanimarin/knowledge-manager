@@ -92,6 +92,50 @@ jobs:
             playwright-report/
             test-results/
 
+  interface:
+    name: Foundation / interface (${{ matrix.test }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test: local-ai
+            screen: IA de uma empresa
+          - test: connectors
+            screen: conector de uma empresa
+          - test: backups
+            screen: backup pela tela
+          - test: schedule
+            screen: agenda dos backups
+          - test: recovery
+            screen: recupera do backup
+          - test: restore
+            screen: volta uma empresa
+          - test: billing
+            screen: cria plano, empresa de teste
+          - test: late
+            screen: vai do vencimento à suspensão
+    env:
+      KM_BUILD_CA: ${{ github.workspace }}/.km-build-ca.pem
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.3
+      - run: pnpm install --frozen-lockfile
+      - run: cp /etc/ssl/certs/ca-certificates.crt "$KM_BUILD_CA"
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: bash scripts/interface-smoke.sh "${{ matrix.test }}" "${{ matrix.screen }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: interface-${{ matrix.test }}
+          path: test-results/
+
   audit:
     name: Foundation / audit and SBOM
     runs-on: ubuntu-latest

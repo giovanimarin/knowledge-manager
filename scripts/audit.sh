@@ -10,12 +10,15 @@ export COMPOSE_PROJECT_NAME=km-audit
 export KM_APP_PASSWORD=unused-ci-placeholder
 export KM_DB_PASSWORD=unused-ci-placeholder
 export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=
+export KM_MAINTENANCE_PASSWORD=unused-ci-placeholder
+export KM_BACKUP_FILES="$scratch"
+export KM_MAINTENANCE_KEYS="$scratch"
 compose() {
+  local files=(-f compose.yaml -f infra/compose.maintenance.yaml)
   if [[ -n "${KM_BUILD_CA:-}" ]]; then
-    docker compose -f compose.yaml -f infra/compose.proxy.yaml "$@"
-  else
-    docker compose "$@"
+    files+=(-f infra/compose.proxy.yaml -f infra/compose.maintenance-proxy.yaml)
   fi
+  docker compose "${files[@]}" "$@"
 }
 trivy() {
   local ca_args=()
@@ -33,7 +36,7 @@ status=0
 pnpm audit --audit-level high > "$output/dependency-audit.txt" || status=1
 pnpm -r licenses list --json > "$output/npm-licenses.json"
 node scripts/license-check.mjs "$output/npm-licenses.json" || status=1
-compose build api web db
+compose build api web db maintenance
 compose pull redis
 trivy fs --scanners secret --skip-dirs node_modules,artifacts,test-results,playwright-report,backups --skip-files ".env*" \
   --format json --output /results/secrets.json --exit-code 1 /repo || status=1

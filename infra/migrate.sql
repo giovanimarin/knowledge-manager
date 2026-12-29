@@ -6,7 +6,7 @@ CREATE SCHEMA IF NOT EXISTS km AUTHORIZATION km_migrate;
 SET LOCAL ROLE km_migrate;
 CREATE TABLE IF NOT EXISTS km.migrations (version integer PRIMARY KEY, checksum text NOT NULL);
 SELECT EXISTS (SELECT 1 FROM km.migrations WHERE version = 1) AS applied, EXISTS (
-  SELECT 1 FROM km.migrations WHERE version NOT IN (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51) OR (version = 1 AND checksum <> :'checksum') OR (version = 2 AND checksum <> :'identity_checksum') OR (version = 3 AND checksum <> :'worker_checksum') OR (version = 4 AND checksum <> :'wiki_checksum') OR (version = 5 AND checksum <> :'wiki_objects_checksum') OR (version = 6 AND checksum <> :'wiki_uploads_checksum') OR (version = 7 AND checksum <> :'editor_checksum') OR (version = 8 AND checksum <> :'ingest_checksum') OR (version = 9 AND checksum <> :'ingest_profiles_checksum') OR (version = 10 AND checksum <> :'ingest_sources_checksum') OR (version = 11 AND checksum <> :'ingest_credentials_checksum') OR (version = 12 AND checksum <> :'ingest_acl_checksum') OR (version = 13 AND checksum <> :'private_proof_checksum') OR (version = 14 AND checksum <> :'knowledge_config_checksum') OR (version = 15 AND checksum <> :'knowledge_usage_checksum') OR (version = 16 AND checksum <> :'knowledge_evidence_checksum') OR (version = 17 AND checksum <> :'knowledge_provider_checksum') OR (version = 18 AND checksum <> :'knowledge_budget_checksum') OR (version = 19 AND checksum <> :'conversation_checksum') OR (version = 20 AND checksum <> :'chat_export_checksum') OR (version = 21 AND checksum <> :'sso_checksum') OR (version = 22 AND checksum <> :'sso_emergency_checksum') OR (version = 23 AND checksum <> :'channels_checksum') OR (version = 24 AND checksum <> :'channel_delivery_checksum') OR (version = 25 AND checksum <> :'channel_threads_checksum') OR (version = 26 AND checksum <> :'notification_schedule_checksum') OR (version = 27 AND checksum <> :'channel_approval_checksum') OR (version = 28 AND checksum <> :'channel_turn_link_checksum') OR (version = 29 AND checksum <> :'channel_targets_checksum') OR (version = 30 AND checksum <> :'channel_media_checksum') OR (version = 31 AND checksum <> :'channel_fence_checksum') OR (version = 32 AND checksum <> :'channel_ops_checksum') OR (version = 33 AND checksum <> :'channel_units_checksum') OR (version = 34 AND checksum <> :'whatsapp_window_checksum') OR (version = 35 AND checksum <> :'whatsapp_retention_checksum') OR (version = 36 AND checksum <> :'teams_route_checksum') OR (version = 37 AND checksum <> :'teams_receipt_checksum') OR (version = 38 AND checksum <> :'control_console_checksum') OR (version = 39 AND checksum <> :'control_provision_checksum') OR (version = 40 AND checksum <> :'control_quota_checksum') OR (version = 41 AND checksum <> :'deployment_requests_checksum') OR (version = 42 AND checksum <> :'public_trial_checksum') OR (version = 43 AND checksum <> :'trial_model_credit_checksum') OR (version = 44 AND checksum <> :'browser_session_checksum') OR (version = 45 AND checksum <> :'direct_sources_checksum') OR (version = 46 AND checksum <> :'restricted_files_checksum') OR (version = 47 AND checksum <> :'knowledge_history_checksum') OR (version = 48 AND checksum <> :'knowledge_gaps_checksum') OR (version = 49 AND checksum <> :'gap_authors_checksum') OR (version = 50 AND checksum <> :'large_files_checksum') OR (version = 51 AND checksum <> :'short_vectors_checksum')
+  SELECT 1 FROM km.migrations WHERE version NOT IN (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59) OR (version = 1 AND checksum <> :'checksum') OR (version = 2 AND checksum <> :'identity_checksum') OR (version = 3 AND checksum <> :'worker_checksum') OR (version = 4 AND checksum <> :'wiki_checksum') OR (version = 5 AND checksum <> :'wiki_objects_checksum') OR (version = 6 AND checksum <> :'wiki_uploads_checksum') OR (version = 7 AND checksum <> :'editor_checksum') OR (version = 8 AND checksum <> :'ingest_checksum') OR (version = 9 AND checksum <> :'ingest_profiles_checksum') OR (version = 10 AND checksum <> :'ingest_sources_checksum') OR (version = 11 AND checksum <> :'ingest_credentials_checksum') OR (version = 12 AND checksum <> :'ingest_acl_checksum') OR (version = 13 AND checksum <> :'private_proof_checksum') OR (version = 14 AND checksum <> :'knowledge_config_checksum') OR (version = 15 AND checksum <> :'knowledge_usage_checksum') OR (version = 16 AND checksum <> :'knowledge_evidence_checksum') OR (version = 17 AND checksum <> :'knowledge_provider_checksum') OR (version = 18 AND checksum <> :'knowledge_budget_checksum') OR (version = 19 AND checksum <> :'conversation_checksum') OR (version = 20 AND checksum <> :'chat_export_checksum') OR (version = 21 AND checksum <> :'sso_checksum') OR (version = 22 AND checksum <> :'sso_emergency_checksum') OR (version = 23 AND checksum <> :'channels_checksum') OR (version = 24 AND checksum <> :'channel_delivery_checksum') OR (version = 25 AND checksum <> :'channel_threads_checksum') OR (version = 26 AND checksum <> :'notification_schedule_checksum') OR (version = 27 AND checksum <> :'channel_approval_checksum') OR (version = 28 AND checksum <> :'channel_turn_link_checksum') OR (version = 29 AND checksum <> :'channel_targets_checksum') OR (version = 30 AND checksum <> :'channel_media_checksum') OR (version = 31 AND checksum <> :'channel_fence_checksum') OR (version = 32 AND checksum <> :'channel_ops_checksum') OR (version = 33 AND checksum <> :'channel_units_checksum') OR (version = 34 AND checksum <> :'whatsapp_window_checksum') OR (version = 35 AND checksum <> :'whatsapp_retention_checksum') OR (version = 36 AND checksum <> :'teams_route_checksum') OR (version = 37 AND checksum <> :'teams_receipt_checksum') OR (version = 38 AND checksum <> :'control_console_checksum') OR (version = 39 AND checksum <> :'control_provision_checksum') OR (version = 40 AND checksum <> :'control_quota_checksum') OR (version = 41 AND checksum <> :'deployment_requests_checksum') OR (version = 42 AND checksum <> :'public_trial_checksum') OR (version = 43 AND checksum <> :'trial_model_credit_checksum') OR (version = 44 AND checksum <> :'browser_session_checksum') OR (version = 45 AND checksum <> :'direct_sources_checksum') OR (version = 46 AND checksum <> :'restricted_files_checksum') OR (version = 47 AND checksum <> :'knowledge_history_checksum') OR (version = 48 AND checksum <> :'knowledge_gaps_checksum') OR (version = 49 AND checksum <> :'gap_authors_checksum') OR (version = 50 AND checksum <> :'large_files_checksum') OR (version = 51 AND checksum <> :'short_vectors_checksum') OR (version = 52 AND checksum <> :'local_ai_checksum') OR (version = 53 AND checksum <> :'source_releases_checksum') OR (version = 54 AND checksum <> :'backups_checksum') OR (version = 55 AND checksum <> :'backup_schedule_checksum') OR (version = 56 AND checksum <> :'recovery_checksum') OR (version = 57 AND checksum <> :'restore_checksum') OR (version = 58 AND checksum <> :'billing_checksum') OR (version = 59 AND checksum <> :'late_payment_checksum')
 ) AS incompatible \gset
 \if :incompatible
   DO $$ BEGIN RAISE EXCEPTION 'Unsupported migration version or checksum'; END $$;
@@ -315,5 +315,53 @@ SELECT EXISTS (SELECT FROM km.migrations WHERE version=51) AS short_vectors_appl
 \else
   \ir v51-up.sql
   INSERT INTO km.migrations VALUES (51, :'short_vectors_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=52) AS local_ai_applied \gset
+\if :local_ai_applied
+\else
+  \ir v52-up.sql
+  INSERT INTO km.migrations VALUES (52, :'local_ai_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=53) AS source_releases_applied \gset
+\if :source_releases_applied
+\else
+  \ir v53-up.sql
+  INSERT INTO km.migrations VALUES (53, :'source_releases_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=54) AS backups_applied \gset
+\if :backups_applied
+\else
+  \ir v54-up.sql
+  INSERT INTO km.migrations VALUES (54, :'backups_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=55) AS backup_schedule_applied \gset
+\if :backup_schedule_applied
+\else
+  \ir v55-up.sql
+  INSERT INTO km.migrations VALUES (55, :'backup_schedule_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=56) AS recovery_applied \gset
+\if :recovery_applied
+\else
+  \ir v56-up.sql
+  INSERT INTO km.migrations VALUES (56, :'recovery_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=57) AS restore_applied \gset
+\if :restore_applied
+\else
+  \ir v57-up.sql
+  INSERT INTO km.migrations VALUES (57, :'restore_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=58) AS billing_applied \gset
+\if :billing_applied
+\else
+  \ir v58-up.sql
+  INSERT INTO km.migrations VALUES (58, :'billing_checksum');
+\endif
+SELECT EXISTS (SELECT FROM km.migrations WHERE version=59) AS late_payment_applied \gset
+\if :late_payment_applied
+\else
+  \ir v59-up.sql
+  INSERT INTO km.migrations VALUES (59, :'late_payment_checksum');
 \endif
 COMMIT;

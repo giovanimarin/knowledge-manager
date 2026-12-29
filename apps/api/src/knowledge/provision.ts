@@ -1,144 +1,71 @@
-// Run by scripts/local.sh after the operator lists an organization.
-// Prepares semantic search and the local answer model without manual steps.
-import { randomUUID } from "node:crypto";
-import { Dependencies, sql, type TenantTransaction } from "@km/foundation";
-import { IdentityError } from "../identity/security.js";
-import { audit, changeEpoch } from "../identity/sessions.js";
-import { datasetVersion, runEvaluation } from "./evaluation.js";
-import { generateSelection, modelEvidenceMode } from "./model.js";
-import { modelDefaults, type ModelProfile } from "./remote-model.js";
-import { modelAllowed } from "./rollout.js";
+// Emergency path of make ai-enable and make ai-disable. It records the same
+// request as the screen and follows it until the end.
+import { setTimeout as pause } from "node:timers/promises";
+import { Dependencies, sql } from "@km/foundation";
+import { localModels } from "./local-ai.js";
 
-export const localSettings = {
-  ...modelDefaults,
-  maxOutputTokens: 512,
-  maxContextBytes: 16384,
-  timeoutMs: 120000,
+const problems: Record<string, string> = {
+  stopped: "O Ollama desta máquina não respondeu. Inicie-o e repita.",
+  disconnected: "A ponte com o Ollama está parada. Execute make start.",
+  missing: "O modelo de respostas ou o de busca não está nesta máquina.",
+  retired: "A administração da empresa desativou este modelo.",
+  changed: "A administração da empresa trocou o modelo durante a preparação.",
+  refused: "O modelo não respondeu ao teste.",
+  evaluation: "O modelo não passou na avaliação e não foi ativado.",
+};
+type State = {
+  tenant_id: string;
+  model: string;
+  state: string;
+  problem: string | null;
 };
 
-async function enableSearch(
-  tx: TenantTransaction,
-  tenant: string,
-  model: string,
-  dimension: number,
-) {
-  await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
-    tx,
-  );
-  const { rows } = await sql`select 1 from km.ingest_profiles
-    where model=${model} and dimension=${dimension} and state in ('active','building')`.execute(
-    tx,
-  );
-  if (rows.length) return;
-  await sql`update km.ingest_profiles set state='retired' where state='building'`.execute(
-    tx,
-  );
-  await sql`insert into km.ingest_profiles(tenant_id,version,model,dimension)
-    select ${tenant},coalesce(max(version),0)+1,${model},${dimension} from km.ingest_profiles`.execute(
-    tx,
-  );
-  await audit(tx, tenant, null, "ingestion.profile.local-ai");
-}
-
-async function enableAnswers(
-  tx: TenantTransaction,
-  tenant: string,
-  model: string,
-  explicit: boolean,
-) {
-  const reviewed = await sql<{ state: string }>`
-    select p.state from km.knowledge_model_profiles p join km.knowledge_evaluation_runs e
-      on (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
-    where p.provider='ollama' and p.model=${model} and p.scope='tenant'
-      and e.dataset_version=${datasetVersion} and e.approved_at is not null
-      and e.metrics->>'evidenceMode'=${modelEvidenceMode}`.execute(tx);
-  if (reviewed.rows.some(({ state }) => state === "active"))
-    return console.log("Respostas: " + model + " já está ativo");
-  // An administrator who retired the model keeps that decision across restarts.
-  if (reviewed.rows.length && !explicit)
-    return console.log("Respostas: modelo desativado pela administração");
-  const profile: ModelProfile = {
-    id: randomUUID(),
-    model,
-    provider: "ollama",
-    endpoint_alias: null,
-    credential_ciphertext: null,
-    settings: localSettings,
-  };
-  const budget = async () => {};
-  const probe = await generateSelection(
-    tenant,
-    profile,
-    "Pergunta sem nenhum trecho disponível.",
-    [],
-    null,
-    { reserveBudget: budget },
-  );
-  if (probe.disposition !== "abstained") throw new IdentityError(409);
-  await sql`insert into km.knowledge_model_profiles(tenant_id,id,model,provider,settings,state)
-    values(${tenant},${profile.id},${model},'ollama',${JSON.stringify(localSettings)}::jsonb,'validated')`.execute(
-    tx,
-  );
-  const run = await runEvaluation({ tx, tenant }, profile, budget);
-  console.log("Avaliação do modelo: " + JSON.stringify(run.metrics));
-  if (!run.metrics.passed) {
-    process.exitCode = 3;
-    return console.error("O modelo não passou na avaliação e não foi ativado");
-  }
-  await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
-    tx,
-  );
-  await sql`update km.knowledge_evaluation_runs set approved_at=now() where id=${run.id}`.execute(
-    tx,
-  );
-  await sql`update km.knowledge_model_profiles set state='retired'
-    where state='active' and scope='tenant' and scope_key=''`.execute(tx);
-  await sql`update km.knowledge_model_profiles set state='active' where id=${profile.id}`.execute(
-    tx,
-  );
-  await changeEpoch(tx, tenant);
-  await audit(tx, tenant, null, "knowledge.local-ai.enabled", "success");
-  console.log("Respostas: " + model + " ativo");
-}
-
-async function disable(tx: TenantTransaction, tenant: string) {
-  await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
-    tx,
-  );
-  await sql`update km.knowledge_model_profiles set state='retired'
-    where provider='ollama' and state='active'`.execute(tx);
-  // Search returns to the built-in index once every page is processed again.
-  const retired = await sql`update km.ingest_profiles set state='retired'
-    where state in ('active','building') returning version`.execute(tx);
-  if (retired.rows.length)
-    await sql`insert into km.ingest_jobs(tenant_id,id,page_id,publication_id,kind)
-      select tenant_id,gen_random_uuid(),page_id,publication_id,'reprocess' from km.ingest_generations`.execute(
-      tx,
-    );
-  await changeEpoch(tx, tenant);
-  await audit(tx, tenant, null, "knowledge.local-ai.disabled", "success");
-}
-
-const [action, tenant = "", model = "", embedding = "", dimension = ""] =
-  process.argv.slice(2);
+const [action, tenant = "", chosen = ""] = process.argv.slice(2);
 const dependencies = new Dependencies();
+const overview = async () =>
+  (
+    await sql<State>`select * from km.control_local_ai_overview()`.execute(
+      dependencies.database,
+    )
+  ).rows;
+const request = async (enabled: boolean, model: string | null) => {
+  const { rows } = await sql<{ request: string | null }>`
+    select km.control_local_ai(${tenant}::uuid,${enabled},${model}) request`.execute(
+    dependencies.database,
+  );
+  if (enabled && !rows[0]?.request)
+    throw new Error("Organização ativa não encontrada ou modelo inválido");
+};
 try {
-  if (action === "disable")
-    await dependencies.inTenant(tenant, (tx) => disable(tx, tenant));
-  else if (action === "enable" || action === "start") {
-    if (!modelAllowed(tenant)) throw new IdentityError(409);
-    // Recorded on its own, whatever the evaluation decides afterwards.
-    if (action === "enable")
-      await dependencies.inTenant(tenant, (tx) =>
-        audit(tx, tenant, null, "knowledge.local-ai.released", "success"),
+  if (action === "status") {
+    const { state, models } = await localModels();
+    console.log(
+      state === "ready"
+        ? "Ollama: respondendo. Modelos autorizados: " + models.join(", ")
+        : problems[state],
+    );
+    for (const row of await overview())
+      console.log(
+        `${row.tenant_id}: ${row.state}, ${row.model}${row.problem ? ". " + (problems[row.problem] ?? "Falha inesperada.") : ""}`,
       );
-    await dependencies.inTenant(tenant, (tx) =>
-      enableSearch(tx, tenant, embedding, Number(dimension)),
-    );
-    await dependencies.inTenant(tenant, (tx) =>
-      enableAnswers(tx, tenant, model, action === "enable"),
-    );
+  } else if (action === "disable") {
+    await request(false, null);
+    console.log("IA local desligada para " + tenant);
+  } else if (action === "enable") {
+    await request(true, chosen);
+    for (let shown = ""; ;) {
+      const row = (await overview()).find((one) => one.tenant_id === tenant);
+      if (!row || row.state === "off") throw new Error("Pedido cancelado");
+      if (row.state !== shown) console.log("IA local: " + (shown = row.state));
+      if (row.state === "on") break;
+      if (row.state === "error")
+        throw new Error(problems[row.problem ?? ""] ?? "Falha inesperada");
+      await pause(1000);
+    }
   } else throw new Error("Unknown operation");
+} catch (error) {
+  console.error((error as Error).message);
+  process.exitCode = 1;
 } finally {
   await dependencies.close();
 }

@@ -5,12 +5,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { answering } from "../tests/answering.mjs";
 
 const [set = "measurement", model = "qwen3.5:4b"] = process.argv.slice(2);
 const tenant = randomUUID();
 const socket = process.env.KM_AI_RUN_DIR + "/ollama.sock";
 Object.assign(process.env, {
-  KM_AI_LOCAL_TENANTS: tenant,
   KM_RAG_MODEL_SOCKET: socket,
   KM_INGEST_EMBED_SOCKET: socket,
   KM_INGEST_EMBED_MODEL: "bge-m3",
@@ -24,7 +24,9 @@ const pairs = JSON.parse(
   readFileSync("tests/fixtures/similar-questions.json", "utf8"),
 )[set];
 assert.ok(pairs, "Unknown set " + set);
-const embedding = selectEmbedding(
+const tx = answering(() => [{ enabled: true }]);
+const embedding = await selectEmbedding(
+  tx,
   { version: 1, model: "bge-m3", dimension: 1024 },
   tenant,
 );
@@ -41,7 +43,7 @@ for (const [existing, asked, expected] of pairs) {
     similarity >= close &&
     (
       await sameQuestion(
-        tenant,
+        { tx, tenant },
         { provider: "ollama", model, settings: {} },
         asked,
         existing,

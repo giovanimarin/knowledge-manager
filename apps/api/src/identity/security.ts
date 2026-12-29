@@ -26,6 +26,22 @@ export class IdentityError extends Error {
       | "already_replaced"
       | "another_approver"
       | "storage_full"
+      | "backup_key_missing"
+      | "backup_key_different"
+      | "backup_schedule"
+      | "recovery_busy"
+      | "backup_gone"
+      | "restore_refused"
+      | "plan_refused"
+      | "ai_paused"
+      | "read_only"
+      | "clock_refused"
+      | "late_payment"
+      | "invoice_refused"
+      | "payment_refused"
+      | "private_resource"
+      | "local_ai_stopped"
+      | "local_ai_disconnected"
       | "out_of_order",
   ) {
     super(problem[status]);

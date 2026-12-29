@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { sql, type RawBuilder } from "kysely";
-import { listedTenants } from "./tenant-list.js";
+import type { TenantTransaction } from "./index.js";
 // Synthetic integration is enabled only by the disposable smoke deployment.
 const fixtureProviders = new Set([
   "github",
@@ -55,17 +55,31 @@ export function enabledConnectorProviders() {
   return [...fixtureProviders].filter((provider) => connectorEnabled(provider));
 }
 
-// Read-only connections approved by the owner on 2026-12-28, for the
-// organizations the operator lists. Files sent by people need no connection.
-export const listedSourceTenants = listedTenants(process.env.KM_SOURCE_TENANTS);
+// Read-only connections approved by the owner on 2026-12-28. The operator
+// releases each one for each organization, and every query reads it again.
 export const connectedProviders = ["github", "gcs", "drive"] as const;
 export type ConnectedProvider = (typeof connectedProviders)[number];
 
-export const directProviders = (
+// Files sent by people need no connection. "source" is the alias of a row of
+// km.ingest_sources.
+export const releasedSource = (source: "s" | "source") => {
+  const row = sql.raw(source);
+  return sql`(${row}.provider='upload' or exists(select from km.source_releases released
+    where released.tenant_id=${row}.tenant_id and released.provider=${row}.provider and released.enabled))`;
+};
+
+export async function releasedProviders(
+  tx: TenantTransaction,
   tenant: string,
-  listed: ReadonlySet<string> = listedSourceTenants,
-): string[] =>
-  listed.has(tenant) ? ["upload", ...connectedProviders] : ["upload"];
+): Promise<ConnectedProvider[]> {
+  const { rows } = await sql<{ provider: string }>`
+    select provider from km.source_releases where tenant_id=${tenant} and enabled`.execute(
+    tx,
+  );
+  return connectedProviders.filter((name) =>
+    rows.some(({ provider }) => provider === name),
+  );
+}
 
 export function unhomologatedLineage(
   tenant: string,
@@ -87,7 +101,7 @@ export function unhomologatedLineage(
     left join km.ingest_sources source on (source.tenant_id,source.id)=(origin.tenant_id,origin.source_id)
     where source.id is null or source.revoked_at is not null
       or (source.direct and (source.access_state<>'ok'
-        or not (source.provider=any(${directProviders(tenant)}::text[]))))
+        or not ${releasedSource("source")}))
       or (not source.direct
         and not (coalesce(source.provider,'crawler')=any(${enabledConnectorProviders()}::text[])))
   )`;

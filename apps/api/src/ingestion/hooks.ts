@@ -187,7 +187,7 @@ export async function acceptHook(
       credential_version: number;
       webhook_secret: string | null;
     }>`select s.provider,s.credential_version,s.webhook_secret from km.ingest_sources s
-    join km.organizations o on o.tenant_id=s.tenant_id and o.state='active'
+    join km.organizations o on o.tenant_id=s.tenant_id and o.state='active' and o.billing_stage<>'read_only'
     join km.wiki_spaces w on (w.tenant_id,w.id)=(s.tenant_id,s.space_id) and w.deleted_batch is null
     where s.id=${source} and s.revoked_at is null for share of s`.execute(tx)
   ).rows[0];

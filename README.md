@@ -60,12 +60,32 @@ Após a atualização, entre usando o usuário e o MFA existentes.
 
 ## Backup e recuperação
 
-`make backup` pausa a escrita pelos serviços da aplicação enquanto exporta
-PostgreSQL e objetos e verifica o manifesto SHA-256. Guarde o diretório do
-backup e a configuração original em armazenamento privado. Para ensaiar uma
-recuperação, use outro projeto Compose, outra porta e uma cópia privada do
-arquivo original. Configure os caminhos para eventuais serviços auxiliares
-antes do ensaio.
+Em **Plataforma**, na seção **Backups**, o operador cria a chave de
+recuperação e usa **Fazer backup agora**. O sistema continua em uso. Cada
+backup é um arquivo cifrado, relido por inteiro antes de aparecer na lista. A
+tela mostra a pasta desta máquina onde ele fica. Guarde a chave e uma cópia do
+arquivo fora desta máquina: sem a chave, o backup não abre.
+
+`make backup` faz o mesmo pelo terminal e aparece na mesma lista.
+`make backup DIR=<pasta>` é o formato usado antes de `make upgrade`: pausa a
+escrita, exporta PostgreSQL e objetos sem cifrar e verifica o manifesto
+SHA-256. Guarde essa pasta em armazenamento privado.
+
+Para recuperar, use outro projeto Compose, outra porta e um destino vazio.
+Com um arquivo da tela, bastam o arquivo e a chave salva em um arquivo de
+texto:
+
+```bash
+export COMPOSE_PROJECT_NAME=km-recuperacao
+export KM_WEB_PORT=3300
+export KM_ENV_FILE=/caminho/privado/recuperacao.env
+export KM_AI_DIR=/caminho/privado/recuperacao
+make restore FILE=/caminho/privado/copia.kmbackup KEY=/caminho/privado/chave.txt
+make diagnose
+```
+
+Com uma pasta de `make backup DIR=`, use uma cópia privada do arquivo de
+ambiente original:
 
 ```bash
 export COMPOSE_PROJECT_NAME=km-recuperacao
@@ -75,29 +95,65 @@ make restore DIR=/caminho/privado/km-backups/instantaneo
 make diagnose
 ```
 
-O destino precisa estar vazio. A restauração conserva dados e credenciais
-históricas, suspende empresas e invalida sessões e credenciais de serviço.
-A reconciliação de identidade exige uma fonte autorizada das alterações
-posteriores ao backup. O procedimento atual permite recuperar e inspecionar
-os dados em isolamento. A reativação dessas empresas para retomar a operação
-é uma etapa pendente da política de recuperação.
+O destino precisa estar vazio. A restauração conserva dados e senhas, suspende
+todas as empresas e invalida sessões, convites e credenciais de serviço.
+
+### Se a máquina ou o banco se perder
+
+1. Instale o Docker e baixe este repositório na versão do backup ou em uma mais
+   nova. Separe o arquivo do backup e a chave de recuperação.
+2. Rode o `make restore` acima, em um projeto vazio, e depois `make diagnose`.
+3. Informe o operador em `KM_PLATFORM_OPERATORS`, no arquivo de ambiente novo,
+   como `empresa/pessoa`, e rode `make start`.
+4. Rode `make reactivate ORG=<id da empresa do operador>`. O operador entra com
+   a senha e o autenticador que tinha na data do backup.
+5. Em **Plataforma**, confira cada empresa e use **Reativar**. As pessoas entram
+   de novo e refazem a ligação com os canais.
+
+Pessoas e permissões voltam como estavam na data do backup. Quem saiu depois
+dela volta a constar: retire o acesso antes de reativar a empresa ou logo em
+seguida. O que foi apagado de vez depois do backup também volta neste caso,
+porque o registro da exclusão se perdeu com a máquina.
+
+### Voltar uma única empresa
+
+Em **Plataforma**, abra **Voltar uma empresa para a data de um backup**. A tela
+mostra o que será perdido e pede o nome da empresa. Antes da troca, o sistema
+guarda uma cópia de segurança, e **Desfazer** volta a ela. As outras empresas
+continuam trabalhando. A empresa escolhida fica fora do ar só durante a troca e
+volta sozinha ao estado em que estava. As pessoas entram de novo. Quem perdeu
+acesso depois do backup continua sem acesso, e o que foi apagado de vez não
+volta. Se algo falhar, a empresa fica como estava antes do pedido.
 
 ## Respostas escritas pela IA local
 
-A IA vem desligada. Para ligar em uma organização, com o Ollama em execução
-nesta máquina:
+A IA vem desligada. Baixe os modelos uma vez, com o Ollama em execução nesta
+máquina:
 
 ```bash
 ollama pull bge-m3
 ollama pull qwen3.5:4b
-make ai-enable ORG=ID_DA_ORGANIZACAO
-make ai-status
 ```
 
-Com uma única organização ativa, `ORG` é opcional. O comando prepara a busca
-por significado, avalia o modelo e só o ativa se ele passar. Perguntas e
-documentos não saem da máquina. `make ai-disable ORG=ID_DA_ORGANIZACAO`
-desliga. Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
+Depois, em **Plataforma**, o operador liga e desliga a IA de cada empresa e
+escolhe o modelo. A preparação e a avaliação correm em segundo plano, e fechar a
+página não as cancela. O modelo só responde se passar na avaliação. Ao trocar, o
+modelo anterior continua respondendo até o novo passar. Desligar vale a partir
+da próxima pergunta, e nenhum serviço reinicia. Um modelo que a administração
+da empresa desativou não volta por esta tela.
+
+Perguntas e documentos não saem da máquina. `make start` deixa pronta uma ponte
+que só aceita os modelos autorizados. O padrão é `qwen3.5:4b,qwen2.5:7b`. Para
+mudar, defina `KM_AI_MODELS`, separados por vírgula, e execute `make start`.
+Reserve 6 GB na placa de vídeo ou espere respostas mais lentas.
+
+Pelo terminal, em emergência, com o mesmo estado da tela:
+
+```bash
+make ai-enable ORG=ID_DA_ORGANIZACAO MODEL=qwen3.5:4b
+make ai-disable ORG=ID_DA_ORGANIZACAO
+make ai-status
+```
 
 ## Arquivos e fontes conectadas
 
@@ -105,15 +161,17 @@ Em **Conhecimento → Fontes → Adicionar conhecimento** há três caminhos: en
 
 **Antivírus.** `make setup` e `make start` instalam o ClamAV junto. Ele usa cerca de 1,3 GB de memória, não tem rede e recebe assinaturas novas por um serviço separado. Enquanto não estiver pronto, os arquivos aguardam. `KM_SCANNER=off` deixa de instalá-lo, e nenhum arquivo é aceito como disponível.
 
-**Fontes conectadas.** Ficam desligadas até o operador liberar uma organização:
+**Fontes conectadas.** Ficam desligadas até o operador ligar cada conector de cada empresa em **Plataforma**: GitHub, Google Cloud Storage e Google Drive, só leitura. A tela mostra a data da última leitura e o tipo de erro, sem nomes de arquivos. Desligar vale na próxima consulta e na próxima leitura: o conteúdo sai das respostas, mas não é apagado. Ao ligar de novo, ele volta depois que a origem confirma o acesso. Nenhum serviço reinicia.
+
+Pelo terminal, em emergência, com o mesmo estado da tela (sem `CONNECTOR`, vale para os três):
 
 ```sh
-make sources-enable ORG=ID_DA_ORGANIZACAO
+make sources-enable ORG=ID_DA_ORGANIZACAO CONNECTOR=github
+make sources-disable ORG=ID_DA_ORGANIZACAO CONNECTOR=github
 make sources-status
-make sources-disable ORG=ID_DA_ORGANIZACAO
 ```
 
-A liberação vale para GitHub, bucket do Google Cloud Storage e pasta do Google Drive, só leitura. A única saída para a internet é um serviço com endereços fixos. API e worker continuam sem acesso externo. Repositório privado exige uma chave só de leitura, colada na tela e guardada cifrada. Mudanças são conferidas a cada 15 minutos. Se quem conectou sai ou perde a permissão, a leitura para, e o conteúdo sai das respostas depois de 24 horas.
+A única saída para a internet é um serviço com endereços fixos, sempre pronto e usado só por conector ligado. API e worker continuam sem acesso externo. Repositório privado exige uma chave só de leitura, colada na tela e guardada cifrada. Mudanças são conferidas a cada 15 minutos. Se quem conectou sai ou perde a permissão, a leitura para, e o conteúdo sai das respostas depois de 24 horas.
 
 Para as transcrições do Google Meet, conecte a pasta do Drive onde ele as guarda. É preciso ativar a Google Drive API em um projeto do Google Cloud, criar uma conta de serviço sem papéis e compartilhar só essa pasta com o e-mail dela, como leitor.
 
@@ -213,12 +271,12 @@ console.log("Geração: " + result.eval_count + " tokens");
 
 `make setup`, `make upgrade` e `make start` usam a mesma sequência de dependências, banco, migrações, validação de objetos, serviços e diagnóstico. `make start` cria imagens ausentes e reusa as existentes. Use `make upgrade` para trocar deliberadamente a versão da aplicação preservando uma cópia recuperável. O fluxo conserva as configurações e permissões da instalação.
 
-| Categoria | Operações |
-| --- | --- |
-| Inicialização | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface. |
-| Rotinas do worker | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote. |
-| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação. |
-| Manutenção excepcional | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
+| Categoria                | Operações                                                                                                                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicialização            | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface.                                                                                                        |
+| Rotinas do worker        | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote.                                                                                                                |
+| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação.                                                                                                      |
+| Manutenção excepcional   | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
 
 Instalações antigas podem ter um administrador de identidade sem permissão de edição da Wiki. Abra Administração → Permissões para revisar os papéis e solicitar a concessão a alguém autorizado a delegar. Em instalações sem um delegador habilitado, o operador local deve autorizar explicitamente a recuperação auditada de acesso. A inicialização preserva essa divisão de responsabilidades.
 

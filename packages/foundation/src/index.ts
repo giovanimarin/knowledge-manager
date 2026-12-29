@@ -234,6 +234,27 @@ export function sendHealth(
 export { Queue, QueueEvents, Worker, UnrecoverableError } from "bullmq";
 
 export { sql };
+
+// For the maintenance service, whose work takes longer than a request. It reads
+// everything and writes only the state of its own work.
+export function maintenanceDatabase(
+  other: { host?: string; database?: string; user?: string } = {},
+) {
+  const pool = new Pool({
+    host: required("PGHOST"),
+    database: required("PGDATABASE"),
+    user: required("PGUSER"),
+    password: required("PGPASSWORD"),
+    connectionTimeoutMillis: 5000,
+    max: 4,
+    ...other,
+  });
+  pool.on("error", () => {});
+  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+}
+export type MaintenanceDatabase = ReturnType<typeof maintenanceDatabase>;
+export * from "./archive.js";
+export * from "./tenant-tables.js";
 export type TenantTransaction = import("kysely").Transaction<Database>;
 
 export { DelayedError } from "bullmq";
@@ -274,7 +295,8 @@ export function parseTenantProbe(data: unknown) {
 export {
   connectorEnabled,
   connectedProviders,
-  directProviders,
+  releasedProviders,
+  releasedSource,
   synthetic,
   unhomologatedLineage,
   type ConnectedProvider,
@@ -316,6 +338,8 @@ export {
   readObject,
   readPart,
   removeObject,
+  eraseRemoved,
+  storedObject,
 } from "./objects.js";
 export { recordStage, storageFull, type Stage } from "./source-progress.js";
 export { embed } from "./lexical-embedding.js";
@@ -325,10 +349,6 @@ export {
   selectEmbedding,
   type Profile,
 } from "./knowledge-profiles.js";
-export {
-  embeddingReleased,
-  listedAiTenants,
-  localAiTenants,
-} from "./local-ai.js";
+export { embeddingReleased, localAiReleased } from "./local-ai.js";
 export { googleAssertion, googleKey } from "./google-key.js";
 export { mayStillPublish, policyEffects } from "./policy-effects.js";

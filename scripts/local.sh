@@ -5,7 +5,8 @@ umask 077
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-knowledge-manager}"
 env_file="${KM_ENV_FILE:-.env}"
 
-# Local AI stays off until the operator lists an organization with make ai-enable.
+# Local AI stays off until the operator releases an organization. The decision is
+# in the database. This file only brings the list kept by earlier versions.
 ai_dir="${KM_AI_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/knowledge-manager/$COMPOSE_PROJECT_NAME}"
 ai_env="$ai_dir/ai.env"
 ai_tenants='' ai_model=''
@@ -16,23 +17,71 @@ fi
 ai_embedding=bge-m3
 ai_dimension=1024
 ai_default_model=qwen3.5:4b
+# The screen offers these models when the machine has them. The bridge refuses others.
+ai_models="${KM_AI_MODELS:-$(sed -n 's/^KM_AI_MODELS=//p' "$env_file" 2>/dev/null || true)}"
+ai_models="${ai_models:-$ai_default_model,qwen2.5:7b}"
+[[ -z "$ai_model" || ",$ai_models," == *",$ai_model,"* ]] || ai_models="$ai_model,$ai_models"
 
-# Connected sources stay off until the operator lists an organization with
-# make sources-enable. Only then does anything reach the internet to read them.
-sources_env="$ai_dir/sources.env"
-source_tenants=''
-if [[ -f "$sources_env" ]]; then
-  source_tenants="$(sed -n 's/^KM_SOURCE_TENANTS=//p' "$sources_env")"
-fi
+# The bridge is part of the installation. Tests bring their own model.
+ai_included() {
+  [[ -z "${KM_RAG_MODEL_SOCKET:-}${KM_INGEST_EMBED_SOCKET:-}${KM_INGEST_EMBED_URL:-}${COMPOSE_FILE:-}" && "${KM_AI_BRIDGE:-on}" != off ]] &&
+    ! grep -qE '^KM_(RAG_MODEL_SOCKET|INGEST_EMBED_SOCKET|INGEST_EMBED_URL)=.' "$env_file" 2>/dev/null
+}
 
 # The scanner is part of the installation. Tests bring their own.
 scanner_included() {
   [[ -z "${KM_CLAMD_SOCKET:-}${KM_SCAN_DIR:-}${COMPOSE_FILE:-}" && "${KM_SCANNER:-on}" != off ]]
 }
 
+# Other users stop at the private parent. Containers mount only the inner folder.
+ai_folder() {
+  mkdir -p "$ai_dir/run"
+  chmod 700 "$ai_dir"
+  chmod 711 "$ai_dir/run"
+}
+
+# The maintenance service is part of the installation. The folder of the backups
+# is outside the Docker volumes. Other users stop at its private parent.
+maintenance_dir="$ai_dir/maintenance"
+backup_dir="${KM_BACKUP_DIR:-$ai_dir/backups}"
+maintenance_included() { [[ -z "${COMPOSE_FILE:-}" ]]; }
+maintenance_folder() {
+  mkdir -p "$maintenance_dir/keys" "$backup_dir/files"
+  chmod 700 "$maintenance_dir" "$backup_dir"
+  chmod 755 "$maintenance_dir/keys"
+  chmod 777 "$backup_dir/files"
+  [[ -s "$maintenance_dir/password" ]] ||
+    node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))' > "$maintenance_dir/password"
+}
+# Reads everything to copy it and writes only the state of its own work.
+maintenance_role() {
+  maintenance_folder
+  { printf '\\set password %s\n' "$(cat "$maintenance_dir/password")"; cat <<'SQL'; } | db -q >/dev/null
+SELECT NOT EXISTS(SELECT FROM pg_roles WHERE rolname='km_maintenance') AS absent \gset
+\if :absent
+  CREATE ROLE km_maintenance;
+\endif
+ALTER ROLE km_maintenance LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'password';
+GRANT pg_read_all_data TO km_maintenance;
+GRANT CONNECT ON DATABASE km TO km_maintenance;
+SQL
+}
+# Opens the backups of this machine, so that they can be checked without asking
+# for the recovery key. It never enters the database nor a backup.
+maintenance_key() {
+  local key="$maintenance_dir/keys/backup.key"
+  [[ -s "$key" ]] && return 0
+  docker run --rm --network none "$COMPOSE_PROJECT_NAME-maintenance:0.1.0" age-keygen > "$key.new" 2>/dev/null
+  chmod 644 "$key.new"
+  mv "$key.new" "$key"
+}
+application=(web worker api)
+if maintenance_included; then application+=(maintenance); fi
+
 compose() {
-  if [[ -n "$ai_tenants" ]]; then
-    local -x KM_AI_LOCAL_TENANTS="$ai_tenants" KM_AI_SOCKET_DIR="$ai_dir/run"
+  if ai_included; then
+    ai_folder
+    local -x KM_AI_SOCKET_DIR="$ai_dir/run"
     local -x KM_RAG_MODEL_SOCKET=/km-ai/ollama.sock KM_INGEST_EMBED_SOCKET=/km-ai/ollama.sock
     local -x KM_INGEST_EMBED_MODEL="$ai_embedding" KM_INGEST_EMBED_DIMENSION="$ai_dimension"
   fi
@@ -41,10 +90,11 @@ compose() {
     files=(-f compose.yaml)
     if [[ -n "${KM_BUILD_CA:-}" ]]; then files+=(-f infra/compose.proxy.yaml); fi
     if scanner_included; then files+=(-f infra/compose.scanner.yaml); fi
-    if [[ -n "$source_tenants" ]]; then
-      local -x KM_SOURCE_TENANTS="$source_tenants"
-      files+=(-f infra/compose.sources.yaml)
-    fi
+    files+=(-f infra/compose.sources.yaml -f infra/compose.maintenance.yaml)
+    if [[ -n "${KM_BUILD_CA:-}" ]]; then files+=(-f infra/compose.maintenance-proxy.yaml); fi
+    maintenance_folder
+    local -x KM_MAINTENANCE_PASSWORD KM_BACKUP_FILES="$backup_dir/files" KM_MAINTENANCE_KEYS="$maintenance_dir/keys"
+    KM_MAINTENANCE_PASSWORD="$(cat "$maintenance_dir/password")"
   fi
   docker compose "${files[@]}" --env-file "$env_file" "$@"
 }
@@ -75,7 +125,7 @@ JS
 }
 
 migrate() {
-  local short_vectors_checksum large_files_checksum gap_authors_checksum knowledge_gaps_checksum knowledge_history_checksum restricted_files_checksum direct_sources_checksum browser_session_checksum trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
+  local late_payment_checksum billing_checksum restore_checksum recovery_checksum backup_schedule_checksum backups_checksum source_releases_checksum local_ai_checksum short_vectors_checksum large_files_checksum gap_authors_checksum knowledge_gaps_checksum knowledge_history_checksum restricted_files_checksum direct_sources_checksum browser_session_checksum trial_model_credit_checksum public_trial_checksum deployment_requests_checksum control_quota_checksum control_provision_checksum control_console_checksum teams_receipt_checksum teams_route_checksum whatsapp_retention_checksum whatsapp_window_checksum channel_units_checksum channel_ops_checksum channel_fence_checksum channel_media_checksum channel_targets_checksum channel_turn_link_checksum channel_approval_checksum notification_schedule_checksum channel_threads_checksum channel_delivery_checksum channels_checksum sso_emergency_checksum sso_checksum chat_export_checksum conversation_checksum knowledge_budget_checksum knowledge_provider_checksum knowledge_evidence_checksum knowledge_usage_checksum knowledge_config_checksum checksum identity_checksum worker_checksum wiki_checksum wiki_objects_checksum wiki_uploads_checksum editor_checksum ingest_checksum ingest_profiles_checksum ingest_sources_checksum ingest_credentials_checksum ingest_acl_checksum private_proof_checksum
   checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v1-up.sql")).digest("hex"))')"
   identity_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v2-up.sql")).digest("hex"))')"
   worker_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v3-up.sql")).digest("hex"))')"
@@ -127,7 +177,15 @@ migrate() {
   gap_authors_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v49-up.sql")).digest("hex"))')"
   large_files_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v50-up.sql")).digest("hex"))')"
   short_vectors_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v51-up.sql")).digest("hex"))')"
-  db -v "short_vectors_checksum=$short_vectors_checksum" -v "large_files_checksum=$large_files_checksum" -v "gap_authors_checksum=$gap_authors_checksum" -v "knowledge_gaps_checksum=$knowledge_gaps_checksum" -v "knowledge_history_checksum=$knowledge_history_checksum" -v "restricted_files_checksum=$restricted_files_checksum" -v "direct_sources_checksum=$direct_sources_checksum" -v "browser_session_checksum=$browser_session_checksum" -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
+  local_ai_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v52-up.sql")).digest("hex"))')"
+  source_releases_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v53-up.sql")).digest("hex"))')"
+  backups_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v54-up.sql")).digest("hex"))')"
+  backup_schedule_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v55-up.sql")).digest("hex"))')"
+  recovery_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v56-up.sql")).digest("hex"))')"
+  restore_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v57-up.sql")).digest("hex"))')"
+  billing_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v58-up.sql")).digest("hex"))')"
+  late_payment_checksum="$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync("infra/v59-up.sql")).digest("hex"))')"
+  db -v "late_payment_checksum=$late_payment_checksum" -v "billing_checksum=$billing_checksum" -v "restore_checksum=$restore_checksum" -v "recovery_checksum=$recovery_checksum" -v "backup_schedule_checksum=$backup_schedule_checksum" -v "backups_checksum=$backups_checksum" -v "source_releases_checksum=$source_releases_checksum" -v "local_ai_checksum=$local_ai_checksum" -v "short_vectors_checksum=$short_vectors_checksum" -v "large_files_checksum=$large_files_checksum" -v "gap_authors_checksum=$gap_authors_checksum" -v "knowledge_gaps_checksum=$knowledge_gaps_checksum" -v "knowledge_history_checksum=$knowledge_history_checksum" -v "restricted_files_checksum=$restricted_files_checksum" -v "direct_sources_checksum=$direct_sources_checksum" -v "browser_session_checksum=$browser_session_checksum" -v "trial_model_credit_checksum=$trial_model_credit_checksum" -v "public_trial_checksum=$public_trial_checksum" -v "deployment_requests_checksum=$deployment_requests_checksum" -v "control_quota_checksum=$control_quota_checksum" -v "control_provision_checksum=$control_provision_checksum" -v "control_console_checksum=$control_console_checksum" -v "teams_receipt_checksum=$teams_receipt_checksum" -v "teams_route_checksum=$teams_route_checksum" -v "whatsapp_retention_checksum=$whatsapp_retention_checksum" -v "whatsapp_window_checksum=$whatsapp_window_checksum" -v "channel_units_checksum=$channel_units_checksum" -v "channel_ops_checksum=$channel_ops_checksum" -v "channel_fence_checksum=$channel_fence_checksum" -v "channel_media_checksum=$channel_media_checksum" -v "channel_targets_checksum=$channel_targets_checksum" -v "channel_turn_link_checksum=$channel_turn_link_checksum" -v "channel_approval_checksum=$channel_approval_checksum" -v "notification_schedule_checksum=$notification_schedule_checksum" -v "channel_threads_checksum=$channel_threads_checksum" -v "channel_delivery_checksum=$channel_delivery_checksum" -v "channels_checksum=$channels_checksum" -v "sso_emergency_checksum=$sso_emergency_checksum" -v "sso_checksum=$sso_checksum" -v "chat_export_checksum=$chat_export_checksum" -v "conversation_checksum=$conversation_checksum" -v "knowledge_budget_checksum=$knowledge_budget_checksum" -v "knowledge_provider_checksum=$knowledge_provider_checksum" -v "knowledge_evidence_checksum=$knowledge_evidence_checksum" -v "knowledge_usage_checksum=$knowledge_usage_checksum" -v "knowledge_config_checksum=$knowledge_config_checksum" -v "private_proof_checksum=$private_proof_checksum" -v "ingest_acl_checksum=$ingest_acl_checksum" -v "ingest_credentials_checksum=$ingest_credentials_checksum" -v "ingest_sources_checksum=$ingest_sources_checksum" -v "ingest_profiles_checksum=$ingest_profiles_checksum" -v "ingest_checksum=$ingest_checksum" -v "editor_checksum=$editor_checksum" -v "wiki_uploads_checksum=$wiki_uploads_checksum" -v "wiki_objects_checksum=$wiki_objects_checksum" -v "wiki_checksum=$wiki_checksum" -v "worker_checksum=$worker_checksum" -v "checksum=$checksum" -v "identity_checksum=$identity_checksum" -f /km-infra/migrate.sql
 }
 
 verify_fixture() {
@@ -165,6 +223,11 @@ verify_identity_key() {
   }
 }
 
+build_images() {
+  compose build api web db
+  if maintenance_included; then compose build maintenance; fi
+}
+
 initialize() {
   local mode="$1" checkpoint expected
   echo 'Verificando dependências e configuração'
@@ -174,10 +237,11 @@ initialize() {
   verify_identity_key
 
   if [[ "$mode" != start ]] ||
-    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1; then
+    ! docker image inspect "$COMPOSE_PROJECT_NAME-runtime:0.1.0" "$COMPOSE_PROJECT_NAME-db:0.1.0" "$COMPOSE_PROJECT_NAME-web:0.1.0" >/dev/null 2>&1 ||
+    { maintenance_included && ! docker image inspect "$COMPOSE_PROJECT_NAME-maintenance:0.1.0" >/dev/null 2>&1; }; then
     echo 'Preparando imagens locais'
-    compose build api web db
-    compose stop web worker api
+    build_images
+    compose stop "${application[@]}"
   fi
 
   echo 'Iniciando PostgreSQL e Redis'
@@ -188,8 +252,9 @@ initialize() {
     checkpoint="$(db -Atq -c 'SELECT count(*) FROM km.migrations')"
   fi
   if [[ "$checkpoint" != "$expected" ]]; then
-    compose stop web worker api
+    compose stop "${application[@]}"
   fi
+  maintenance_role
   echo 'Verificando compatibilidade e migrações'
   if ! migrate >/dev/null; then
     echo 'Migração interrompida. Confira a mensagem do PostgreSQL e a versão instalada antes de repetir make start.' >&2
@@ -198,7 +263,8 @@ initialize() {
   storage verify-start
   resolve_access_context
 
-  if [[ -n "$ai_tenants" ]]; then
+  import_ai_release
+  if ai_included; then
     echo 'Iniciando a ponte com o Ollama desta máquina'
     ai_bridge_start || echo 'As respostas escritas ficam indisponíveis até corrigir o item acima.' >&2
   fi
@@ -207,36 +273,25 @@ initialize() {
     compose up -d --no-build scanner scanner-update ||
       echo 'O antivírus não iniciou. Arquivos enviados aguardam até ele voltar. Repita make start.' >&2
   fi
-  if [[ -n "$source_tenants" ]]; then
+  import_source_releases
+  if [[ -z "${COMPOSE_FILE:-}" ]]; then
+    # Always ready. Without a released organization, nothing passes through it.
     compose up -d --no-build sources ||
       echo 'A leitura das fontes conectadas não iniciou. Repita make start.' >&2
   fi
+  if maintenance_included; then
+    maintenance_key
+    compose up -d --no-build maintenance ||
+      echo 'O serviço de backup não iniciou. Repita make start.' >&2
+  fi
   echo 'Iniciando API, workers e interface'
   compose up -d --wait --no-build api worker web
-  if [[ -n "$ai_tenants" && -S "$ai_dir/run/ollama.sock" ]]; then
-    ai_provision start || echo 'A IA local não foi ativada. Execute make ai-status.' >&2
-  fi
   diagnose
 }
 
 setup() { initialize setup; }
 
 ollama_url="${KM_OLLAMA_URL:-http://127.0.0.1:11434}"
-
-ai_requirements() {
-  local model
-  curl --noproxy '*' -fsS --max-time 5 "$ollama_url/api/version" >/dev/null 2>&1 || {
-    echo "O Ollama desta máquina não respondeu em $ollama_url. Inicie o Ollama e repita." >&2
-    return 1
-  }
-  for model in "$ai_model" "$ai_embedding"; do
-    curl --noproxy '*' -fsS --max-time 5 "$ollama_url/api/show" \
-      -H 'Content-Type: application/json' -d "{\"model\":\"$model\"}" >/dev/null 2>&1 || {
-      echo "O modelo $model não está nesta máquina. Execute: ollama pull $model" >&2
-      return 1
-    }
-  done
-}
 
 ai_bridge_stop() {
   local pid
@@ -249,15 +304,11 @@ ai_bridge_stop() {
 }
 
 ai_bridge_start() {
-  ai_requirements
   ai_bridge_stop
-  mkdir -p "$ai_dir/run"
-  # Other users stop at the private parent. Containers mount only this folder.
-  chmod 700 "$ai_dir"
-  chmod 711 "$ai_dir/run"
+  ai_folder
   # The lock belongs to this command, not to the bridge that outlives it.
   KM_OLLAMA_URL="$ollama_url" setsid nohup node scripts/ollama-bridge.mjs \
-    "$ai_dir/run/ollama.sock" "$ai_model" "$ai_embedding" \
+    "$ai_dir/run/ollama.sock" "$ai_models" "$ai_embedding" \
     >>"$ai_dir/bridge.log" 2>&1 </dev/null 9>&- &
   echo $! > "$ai_dir/bridge.pid"
   for _ in {1..50}; do [[ -S "$ai_dir/run/ollama.sock" ]] && return 0; sleep .1; done
@@ -265,13 +316,31 @@ ai_bridge_start() {
   return 1
 }
 
-ai_provision() {
-  local organization
-  for organization in ${ai_tenants//,/ }; do
-    echo "Preparando busca por significado e respostas da organização $organization"
-    compose exec -T api node /app/api/dist/knowledge/provision.js \
-      "$1" "$organization" "$ai_model" "$ai_embedding" "$ai_dimension"
+# Runs once. From then on the database decides, whatever the old file says.
+import_ai_release() {
+  local entry list=''
+  for entry in ${ai_tenants//,/ }; do
+    [[ "$entry" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || {
+      # Such a list released nobody before either. It is not recorded as read.
+      echo 'A lista antiga da IA local tem um ID inválido e não foi importada. Ligue a IA de cada empresa na tela Plataforma.' >&2
+      return 0
+    }
+    list="${list:+$list,}$entry"
   done
+  db -q -v "list=$list" -v "model=${ai_model:-$ai_default_model}" <<'SQL'
+BEGIN;
+SELECT pg_advisory_xact_lock(71189001) AS locked \gset
+WITH first AS (
+  INSERT INTO km.installation_imports(name) VALUES ('local-ai') ON CONFLICT DO NOTHING RETURNING name
+)
+INSERT INTO km.local_ai(tenant_id,enabled,model,state)
+-- Each organization keeps the model that already answers for it.
+SELECT o.tenant_id,true,coalesce((SELECT p.model FROM km.knowledge_model_profiles p
+  WHERE p.tenant_id=o.tenant_id AND p.provider='ollama' AND p.state='active' AND p.scope='tenant' LIMIT 1),:'model'),'on' FROM km.organizations o, first
+WHERE o.tenant_id::text = ANY(string_to_array(:'list',',')) AND o.state<>'closed'
+ON CONFLICT DO NOTHING;
+COMMIT;
+SQL
 }
 
 ai_organization() {
@@ -281,93 +350,74 @@ ai_organization() {
     [[ -n "$organization" ]] || { echo 'Informe ORG=<ID da organização>' >&2; return 1; }
   fi
   [[ "$organization" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || { echo 'ID de organização inválido' >&2; return 1; }
-  known="$(db -Atc "SELECT count(*) FROM km.organizations WHERE tenant_id='$organization' AND state='active'")"
+  known="$(db -Atc "SELECT count(*) FROM km.organizations WHERE tenant_id='$organization' AND (state='active' OR (state='suspended' AND '${2:-}'='suspended'))")"
   [[ "$known" == 1 ]] || { echo 'Organização ativa não encontrada' >&2; return 1; }
   printf '%s' "$organization"
 }
 
-ai_save() {
-  mkdir -p "$ai_dir"
-  printf 'KM_AI_LOCAL_TENANTS=%s\nKM_AI_ANSWER_MODEL=%s\n' "$ai_tenants" "$ai_model" > "$ai_env"
-}
-
 ai_enable() {
-  local organization
+  local organization model="${2:-$ai_default_model}"
   organization="$(ai_organization "${1:-}")"
-  ai_model="${2:-${ai_model:-$ai_default_model}}"
-  [[ "$ai_model" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$ ]] || { echo 'Modelo inválido' >&2; return 1; }
-  ai_requirements
-  [[ ",$ai_tenants," == *",$organization,"* ]] || ai_tenants="${ai_tenants:+$ai_tenants,}$organization"
-  ai_save
-  ai_bridge_start
-  resolve_access_context
-  compose up -d --wait --no-build api worker web
-  ai_provision enable
+  [[ ",$ai_models," == *",$model,"* ]] || {
+    echo "Modelo não autorizado. Inclua-o em KM_AI_MODELS e execute make start." >&2
+    return 1
+  }
+  compose exec -T api node /app/api/dist/knowledge/provision.js enable "$organization" "$model"
 }
 
 ai_disable() {
-  local organization entry kept=''
-  [[ -n "$ai_tenants" ]] || { echo 'A IA local já está desligada'; return 0; }
-  organization="$(ai_organization "${1:-}")"
+  local organization
+  organization="$(ai_organization "${1:-}" suspended)"
   compose exec -T api node /app/api/dist/knowledge/provision.js disable "$organization"
-  for entry in ${ai_tenants//,/ }; do
-    [[ "$entry" == "$organization" ]] || kept="${kept:+$kept,}$entry"
-  done
-  ai_tenants="$kept"
-  ai_save
-  [[ -n "$ai_tenants" ]] || ai_bridge_stop
-  resolve_access_context
-  compose up -d --wait --no-build api worker web
-  echo "IA local desligada para $organization"
 }
 
 ai_status() {
-  if [[ -z "$ai_tenants" ]]; then echo 'IA local: desligada'; return 0; fi
-  echo "IA local: ligada para $ai_tenants"
-  echo "Modelo de respostas: $ai_model. Busca: $ai_embedding"
-  ai_requirements
-  [[ -S "$ai_dir/run/ollama.sock" ]] && kill -0 "$(cat "$ai_dir/bridge.pid")" 2>/dev/null || {
-    echo 'A ponte com o Ollama está parada. Execute make start.' >&2; return 1;
-  }
-  echo 'Ponte com o Ollama: ativa'
-  db -Atc "SELECT 'Busca por significado: '||tenant_id||' '||state FROM km.ingest_profiles WHERE state IN ('building','active')"
-  db -Atc "SELECT 'Respostas: '||tenant_id||' '||model FROM km.knowledge_model_profiles WHERE state='active'"
+  compose exec -T api node /app/api/dist/knowledge/provision.js status
 }
 
-sources_save() {
-  mkdir -p "$ai_dir"
-  printf 'KM_SOURCE_TENANTS=%s\n' "$source_tenants" > "$sources_env"
-}
-
-sources_enable() {
-  local organization
-  organization="$(ai_organization "${1:-}")"
-  [[ ",$source_tenants," == *",$organization,"* ]] || source_tenants="${source_tenants:+$source_tenants,}$organization"
-  sources_save
-  resolve_access_context
-  compose up -d --wait --no-build sources api worker web
-  echo "Fontes conectadas (GitHub, bucket e pasta do Google Drive, só leitura) liberadas para $organization"
-}
-
-sources_disable() {
-  local organization entry kept=''
-  [[ -n "$source_tenants" ]] || { echo 'As fontes conectadas já estão desligadas'; return 0; }
-  organization="$(ai_organization "${1:-}")"
-  for entry in ${source_tenants//,/ }; do
-    [[ "$entry" == "$organization" ]] || kept="${kept:+$kept,}$entry"
+# Runs once, as import_ai_release. Content already read stays available.
+import_source_releases() {
+  local entry list='' file="$ai_dir/sources.env"
+  if [[ -f "$file" ]]; then list="$(sed -n 's/^KM_SOURCE_TENANTS=//p' "$file")"; fi
+  for entry in ${list//,/ }; do
+    [[ "$entry" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || {
+      echo 'A lista antiga das fontes conectadas tem um ID inválido e não foi importada. Ligue os conectores de cada empresa na tela Plataforma.' >&2
+      return 0
+    }
   done
-  [[ -n "$kept" ]] || compose rm -sf sources
-  source_tenants="$kept"
-  sources_save
-  resolve_access_context
-  compose up -d --wait --no-build api worker web
-  echo "Fontes conectadas desligadas para $organization. O que veio delas deixa de aparecer nas respostas."
+  db -q -v "list=$list" <<'SQL'
+BEGIN;
+SELECT pg_advisory_xact_lock(71189001) AS locked \gset
+WITH first AS (
+  INSERT INTO km.installation_imports(name) VALUES ('sources') ON CONFLICT DO NOTHING RETURNING name
+)
+INSERT INTO km.source_releases(tenant_id,provider,enabled)
+SELECT o.tenant_id,p.provider,true FROM km.organizations o, first,
+  (VALUES ('github'),('gcs'),('drive')) p(provider)
+WHERE o.tenant_id::text = ANY(string_to_array(:'list',',')) AND o.state<>'closed'
+ON CONFLICT DO NOTHING;
+COMMIT;
+SQL
+}
+
+# Emergency use. The screen and these commands change the same state.
+sources_change() {
+  local organization connector changed
+  # A suspended organization can only have its connectors turned off.
+  organization="$(ai_organization "${2:-}" "$([[ "$1" == true ]] || echo suspended)")"
+  for connector in ${3:-github gcs drive}; do
+    [[ "$connector" =~ ^(github|gcs|drive)$ ]] || { echo 'Conector inválido. Use github, gcs ou drive.' >&2; return 1; }
+    changed="$(db -Atc "SELECT km.control_source_release('$organization','$connector',$1)")"
+    [[ -n "$changed" ]] || { echo 'Não foi possível mudar este conector' >&2; return 1; }
+    if [[ "$1" == true ]]; then echo "$connector: ligado para $organization"; else
+      echo "$connector: desligado para $organization. O que veio dele deixa de aparecer nas respostas."
+    fi
+  done
 }
 
 sources_status() {
-  if [[ -z "$source_tenants" ]]; then echo 'Fontes conectadas: desligadas'; else
-    echo "Fontes conectadas: ligadas para $source_tenants"
-  fi
+  db -Atc "SELECT tenant_id||': '||provider||CASE WHEN enabled THEN ' ligado' ELSE ' desligado' END||', '||connections||' conexões' FROM km.control_source_overview()"
+  compose ps --all sources
   if scanner_included; then compose ps --all scanner scanner-update; fi
 }
 
@@ -475,7 +525,30 @@ wiki_retention() {
   expired="$(db -Atq -f /km-infra/wiki-retention.sql)"
   printf '%s\n' "$expired" | storage prune
 }
+# Without DIR, the same backup as the screen, with the system in use.
+backup_now() {
+  local job row state='' stage last='' alive absent=0
+  job="$(db -Atc "SELECT km.control_backup_request('command')")"
+  [[ -n "$job" ]] || { echo 'Crie antes a chave de recuperação em Plataforma > Backups' >&2; return 1; }
+  while true; do
+    row="$(db -Atc "SELECT state||'|'||coalesce(stage,'')||'|'||coalesce(problem,'')||'|'||(SELECT coalesce(seen_at>now()-interval '60 seconds',false) FROM km.maintenance_settings) FROM km.maintenance_jobs WHERE id='$job'")"
+    IFS='|' read -r state stage problem alive <<< "$row"
+    [[ "$stage" == "$last" || -z "$stage" ]] || { echo "Etapa: $stage"; last="$stage"; }
+    case "$state" in
+      done) echo "Backup pronto e conferido: $backup_dir/files/$job.kmbackup"; return 0 ;;
+      failed) echo "O backup falhou: $problem" >&2; return 1 ;;
+    esac
+    # It may be starting. After that, waiting would only block make start.
+    if [[ "$alive" == true ]]; then absent=0; else absent=$((absent + 1)); fi
+    if ((absent > 30)); then
+      echo 'O serviço de backup não está respondendo. Execute make start: o pedido continua na fila.' >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
 backup() (
+  if [[ -z "${1:-}" ]]; then backup_now; return; fi
   local dir scratch started
   dir="$(snapshot_dir "${1:-}")"
   [[ ! -e "$dir" && ! -L "$dir" ]] || { echo 'O destino do backup deve ser novo' >&2; return 1; }
@@ -485,9 +558,9 @@ backup() (
   compose exec -T api node -e 'fetch("http://127.0.0.1:3000/readyz").then(r => { if (!r.ok) process.exit(1) })'
   scratch="$(mktemp -d "${dir}.partial.XXXXXX")"
   started="$(date +%s)"
-  trap 'rm -rf -- "$scratch"; compose up -d --no-build api worker web >/dev/null' EXIT
+  trap 'rm -rf -- "$scratch"; compose up -d --no-build "${application[@]}" >/dev/null' EXIT
   resolve_access_context
-  compose stop web worker api
+  compose stop "${application[@]}"
   verify_fixture
   compose exec -T db pg_dump -Fc -U km_bootstrap -d km > "$scratch/database.dump"
   db -Atc "SELECT tenant_id::text||'/'||id::text FROM km.wiki_attachments WHERE object_size IS NOT NULL UNION ALL SELECT tenant_id::text||'/'||id::text FROM km.knowledge_uploads" | storage reconcile
@@ -496,14 +569,38 @@ backup() (
   node scripts/manifest.mjs verify "$scratch"
   mv "$scratch" "$dir"
   trap - EXIT
-  compose up -d --wait --no-build api worker web
+  compose up -d --wait --no-build "${application[@]}"
   echo "Backup concluído em $(( $(date +%s) - started )) s"
 )
+
+# A backup made by the screen: one encrypted file with everything.
+restore_file() {
+  local identity
+  local unpack=(compose run --rm --no-deps -T)
+  identity="$("${unpack[@]}" -v "$1:/backup.kmbackup:ro" maintenance node worker/dist/maintenance/unpack.js /backup.kmbackup < "$2")" || return 1
+  [[ "$identity" =~ ^[^[:space:]\"\'\$#]+$ ]] || { echo 'O backup não trouxe a chave das credenciais guardadas' >&2; return 1; }
+  # The place is empty, so nothing depends on the key it had.
+  IDENTITY="$identity" node -e '
+    const { readFileSync, writeFileSync } = require("node:fs");
+    const [path] = process.argv.slice(1);
+    const rest = readFileSync(path, "utf8").split("\n").filter((line) => line && !line.startsWith("KM_IDENTITY_KEY="));
+    writeFileSync(path, [...rest, "KM_IDENTITY_KEY=" + process.env.IDENTITY, ""].join("\n"));
+  ' "$env_file" || return 1
+  "${unpack[@]}" maintenance cat /var/lib/km-maintenance/restore.dump |
+    compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km || return 1
+  "${unpack[@]}" maintenance rm /var/lib/km-maintenance/restore.dump /var/lib/km-maintenance/restoring
+}
 
 restore() {
   local dir started
   dir="$(snapshot_dir "${1:-}")"
   started="$(date +%s)"
+  local key=''
+  if [[ -f "$dir" ]]; then
+    key="$(snapshot_dir "${2:-}")" || { echo 'Informe KEY=<arquivo com a chave de recuperação>' >&2; return 1; }
+    [[ -s "$key" ]] || { echo 'O arquivo da chave de recuperação está vazio' >&2; return 1; }
+    maintenance_included || { echo 'Retire COMPOSE_FILE antes de recuperar este backup' >&2; return 1; }
+  fi
   prerequisites
   [[ "$COMPOSE_PROJECT_NAME" != knowledge-manager ]] || { echo 'Use um projeto Compose descartável e distinto' >&2; return 1; }
   initialize_env
@@ -514,28 +611,59 @@ restore() {
     echo 'A restauração requer um projeto descartável sem containers existentes' >&2
     return 1
   fi
-  compose build api web db
+  build_images
   compose up -d --wait --no-build db redis
   [[ "$(db -Atc "SELECT to_regnamespace('km') IS NULL")" == t ]] || {
     echo 'O banco de destino precisa estar vazio' >&2; return 1;
   }
   storage maintenance
-  node scripts/manifest.mjs verify "$dir"
-  storage restore < "$dir/storage.json"
-  compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km < "$dir/database.dump"
+  maintenance_role
+  if [[ -n "$key" ]]; then
+    restore_file "$dir" "$key" || {
+      # This place was empty. Nothing stays open, and another attempt can follow.
+      compose run --rm --no-deps -T maintenance node worker/dist/maintenance/unpack.js --clear ||
+        echo 'Não foi possível limpar a tentativa. Remova os volumes deste projeto de recuperação.' >&2
+      compose rm -sf >/dev/null
+      echo 'Nada foi restaurado. Corrija o problema e repita o comando.' >&2
+      return 1
+    }
+  else
+    node scripts/manifest.mjs verify "$dir"
+    storage restore < "$dir/storage.json"
+    compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km < "$dir/database.dump"
+  fi
   migrate
+  # That list is of the files of the other place.
+  db -q -c 'DELETE FROM km.backups; DELETE FROM km.maintenance_jobs'
   db -f /km-infra/restore-identity.sql
   verify_fixture
   storage complete-restore
   resolve_access_context
+  if maintenance_included; then
+    maintenance_key
+    compose up -d --no-build maintenance
+  fi
   compose up -d --wait --no-build api worker web
   echo "Restauração concluída em $(( $(date +%s) - started )) s"
+}
+
+# After a whole restore, every company is suspended, the operator's own too.
+# This opens the first one, and the operator reactivates the others on the screen.
+reactivate() {
+  local org="${1:-}" changed
+  [[ "$org" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || { echo 'Informe ORG=<id da empresa>' >&2; return 1; }
+  changed="$(db -At -c "SELECT km.control_lifecycle('$org','active',NULL)")"
+  # Late payment, only in test companies, is another reason and stays.
+  [[ "$changed" == t && "$(db -At -c "SELECT state FROM km.organizations WHERE tenant_id='$org'")" == active ]] || {
+    echo 'A empresa não foi reativada: ela não existe, já está ativa ou segue suspensa por falta de pagamento' >&2; return 1;
+  }
+  echo 'Empresa reativada. As pessoas entram de novo. Confira pessoas e acessos: valem os da data do backup.'
 }
 
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance|ai-enable|ai-disable|sources-enable|sources-disable)
+  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance|ai-enable|ai-disable|sources-enable|sources-disable|reactivate)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
     if command -v flock >/dev/null; then
@@ -560,8 +688,8 @@ case "$command" in
   ai-enable) ai_enable "$@" ;;
   ai-disable) ai_disable "$@" ;;
   ai-status) ai_status ;;
-  sources-enable) sources_enable "$@" ;;
-  sources-disable) sources_disable "$@" ;;
+  sources-enable) sources_change true "$@" ;;
+  sources-disable) sources_change false "$@" ;;
   sources-status) sources_status ;;
   status) compose ps --all ;;
   logs) compose logs --no-color "$@" ;;
@@ -571,5 +699,6 @@ case "$command" in
   wiki-retention) wiki_retention ;;
   editor-maintenance) db -f /km-infra/editor-maintenance.sql ;;
   restore) restore "$@" ;;
+  reactivate) reactivate "$@" ;;
   *) echo 'Operação desconhecida' >&2; exit 1 ;;
 esac

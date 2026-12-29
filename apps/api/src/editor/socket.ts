@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Dependencies } from "@km/foundation";
 import type { Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
+import { requestContext } from "../identity/request-context.js";
 import { Sessions } from "../identity/sessions.js";
 import { IdentityError, input, id, string } from "../identity/security.js";
 import { EditorStore } from "./store.js";
@@ -68,12 +69,15 @@ export function installCollaboration(
     const attempt = async <T>(
       operation: (store: EditorStore) => Promise<T>,
       touch = true,
+      changes = false,
     ) => {
       if (!token) throw new IdentityError(401);
-      return sessions.withActor(
-        "Bearer " + token,
-        (tx, tenant, actor) => operation(new EditorStore(tx, tenant, actor)),
-        touch,
+      return requestContext.run({ changes }, () =>
+        sessions.withActor(
+          "Bearer " + token,
+          (tx, tenant, actor) => operation(new EditorStore(tx, tenant, actor)),
+          touch,
+        ),
       );
     };
     const deny = (error: unknown) => {
@@ -172,8 +176,11 @@ export function installCollaboration(
             return;
           }
           if (packet.type === "update") {
-            const receipt = await attempt((store) =>
-              store.update(page, packet),
+            // A socket opened before the company could only read obeys it too.
+            const receipt = await attempt(
+              (store) => store.update(page, packet),
+              true,
+              true,
             );
             send({ type: "ack", ...receipt });
             await poll();

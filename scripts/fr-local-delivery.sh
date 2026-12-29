@@ -88,7 +88,9 @@ new_schema="$(db -c 'SELECT max(version) FROM km.migrations')"
 [[ "$new_schema" -gt "$old_schema" ]]
 sha256sum --status -c "$scratch/env.sha"
 diff -u "$scratch/volume-names" <(compose config --volumes | sort)
-diff -u "$scratch/volumes" <(docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort)
+# Every volume from before stays, and only these two are new.
+printf '%s\n' "${source_project}_maintenance" "${source_project}_rehearsal" >> "$scratch/volumes"
+diff -u <(sort "$scratch/volumes") <(docker volume ls -q --filter "label=com.docker.compose.project=$source_project" | sort)
 node scripts/fr-local-delivery.mjs verify "$scratch"
 printf '%s\n' "$(node -e 'console.log(require("node:crypto").randomBytes(24).toString("base64url"))')" |
   bash scripts/local.sh bootstrap "FR-01D Clean bootstrap" new@example.invalid "FR-01D" --workspace >/dev/null

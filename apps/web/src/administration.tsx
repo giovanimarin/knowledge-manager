@@ -4,7 +4,13 @@ import { EventTable, type AuditEvent } from "./event-table";
 import { Invitations } from "./invitations";
 import { abilityLabel, stateLabel } from "./labels";
 import { ServiceAdministration, type Client } from "./service-administration";
-import { useEffect, useState, type FormEvent } from "react";
+import { Recovery } from "./recovery";
+import { stageNames } from "./standing";
+import { PlatformBilling, type BillingOverview } from "./platform-billing";
+import { PlatformBackups } from "./platform-backups";
+import { ConnectorControl, useConnectors } from "./platform-connectors";
+import { LocalAiControl, useLocalAi } from "./platform-local-ai";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type Request = <T>(
   path: string,
@@ -18,6 +24,7 @@ type Company = {
   member_count: string;
   plan: string;
   onboarding_guide: boolean;
+  is_test: boolean;
 };
 type Member = {
   id: string;
@@ -60,17 +67,22 @@ const reason = (error: unknown) =>
 
 export function PlatformAdministration({ request }: { request: Request }) {
   const [page, setPage] = useState<Company[]>([]);
-  const [deploymentJobs, setDeploymentJobs] = useState<
-    { id: string; kind: string; state: string }[]
-  >([]);
-  const [deploymentKind, setDeploymentKind] = useState("migration");
-  const [deploymentKey, setDeploymentKey] = useState(() => crypto.randomUUID());
   const [platformEvents, setPlatformEvents] = useState<AuditEvent[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [invitation, setInvitation] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const localAi = useLocalAi(request);
+  const connectors = useConnectors(request);
+  const [billing, setBilling] = useState<BillingOverview>();
+  const refreshBilling = useCallback(
+    () => request<BillingOverview>("/platform/billing").then(setBilling),
+    [request],
+  );
+  useEffect(() => {
+    refreshBilling().catch((error) => setError(reason(error)));
+  }, [refreshBilling]);
   useEffect(() => {
     let current = true;
     void request<{ tenants: Company[]; next: string | null }>(
@@ -90,52 +102,6 @@ export function PlatformAdministration({ request }: { request: Request }) {
     };
   }, [request]);
 
-  async function refreshDeploymentJobs() {
-    setDeploymentJobs(await request("/platform/deployment-requests"));
-  }
-
-  async function submitDeployment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const deploymentId = String(fields.get("deploymentId"));
-    setBusy(true);
-    setError("");
-    try {
-      const common = {
-        requestId: deploymentKey,
-        tenantId: fields.get("tenantId"),
-      };
-      if (deploymentKind === "migration")
-        await request(
-          "/deployments/" + encodeURIComponent(deploymentId) + "/migrations",
-          "POST",
-          common,
-        );
-      else
-        await request("/restore-runs", "POST", {
-          ...common,
-          deploymentId,
-          artifactId: fields.get("artifactId"),
-        });
-      await refreshDeploymentJobs();
-      setDeploymentKey(crypto.randomUUID());
-    } catch (error) {
-      setError(reason(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function cancelDeployment(id: string) {
-    if (!window.confirm("Cancelar esta solicitação?")) return;
-    try {
-      await request("/platform/deployment-requests/" + id, "DELETE");
-      await refreshDeploymentJobs();
-    } catch (error) {
-      setError(reason(error));
-    }
-  }
-
   async function more() {
     if (!next) return;
     setBusy(true);
@@ -152,6 +118,23 @@ export function PlatformAdministration({ request }: { request: Request }) {
       setBusy(false);
     }
   }
+
+  // The step of a company may have changed its state.
+  const reload = useCallback(async () => {
+    const result = await request<{ tenants: Company[]; next: string | null }>(
+      "/platform/tenants",
+    );
+    const now = new Map(result.tenants.map((row) => [row.tenant_id, row]));
+    setPage((rows) => [
+      ...rows.map((row) => now.get(row.tenant_id) ?? row),
+      ...result.tenants.filter(
+        ({ tenant_id }) => !rows.some((row) => row.tenant_id === tenant_id),
+      ),
+    ]);
+  }, [request]);
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshBilling(), reload()]);
+  }, [refreshBilling, reload]);
 
   async function toggleGuide(company: Company) {
     const onboardingGuide = !company.onboarding_guide;
@@ -204,8 +187,12 @@ export function PlatformAdministration({ request }: { request: Request }) {
     }
   }
 
+  // Late payment suspends by itself, and only the payment takes that away.
+  const byOperator = (company: Company) =>
+    company.state !== "active" &&
+    (billing?.stages[company.tenant_id]?.manual ?? true);
   async function lifecycle(company: Company) {
-    const state = company.state === "active" ? "suspended" : "active";
+    const state = byOperator(company) ? "active" : "suspended";
     const verb = state === "suspended" ? "Suspender" : "Reativar";
     if (!window.confirm(verb + " " + company.name + "?")) return;
     setBusy(true);
@@ -216,11 +203,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         "PATCH",
         { state },
       );
-      setPage((rows) =>
-        rows.map((row) =>
-          row.tenant_id === company.tenant_id ? { ...row, state } : row,
-        ),
-      );
+      await reload();
+      await refreshBilling();
     } catch (error) {
       setError(reason(error));
     } finally {
@@ -266,6 +250,10 @@ export function PlatformAdministration({ request }: { request: Request }) {
           email: fields.get("email"),
           owner: fields.get("owner"),
           termsRevision: "v1",
+          test: fields.get("test") === "on",
+          ...(String(fields.get("plan")).startsWith("plan:")
+            ? { plan: String(fields.get("plan")).slice(5) }
+            : {}),
         },
       );
       const link = new URL("/", location.origin);
@@ -275,6 +263,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
       }).toString();
       setInvitation(link.href);
       setRequestId(crypto.randomUUID());
+      await refreshAll();
     } catch (error) {
       setError(reason(error));
     } finally {
@@ -296,66 +285,12 @@ export function PlatformAdministration({ request }: { request: Request }) {
         Consultar auditoria das minhas operações
       </button>
       {!!platformEvents.length && <EventTable events={platformEvents} />}
-      <details>
-        <summary>Avançado: implantação e restauração</summary>
-        <form onSubmit={(event) => void submitDeployment(event)}>
-          <label>
-            Operação
-            <select
-              value={deploymentKind}
-              onChange={(event) => setDeploymentKind(event.target.value)}
-            >
-              <option value="migration">Migração</option>
-              <option value="restore">Restauração</option>
-            </select>
-          </label>
-          <label>
-            Empresa
-            <select name="tenantId" required>
-              {page.map((company) => (
-                <option key={company.tenant_id} value={company.tenant_id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Identificador da implantação <input name="deploymentId" required />
-          </label>
-          {deploymentKind === "restore" && (
-            <label>
-              Identificador do backup <input name="artifactId" required />
-            </label>
-          )}
-          <button disabled={busy || !page.length}>Registrar solicitação</button>
-        </form>
-        <button
-          type="button"
-          onClick={() => {
-            void refreshDeploymentJobs().catch((error) =>
-              setError(reason(error)),
-            );
-          }}
-        >
-          Atualizar solicitações
-        </button>
-        <ul>
-          {deploymentJobs.map((job) => (
-            <li key={job.id}>
-              {job.kind === "migration" ? "Migração" : "Restauração"} ·{" "}
-              {stateLabel(job.state)}{" "}
-              {job.state === "requested" && (
-                <button
-                  type="button"
-                  onClick={() => void cancelDeployment(job.id)}
-                >
-                  Cancelar
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </details>
+      <PlatformBackups request={request} />
+      <PlatformBilling
+        request={request}
+        overview={billing}
+        refresh={refreshAll}
+      />
       <TaskDrawer title="Provisionar empresa">
         {error && <p role="alert">{error}</p>}
         <form onSubmit={(event) => void provision(event)}>
@@ -377,7 +312,16 @@ export function PlatformAdministration({ request }: { request: Request }) {
                   Avaliação gratuita, 14 dias, 10 pessoas, 1 GB e R$ 20
                 </option>
                 <option value="standard">Padrão</option>
+                {billing?.plans.map(({ id, name }) => (
+                  <option key={id} value={"plan:" + id}>
+                    {name} (preço de teste)
+                  </option>
+                ))}
               </select>
+            </label>
+            <label>
+              <input type="checkbox" name="test" /> Empresa de teste. Só ela
+              recebe faturas simuladas, e isto não muda depois.
             </label>
             <label>
               <input type="checkbox" required /> Registrar termos versão v1
@@ -393,6 +337,8 @@ export function PlatformAdministration({ request }: { request: Request }) {
         </label>
       )}
       {error && <p role="alert">{error}</p>}
+      {localAi.notice}
+      {connectors.problem && <p role="alert">{connectors.problem}</p>}
       <div className="km-table-scroll">
         <table className="km-data-table">
           <thead>
@@ -401,16 +347,44 @@ export function PlatformAdministration({ request }: { request: Request }) {
               <th scope="col">Pessoas ativas</th>
               <th scope="col">Plano</th>
               <th scope="col">Situação</th>
+              <th scope="col">IA local</th>
+              <th scope="col">Conectores</th>
               <th scope="col">Ações</th>
             </tr>
           </thead>
           <tbody>
             {page.map((company) => (
               <tr key={company.tenant_id}>
-                <td>{company.name}</td>
+                <td>
+                  {company.name}
+                  {company.is_test && (
+                    <>
+                      <br />
+                      <small className="km-test-mode">Empresa de teste</small>
+                    </>
+                  )}
+                </td>
                 <td>{company.member_count}</td>
                 <td>{stateLabel(company.plan)}</td>
-                <td>{stateLabel(company.state)}</td>
+                <td>
+                  {stateLabel(company.state)}
+                  {billing?.stages[company.tenant_id] &&
+                    billing.stages[company.tenant_id]!.stage !== "none" && (
+                      <>
+                        <br />
+                        <small>
+                          Falta de pagamento (teste):{" "}
+                          {stageNames[billing.stages[company.tenant_id]!.stage]}
+                        </small>
+                      </>
+                    )}
+                </td>
+                <td>
+                  <LocalAiControl company={company} control={localAi} />
+                </td>
+                <td>
+                  <ConnectorControl company={company} control={connectors} />
+                </td>
                 <td>
                   {company.state !== "closed" && (
                     <>
@@ -418,7 +392,7 @@ export function PlatformAdministration({ request }: { request: Request }) {
                         disabled={busy}
                         onClick={() => void lifecycle(company)}
                       >
-                        {company.state === "active" ? "Suspender" : "Reativar"}
+                        {byOperator(company) ? "Reativar" : "Suspender"}
                       </button>
                       {company.plan === "trial" && (
                         <button
@@ -1026,6 +1000,7 @@ export function CompanyAdministration({
           </form>
         )}
       </div>
+      {pane === "recovery" && <Recovery request={request} />}
       <div hidden={pane !== "audit"}>
         <button
           type="button"

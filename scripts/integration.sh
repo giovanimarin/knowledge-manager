@@ -235,7 +235,8 @@ node scripts/gaps-integration.mjs "$scratch/sources" docker compose --env-file "
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 node scripts/session-reading-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
-compose exec -T -e "KM_SOURCE_TENANTS=$sources_tenant" worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
+db -q -v "tenant=$sources_tenant" <<< "SELECT km.control_source_release(:'tenant','drive',true)"
+compose exec -T worker node --input-type=module - "$sources_tenant" "$sources_member" < scripts/sources-worker-integration.mjs
 # The next checks revoke access, so nothing granted here may remain.
 db -q -v "tenant=$sources_tenant" <<'SQL'
 DELETE FROM km.identity_grants WHERE tenant_id=:'tenant' AND role_id IN
@@ -289,6 +290,14 @@ node scripts/identity-integration.mjs restored "$scratch/identity"
 db -Atc 'TABLE km.migrations; SELECT * FROM km.fixture_objects ORDER BY tenant_id, id; SELECT id FROM km.probe_receipts ORDER BY id' > "$scratch/actual"
 diff -u "$scratch/expected" "$scratch/actual"
 echo "Checksum de migração, vínculos, objetos e recibos conferidos após restore"
+[[ "$(db -Atc "SELECT count(*) FROM km.organizations WHERE state='active'")" == 0 ]]
+back="$(db -Atc "SELECT tenant_id FROM km.organizations WHERE state='suspended' ORDER BY tenant_id LIMIT 1")"
+make reactivate ORG="$back"
+[[ "$(db -Atc "SELECT string_agg(tenant_id::text,',') FROM km.organizations WHERE state='active'")" == "$back" ]]
+[[ "$(db -Atc "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
+[[ "$(db -Atc "SELECT count(*) FROM km.channel_links WHERE revoked_at IS NULL")" == 0 ]]
+if make reactivate ORG="$back"; then echo 'Reativou uma empresa que já estava ativa' >&2; exit 1; fi
+echo "Só a empresa escolhida volta depois da recuperação inteira, sem sessões antigas"
 make smoke
 compose stop web worker api
 db -f /km-infra/v2-down.sql

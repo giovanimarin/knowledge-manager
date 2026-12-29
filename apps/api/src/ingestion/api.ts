@@ -25,7 +25,8 @@ export async function ingest(
       ).rows;
     if (method === "POST") {
       requireStepUp(store.actor.member);
-      if (!embeddingReleased(store.tenant)) throw new IdentityError(409);
+      if (!(await embeddingReleased(store.tx, store.tenant)))
+        throw new IdentityError(409);
       const model = string(body.model, 150);
       const dimension = body.dimension;
       if (

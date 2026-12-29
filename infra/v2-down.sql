@@ -1,6 +1,39 @@
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
+DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
+DROP TRIGGER IF EXISTS billing_changed ON km.billing_invoices;
+DROP FUNCTION IF EXISTS km.billing_changed(),km.billing_due(),km.control_billing_clock(uuid,integer),km.company_standing(),
+  km.control_billing_rules(integer,integer,integer,integer,integer),km.control_billing_standing(),km.billing_refresh(uuid),km.billing_steps();
+DROP TABLE IF EXISTS km.billing_rules,km.billing_clocks,km.company_holds;
+DROP FUNCTION IF EXISTS km.keep_billing_clock();
+DROP FUNCTION IF EXISTS km.company_plan(),km.control_billing(),km.control_plan(uuid,text,integer,bigint,integer,date),
+  km.control_subscribe(uuid,uuid,boolean),km.control_invoice(uuid,uuid,date),km.control_payment(uuid,uuid,uuid,text,text),
+  km.control_provision_as(text,uuid,text,uuid,text,text,text,text,text,text,text,boolean,uuid),
+  km.billing_usage(uuid),km.billing_today(uuid),km.billing_price(uuid,date);
+DROP TABLE IF EXISTS km.billing_payments,km.billing_invoices,km.billing_subscriptions,km.billing_prices,km.billing_plans;
+DROP FUNCTION IF EXISTS km.billing_guard();
+DROP TRIGGER IF EXISTS keep_test_mark ON km.organizations;
+DROP TRIGGER IF EXISTS mark_test_company ON km.organizations;
+DROP FUNCTION IF EXISTS km.keep_test_mark(),km.mark_test_company();
+DROP FUNCTION IF EXISTS km.control_restore_preview(uuid,uuid),km.control_restore_request(uuid,uuid,text,uuid),km.control_restores();
+DROP TRIGGER IF EXISTS forget_departed_access ON km.memberships;
+DROP FUNCTION IF EXISTS km.forget_departed_access();
+DROP TABLE IF EXISTS km.company_restores,km.departed_access;
+DROP SCHEMA IF EXISTS km_restore CASCADE;
+DROP TRIGGER IF EXISTS record_erasure ON km.knowledge_gap_questions;
+DROP TRIGGER IF EXISTS record_erasure ON km.wiki_pages;
+DROP TRIGGER IF EXISTS record_erasure ON km.wiki_spaces;
+DROP TRIGGER IF EXISTS record_erasure ON km.wiki_attachments;
+DROP FUNCTION IF EXISTS km.record_erasure(),km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid,uuid);
+DROP TABLE IF EXISTS km.recovery_items,km.recovery_catalogs,km.recovery_copies,km.private_resources;
+DROP FUNCTION IF EXISTS km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),km.maintenance_due(),km.next_backup(text,integer,time,text,timestamptz),km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text,uuid,uuid),km.use_backup_ticket(text),km.control_backup_alerts();
+ALTER TABLE IF EXISTS km.maintenance_jobs DROP COLUMN IF EXISTS backup_id;
+DROP TABLE IF EXISTS km.backup_downloads,km.backups,km.maintenance_jobs,km.maintenance_settings;
+DROP FUNCTION IF EXISTS km.control_source_release(uuid,text,boolean),km.control_source_overview();
+DROP TABLE IF EXISTS km.source_releases;
+DROP FUNCTION IF EXISTS km.control_local_ai(uuid,boolean,text),km.control_local_ai_overview(),km.local_ai_waiting();
+DROP TABLE IF EXISTS km.local_ai,km.installation_imports;
 DROP TABLE IF EXISTS km.ingest_progress,km.ingest_slices,km.ingest_readings,km.knowledge_uploads;
 DROP TABLE IF EXISTS km.knowledge_gap_questions,km.knowledge_gaps;
 DROP TABLE IF EXISTS km.knowledge_marks,km.knowledge_version_parts,km.knowledge_versions;
@@ -76,5 +109,5 @@ DROP TABLE km.deployment_identity, km.privacy_requests, km.identity_audit, km.id
   km.service_clients, km.identity_resources, km.identity_roles, km.identity_group_members,
   km.identity_group_edges, km.identity_groups, km.identity_limits, km.proofs,
   km.spent_refresh, km.session_families, km.memberships, km.organizations;
-DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51);
+DELETE FROM km.migrations WHERE version IN (2,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59);
 COMMIT;

@@ -32,6 +32,9 @@ const questions: Record<string, string> = {
   "gap-dismissed": "Uma pergunta que você enviou foi encerrada",
   "file-ready": "Um arquivo que você enviou já está disponível na base",
   "file-failed": "Um arquivo que você enviou não pôde ser preparado",
+  "backup-failed": "O backup falhou. Veja o motivo em Plataforma",
+  "backup-late":
+    "Não há backup novo no prazo da agenda. Veja a situação em Plataforma",
 };
 
 type Load = (path: string, method?: string) => Promise<unknown>;

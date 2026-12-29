@@ -1138,3 +1138,79 @@ Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo
 - `tests/large-files.spec.ts` no `km-dev`: nenhuma renovação antes nem depois do envio, várias durante, e o acesso final continua válido. O teste encurta o prazo na tela; a renovação no servidor é real.
 - **Não validado:** um envio real de mais de 10 minutos.
 - O `revisor-isolamento` não achou vazamento nem mistura entre organizações. Corrigido: ativar o autenticador esticava o prazo contado pela tela.
+
+## Fase 6 — tudo pela interface (29/12/2026)
+
+Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Nada desta fase foi instalado no `km-dev` ainda. As provas vêm de uma instalação descartável no CI (`scripts/interface-smoke.sh`, job `interface`).
+
+**IA e conectores por empresa (#41 e #42)**
+
+- A liberação fica no banco (migrações 52 e 53) e é consultada a cada uso. As listas antigas entram uma única vez, e cada empresa mantém o modelo que já respondia.
+- Um modelo que a administração da empresa retirou não volta sozinho, nem depois de uma atualização. A tela explica e pede outro modelo.
+- Um conector religado fica escondido até a origem confirmar. Também não volta se quem conectou saiu ou se o espaço passou a exigir aprovação.
+- Evidência: execução 52606661758. Ligar uma empresa não muda a outra; desligar vale para a resposta em andamento; Ollama parado aparece na tela com o resto no ar; GitHub não libera o Drive; `make` usa o mesmo estado.
+- Durante as mudanças, a outra empresa manteve navegação, chat e envio de arquivo, sem falhas e com ID e `StartedAt` dos contêineres iguais. Medianas entre as execuções: navegação de 71 a 157 ms, chat de 420 a 1.031 ms, envio de 27 a 58 ms.
+- **Não validado:** Ollama e modelos reais nesta versão da ponte, origens reais e a atualização de uma instalação com IA já ligada. O CI usa substitutos.
+
+**Backup com o sistema em uso (#43)**
+
+- Um serviço próprio (`maintenance`) faz a cópia do banco e dos arquivos do mesmo instante, sem parar nada, e confere cada arquivo antes de dizer "pronto". A tela só registra o pedido. A imagem dele não tem o servidor PostgreSQL, por causa de uma falha crítica sem correção em `libxml2`.
+- O arquivo é um só, cifrado com `age` para duas chaves: a da instalação e a de recuperação, que o operador guarda. O banco só tem a parte pública.
+- Excluir um arquivo durante a cópia vale na hora para todos. O serviço só o apaga do disco depois da cópia.
+- Evidência: execução 52616472624, com escrita, envio e exclusão durante três backups. Arquivo danificado, disco cheio, serviço morto e serviço parado têm resultado claro na tela. Restaurar em ambiente vazio confere banco e arquivos.
+- Medido na outra empresa, sem backup e durante os três: navegação 71 e 121 ms, busca 116 e 171 ms, chat 418 e 516 ms, envio 29 e 49 ms (medianas). Nenhuma falha, e os cinco contêineres ficaram iguais.
+- A atualização de instalação antiga passa a exigir que todos os volumes anteriores continuem e que só os do serviço de backup sejam novos. Este teste estava falhando desde o primeiro envio da #43.
+- **Não validado:** volume de dados real do `km-dev`, disco lento e restauração em outra máquina.
+
+**Agenda, cópias guardadas e download (#44)**
+
+- A agenda fica no banco e é lida a cada consulta do serviço de manutenção, por isso uma mudança vale sem reinício. Começa desligada.
+- Com a máquina parada por dias, um único backup é feito na volta. O aviso de backup atrasado tolera 25 horas na agenda diária e 169 na semanal.
+- A última cópia boa e as marcadas com "Manter" nunca são apagadas, nem depois de uma sequência de falhas.
+- Baixar exige confirmação recente e usa um endereço que serve uma vez só. Fica na auditoria.
+- Evidência: execução 52624360061, job `schedule`: agenda mudada pela tela cumprida na hora, dois processos com um só backup, arquivo baixado idêntico e tela em claro, escuro, 1440 e 390.
+- Medido na outra empresa durante tudo: navegação 74 ms, busca 115 ms, chat 406 ms, envio 28 ms (medianas), sem falha.
+- **Não validado:** agenda real por vários dias e arquivo grande baixado por rede lenta.
+
+**Conferir um backup e recuperar páginas e arquivos (#45)**
+
+- O teste abre a cópia em um banco separado e confere banco e arquivos. O sistema continua em uso.
+- O administrador da empresa vê só os itens da própria empresa que ele ainda administra. A cópia volta como rascunho, com as permissões de hoje. Na dúvida sobre quem podia ver, vai para "Recuperados do backup", que só ele vê.
+- O que foi apagado de vez depois do backup não volta. Repetir o pedido não duplica.
+- Conteúdo de conector fica de fora: ele volta pela própria origem.
+- Um texto igual ao do original aparece uma vez só na busca. A cópia publicada responde quando o original sai do ar.
+- Evidência: execução 52625593819, job `recovery`: backup testado em 2,1 s, cópia danificada apontada, cópia de versão anterior atualizada, isolamento entre duas empresas e recuperação pela tela.
+- Medido na outra empresa durante tudo: navegação 89 ms, busca 129 ms, chat 440 ms, envio 33 ms (medianas), sem falha.
+- **Não validado:** backup com o volume real do `km-dev`.
+
+**Voltar uma empresa inteira (#46)**
+
+- Tudo é preparado em separado com a empresa em uso. A troca é uma única transação, só com os dados da empresa escolhida. Se algo falhar, nada muda. Ao terminar, ela volta sozinha ao estado em que estava, e as pessoas entram de novo.
+- Antes da troca há uma cópia de segurança obrigatória. "Desfazer" volta a ela, e só a última fica guardada.
+- Quem perdeu acesso depois do backup continua sem acesso. Página cuja pasta protetora não existe mais não volta, e a tela diz quantas foram. Publicação retirada continua retirada. Conteúdo de conector fica como está hoje.
+- Mensagens e tarefas da fila daquela data não se repetem.
+- Uma tabela nova com dados de empresa que não esteja na lista faz o teste falhar (`packages/foundation/src/tenant-tables.ts`).
+- **Pausa medida:** a empresa esperou 81 ms na volta e 84 ms ao desfazer (execução 52624360061). Em outra execução, 161 e 95 ms. A tela estimava 2 s. A base do ensaio é pequena.
+- Medido na outra empresa durante tudo: navegação 85 ms, busca 119 ms, chat 422 ms, envio 29 ms (medianas), sem falha.
+- Recuperar a instalação inteira continua por comando, com roteiro no README. Todas as empresas voltam suspensas. `make reactivate ORG=` abre a do operador, e as demais ele reativa na tela. Provado no ensaio de instalação limpa (execução 52625312644).
+- O CI achou uma falha real: a migração 57 parava sobre um banco que já tinha o espaço de trabalho da volta. Corrigida.
+- **Não validado:** pausa com uma empresa grande.
+
+**Planos e cobrança em modo de teste (#47)**
+
+- Uma empresa nasce de teste, e a marca não muda. O banco recusa fatura, relógio e restrição para qualquer outra.
+- Os limites do plano são copiados quando a empresa entra nele. Editar o plano não muda quem já está. Um preço novo vale a partir de uma data e não altera fatura emitida.
+- Uma fatura por mês desde a entrada, nunca adiantada. O pagamento fica atrás de uma interface com respostas simuladas: aprovado, recusado e pendente. Nenhum dado de cartão é pedido.
+- O primeiro administrador de uma empresa nova recebe também o papel "Financeiro", para enxergar as próprias faturas.
+- Evidência: execução 52626962078, job `billing`: pedidos simultâneos e repetidos com uma fatura e um pagamento, empresas antigas com o mesmo plano e limites, cada empresa vendo só o que é dela e o percurso pela tela.
+
+**Falta de pagamento simulada (#48)**
+
+- O relógio simulado é da empresa e só anda para a frente. As etapas começam nos dias 1, 5, 10, 15 e 30 e podem ser mudadas na tela.
+- O motivo "atraso" é separado do motivo "operador". Pagar não reativa quem o operador suspendeu, e reativar não contorna o atraso.
+- Somente leitura recusa no servidor toda alteração, inclusive no editor já aberto, por conta de serviço, SSO, canal e tarefa em segundo plano. Continuam consulta, exportação, tela de cobrança, sair e retirar acessos.
+- Os administradores veem a data da próxima etapa, como pede a issue. Valores, só quem tem o papel "Financeiro". As demais pessoas veem um aviso simples.
+- Em somente leitura os conectores param de conferir a origem. Depois de 24 horas sem conferência, o conteúdo deles se esconde, para não mostrar o que já foi retirado lá. Ele volta após o pagamento, quando a origem confirma.
+- O `revisor-isolamento` não achou vazamento entre empresas. Corrigidos: entrada de pessoa nova por SSO e canal, aviso perdido, envio pela metade apagado, disputa de travas e retiradas de acesso que eram recusadas.
+- Evidência: execução 52626962078, job `late`: do vencimento à suspensão e de volta, na API e na tela, em 49 s, com nada apagado e tudo na auditoria. Outra empresa durante o ensaio da API: navegação 86 ms, busca 132 ms, chat 453 ms, envio 33 ms (medianas), sem falha.
+- **Não validado:** canais, SSO e conectores reais durante o atraso. O bloqueio deles foi conferido no código, sem ensaio de ponta a ponta.

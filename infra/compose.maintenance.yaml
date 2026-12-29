@@ -1,0 +1,86 @@
+# Makes and checks backups. It has no internet, no Docker socket and no port.
+services:
+  # Only to send the encrypted copy the operator downloads.
+  api:
+    environment:
+      KM_BACKUP_PATH: /km-backups
+    volumes:
+      - type: bind
+        source: ${KM_BACKUP_FILES:?Execute make start}
+        target: /km-backups
+        read_only: true
+  maintenance:
+    image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-maintenance:0.1.0
+    build:
+      context: .
+      target: maintenance
+    command: [node, worker/dist/maintenance/main.js]
+    environment:
+      PGHOST: db
+      PGDATABASE: km
+      PGUSER: km_maintenance
+      PGPASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+      STORAGE_PATH: /var/lib/km
+      # Without its own key, an old installation seals with this password.
+      KM_IDENTITY_KEY: ${KM_IDENTITY_KEY:-${KM_APP_PASSWORD:?Execute make start}}
+      KM_BACKUP_LOCATION: ${KM_BACKUP_FILES:?Execute make start}
+    volumes:
+      - storage:/var/lib/km
+      - maintenance:/var/lib/km-maintenance
+      - type: bind
+        source: ${KM_BACKUP_FILES:?Execute make start}
+        target: /km-backups
+      - type: bind
+        source: ${KM_MAINTENANCE_KEYS:?Execute make start}
+        target: /km-keys
+        read_only: true
+    networks: [default, rehearsal]
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      db:
+        condition: service_healthy
+      rehearsal:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          'process.exit(Date.now() - require("node:fs").statSync("/tmp/alive").mtimeMs < 45000 ? 0 : 1)',
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  # Where a backup is opened to be checked. Only the service above reaches it.
+  rehearsal:
+    image: ${COMPOSE_PROJECT_NAME:-knowledge-manager}-db:0.1.0
+    environment:
+      POSTGRES_DB: km
+      POSTGRES_USER: km_bootstrap
+      POSTGRES_PASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+      KM_APP_PASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
+    volumes:
+      - rehearsal:/var/lib/postgresql/data
+    networks: [rehearsal]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, km_bootstrap, -d, km]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+networks:
+  rehearsal:
+    internal: true
+
+volumes:
+  maintenance:
+  rehearsal:

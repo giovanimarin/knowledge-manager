@@ -144,7 +144,7 @@ export async function evaluateKnowledge(
   )
     throw new IdentityError(404);
 
-  if (!modelAllowed(store.tenant, configured.provider))
+  if (!(await modelAllowed(store, configured.provider)))
     throw new IdentityError(409);
   const result = await administeredModel(
     store,
@@ -215,7 +215,7 @@ export async function runEvaluation(
       generate: async (entries) => {
         modelCalls++;
         const selection = await generateSelection(
-          store.tenant,
+          store,
           configured,
           item.question,
           entries,
