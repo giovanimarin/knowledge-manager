@@ -1151,3 +1151,13 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - Evidência: execução 52606661758. Ligar uma empresa não muda a outra; desligar vale para a resposta em andamento; Ollama parado aparece na tela com o resto no ar; GitHub não libera o Drive; `make` usa o mesmo estado.
 - Durante as mudanças, a outra empresa manteve navegação, chat e envio de arquivo, sem falhas e com ID e `StartedAt` dos contêineres iguais. Medianas entre as execuções: navegação de 71 a 157 ms, chat de 420 a 1.031 ms, envio de 27 a 58 ms.
 - **Não validado:** Ollama e modelos reais nesta versão da ponte, origens reais e a atualização de uma instalação com IA já ligada. O CI usa substitutos.
+
+**Backup com o sistema em uso (#43)**
+
+- Um serviço próprio (`maintenance`) faz a cópia do banco e dos arquivos do mesmo instante, sem parar nada, e confere cada arquivo antes de dizer "pronto". A tela só registra o pedido. A imagem dele não tem o servidor PostgreSQL, por causa de uma falha crítica sem correção em `libxml2`.
+- O arquivo é um só, cifrado com `age` para duas chaves: a da instalação e a de recuperação, que o operador guarda. O banco só tem a parte pública.
+- Excluir um arquivo durante a cópia vale na hora para todos. O serviço só o apaga do disco depois da cópia.
+- Evidência: execução 52616472624, com escrita, envio e exclusão durante três backups. Arquivo danificado, disco cheio, serviço morto e serviço parado têm resultado claro na tela. Restaurar em ambiente vazio confere banco e arquivos.
+- Medido na outra empresa, sem backup e durante os três: navegação 71 e 121 ms, busca 116 e 171 ms, chat 418 e 516 ms, envio 29 e 49 ms (medianas). Nenhuma falha, e os cinco contêineres ficaram iguais.
+- A atualização de instalação antiga passa a exigir que todos os volumes anteriores continuem e que só os do serviço de backup sejam novos. Este teste estava falhando desde o primeiro envio da #43.
+- **Não validado:** volume de dados real do `km-dev`, disco lento e restauração em outra máquina.
