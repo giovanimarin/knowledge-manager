@@ -260,12 +260,15 @@ export function PlatformRestores({
                 onChange={(event) => setTyped(event.target.value)}
               />
             </label>
-            <button disabled={busy || typed.trim() !== expected?.trim()}>
-              {undoing ? "Desfazer a volta" : "Voltar a empresa"}
-            </button>{" "}
-            <button type="button" onClick={close}>
-              Cancelar
-            </button>
+            <div>
+              {" "}
+              <button disabled={busy || typed.trim() !== expected?.trim()}>
+                {undoing ? "Desfazer a volta" : "Voltar a empresa"}
+              </button>{" "}
+              <button type="button" onClick={close}>
+                Cancelar
+              </button>
+            </div>
           </form>
         )}
         {!!overview?.restores.length && (

@@ -251,6 +251,8 @@ test("o operador volta uma empresa pela tela", async ({ page }) => {
   await form.getByRole("textbox").fill("Primeira");
   await capture(page, "voltar-empresa");
   await confirm.click();
+  // From here on, the first of the list is the new one.
+  await expect(restores.getByText("Pedido registrado.")).toBeVisible();
   const last = restores
     .getByRole("list", { name: "Pedidos de volta" })
     .getByRole("listitem")

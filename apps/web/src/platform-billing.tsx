@@ -252,10 +252,13 @@ export function PlatformBilling({
                 empresa que entrar no plano depois de salvar.
               </p>
             )}
-            <button disabled={busy}>Salvar plano</button>{" "}
-            <button type="button" onClick={() => setEditing(undefined)}>
-              Cancelar
-            </button>
+            <div>
+              {" "}
+              <button disabled={busy}>Salvar plano</button>{" "}
+              <button type="button" onClick={() => setEditing(undefined)}>
+                Cancelar
+              </button>
+            </div>
           </form>
         ) : (
           <button type="button" onClick={() => setEditing("new")}>
