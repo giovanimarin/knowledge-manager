@@ -1,3 +1,4 @@
+import { stateLabel } from "./labels";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Request = <T>(
@@ -144,6 +145,13 @@ export function OnboardingOperations({
   const profiles = records[1] ?? [];
   const installations = records[2] ?? [];
   const evaluations = records[3] ?? [];
+  // Nothing to test or turn on until something is registered.
+  if (
+    (mode === "channels" || view === "external") &&
+    inventory === "ready" &&
+    records.every((items) => !items.length)
+  )
+    return null;
 
   return (
     <details
@@ -238,7 +246,7 @@ export function OnboardingOperations({
         return (
           <section key={profile.id}>
             <h4>
-              {profile.model ?? profile.id} · {profile.state}
+              {profile.model ?? profile.id} · {stateLabel(profile.state ?? "")}
             </h4>
             {profile.state === "draft" && (
               <button

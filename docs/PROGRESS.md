@@ -1084,3 +1084,11 @@ As correções usaram só `public-docs-tuning-v1.json`, erros gerais observados 
 - Pelo editor da Wiki, uma pessoa que escreveu ainda pode aprovar o próprio texto se outra pedir a revisão a ela (anterior a esta fase).
 
 **Não validado:** perguntas reais, muitas pessoas ao mesmo tempo e organização com centenas de lacunas abertas.
+
+## Opções à mostra, ainda desabilitadas (28/12/2026)
+
+Pedido do proprietário: mostrar o que poderá ser configurado, sem permitir o uso. `apps/web/src/options.tsx` reúne a lista e aparece em Modelos de IA, Conectores externos e Integrações. A janela "Conectar uma fonte" lista as mesmas origens, desabilitadas.
+
+- O formulário de cadastro de WhatsApp e Teams saiu da tela, porque guardava uma credencial sem uso possível. A API continua igual.
+- A tela só informa. Quem recusa o que não está liberado continua sendo o servidor.
+- Evidência: `tests/fr-v2.spec.ts` confere no CI que os botões estão desabilitados. `tests/sources.spec.ts` passou no `km-dev`.
