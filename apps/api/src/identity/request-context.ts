@@ -13,11 +13,20 @@ const allowed = [
   /^\/v1\/conversations\/[^/]+\/exports$/,
   /^\/v1\/wiki\/export-jobs$/,
 ];
+// Late payment never keeps an access open: whatever takes one away goes on.
+const withdrawals = [
+  /^\/v1\/(grants|service-clients|shares|channel-links|installations|external-identities|idp-connections)\/[^/]+$/,
+  /^\/v1\/ingestion\/sources\/[^/]+\/connection$/,
+  /^\/v1\/editor\/pages\/[^/]+\/publication$/,
+  /^\/v1\/turns\/[^/]+\/generation$/,
+];
 export function changesCompany(method: string, path: string, body?: unknown) {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return false;
-  if (method === "DELETE" && /^\/v1\/grants\/[^/]+$/.test(path)) return false;
+  if (method === "DELETE" && withdrawals.some((rule) => rule.test(path)))
+    return false;
   // Taking someone out goes on. Bringing someone back does not.
+  const { state } = (body ?? {}) as { state?: unknown };
   if (method === "PATCH" && /^\/v1\/members\/[^/]+$/.test(path))
-    return (body as { state?: unknown } | null)?.state !== "suspended";
+    return state !== "suspended" && state !== "closed";
   return !allowed.some((rule) => rule.test(path));
 }

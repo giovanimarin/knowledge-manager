@@ -647,10 +647,23 @@ restore() {
   echo "Restauração concluída em $(( $(date +%s) - started )) s"
 }
 
+# After a whole restore, every company is suspended, the operator's own too.
+# This opens the first one, and the operator reactivates the others on the screen.
+reactivate() {
+  local org="${1:-}" changed
+  [[ "$org" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || { echo 'Informe ORG=<id da empresa>' >&2; return 1; }
+  changed="$(db -At -c "SELECT km.control_lifecycle('$org','active',NULL)")"
+  # Late payment, only in test companies, is another reason and stays.
+  [[ "$changed" == t && "$(db -At -c "SELECT state FROM km.organizations WHERE tenant_id='$org'")" == active ]] || {
+    echo 'A empresa não foi reativada: ela não existe, já está ativa ou segue suspensa por falta de pagamento' >&2; return 1;
+  }
+  echo 'Empresa reativada. As pessoas entram de novo. Confira pessoas e acessos: valem os da data do backup.'
+}
+
 command="${1:-}"
 shift || true
 case "$command" in
-  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance|ai-enable|ai-disable|sources-enable|sources-disable)
+  setup|upgrade|start|stop|smoke|backup|restore|bootstrap|workspace-grant|wiki-retention|editor-maintenance|ai-enable|ai-disable|sources-enable|sources-disable|reactivate)
     [[ "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo 'Projeto Compose inválido' >&2; exit 1; }
     lock="${TMPDIR:-/tmp}/km-compose-$COMPOSE_PROJECT_NAME.lock"
     if command -v flock >/dev/null; then
@@ -686,5 +699,6 @@ case "$command" in
   wiki-retention) wiki_retention ;;
   editor-maintenance) db -f /km-infra/editor-maintenance.sql ;;
   restore) restore "$@" ;;
+  reactivate) reactivate "$@" ;;
   *) echo 'Operação desconhecida' >&2; exit 1 ;;
 esac

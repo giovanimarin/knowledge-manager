@@ -95,12 +95,35 @@ make restore DIR=/caminho/privado/km-backups/instantaneo
 make diagnose
 ```
 
-O destino precisa estar vazio. A restauração conserva dados e credenciais
-históricas, suspende empresas e invalida sessões e credenciais de serviço.
-A reconciliação de identidade exige uma fonte autorizada das alterações
-posteriores ao backup. O procedimento atual permite recuperar e inspecionar
-os dados em isolamento. A reativação dessas empresas para retomar a operação
-é uma etapa pendente da política de recuperação.
+O destino precisa estar vazio. A restauração conserva dados e senhas, suspende
+todas as empresas e invalida sessões, convites e credenciais de serviço.
+
+### Se a máquina ou o banco se perder
+
+1. Instale o Docker e baixe este repositório na versão do backup ou em uma mais
+   nova. Separe o arquivo do backup e a chave de recuperação.
+2. Rode o `make restore` acima, em um projeto vazio, e depois `make diagnose`.
+3. Informe o operador em `KM_PLATFORM_OPERATORS`, no arquivo de ambiente novo,
+   como `empresa/pessoa`, e rode `make start`.
+4. Rode `make reactivate ORG=<id da empresa do operador>`. O operador entra com
+   a senha e o autenticador que tinha na data do backup.
+5. Em **Plataforma**, confira cada empresa e use **Reativar**. As pessoas entram
+   de novo e refazem a ligação com os canais.
+
+Pessoas e permissões voltam como estavam na data do backup. Quem saiu depois
+dela volta a constar: retire o acesso antes de reativar a empresa ou logo em
+seguida. O que foi apagado de vez depois do backup também volta neste caso,
+porque o registro da exclusão se perdeu com a máquina.
+
+### Voltar uma única empresa
+
+Em **Plataforma**, abra **Voltar uma empresa para a data de um backup**. A tela
+mostra o que será perdido e pede o nome da empresa. Antes da troca, o sistema
+guarda uma cópia de segurança, e **Desfazer** volta a ela. As outras empresas
+continuam trabalhando. A empresa escolhida fica fora do ar só durante a troca e
+volta sozinha ao estado em que estava. As pessoas entram de novo. Quem perdeu
+acesso depois do backup continua sem acesso, e o que foi apagado de vez não
+volta. Se algo falhar, a empresa fica como estava antes do pedido.
 
 ## Respostas escritas pela IA local
 
