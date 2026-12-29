@@ -1138,3 +1138,16 @@ Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo
 - `tests/large-files.spec.ts` no `km-dev`: nenhuma renovação antes nem depois do envio, várias durante, e o acesso final continua válido. O teste encurta o prazo na tela; a renovação no servidor é real.
 - **Não validado:** um envio real de mais de 10 minutos.
 - O `revisor-isolamento` não achou vazamento nem mistura entre organizações. Corrigido: ativar o autenticador esticava o prazo contado pela tela.
+
+## Fase 6 — tudo pela interface (29/12/2026)
+
+Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Nada desta fase foi instalado no `km-dev` ainda. As provas vêm de uma instalação descartável no CI (`scripts/interface-smoke.sh`, job `interface`).
+
+**IA e conectores por empresa (#41 e #42)**
+
+- A liberação fica no banco (migrações 52 e 53) e é consultada a cada uso. As listas antigas entram uma única vez, e cada empresa mantém o modelo que já respondia.
+- Um modelo que a administração da empresa retirou não volta sozinho, nem depois de uma atualização. A tela explica e pede outro modelo.
+- Um conector religado fica escondido até a origem confirmar. Também não volta se quem conectou saiu ou se o espaço passou a exigir aprovação.
+- Evidência: execução 52606661758. Ligar uma empresa não muda a outra; desligar vale para a resposta em andamento; Ollama parado aparece na tela com o resto no ar; GitHub não libera o Drive; `make` usa o mesmo estado.
+- Durante as mudanças, a outra empresa manteve navegação, chat e envio de arquivo, sem falhas e com ID e `StartedAt` dos contêineres iguais. Medianas entre as execuções: navegação de 92 a 157 ms, chat de 420 a 1.031 ms, envio de 27 a 58 ms.
+- **Não validado:** Ollama e modelos reais nesta versão da ponte, origens reais e a atualização de uma instalação com IA já ligada. O CI usa substitutos.

@@ -76,8 +76,8 @@ Evidência na seção "Fase 5" do `PROGRESS.md`. Aguarda o aceite do proprietár
 
 Autorizada pelo proprietário em 29/12/2026, antes do aceite das fases 4 e 5, que continuam aguardando o teste dele. Backup, IA, conectores, planos e cobrança em modo de teste passam a ser operados pela tela, sem terminal e sem reiniciar serviços. O escopo e o "pronto quando" de cada item estão na issue.
 
-- [ ] Ligar e desligar a IA de uma empresa (#41).
-- [ ] Liberar os conectores de uma empresa (#42).
+- [x] Ligar e desligar a IA de uma empresa (#41).
+- [x] Liberar os conectores de uma empresa (#42).
 - [ ] Fazer backup com o sistema em uso (#43).
 - [ ] Agendar backups e controlar quanto tempo ficam guardados (#44).
 - [ ] Conferir um backup e recuperar páginas e arquivos (#45).
