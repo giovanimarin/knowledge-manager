@@ -12,7 +12,8 @@ services:
       PGUSER: km_maintenance
       PGPASSWORD: ${KM_MAINTENANCE_PASSWORD:?Execute make start}
       STORAGE_PATH: /var/lib/km
-      KM_IDENTITY_KEY: ${KM_IDENTITY_KEY:-}
+      # Without its own key, an old installation seals with this password.
+      KM_IDENTITY_KEY: ${KM_IDENTITY_KEY:-${KM_APP_PASSWORD:?Execute make start}}
       KM_BACKUP_LOCATION: ${KM_BACKUP_FILES:?Execute make start}
     volumes:
       - storage:/var/lib/km

@@ -77,6 +77,17 @@ test("o operador liga e desliga a IA de uma empresa pela tela", async ({
   });
   await expect(company.getByRole("alert")).toContainText("não passou");
   await capture(page, "ia-erro");
+
+  // The administration of this one withdrew the model, and that is kept.
+  const withdrawn = page.getByRole("group", { name: "IA local de Primeira" });
+  await withdrawn.getByLabel("Modelo").selectOption("segundo:1b");
+  await withdrawn.getByRole("button", { name: "Ligar IA" }).click();
+  await expect(withdrawn.getByRole("alert")).toContainText(
+    "A administração da empresa desativou este modelo",
+    { timeout: 60000 },
+  );
+  await withdrawn.getByRole("button", { name: "Desligar IA" }).click();
+  await expect(withdrawn.getByRole("status")).toHaveText("Desligada");
   await company.getByRole("button", { name: "Desligar IA" }).click();
   await expect(company.getByRole("status")).toHaveText("Desligada");
   expect(errors).toEqual([]);

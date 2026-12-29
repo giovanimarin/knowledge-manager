@@ -60,12 +60,32 @@ Após a atualização, entre usando o usuário e o MFA existentes.
 
 ## Backup e recuperação
 
-`make backup` pausa a escrita pelos serviços da aplicação enquanto exporta
-PostgreSQL e objetos e verifica o manifesto SHA-256. Guarde o diretório do
-backup e a configuração original em armazenamento privado. Para ensaiar uma
-recuperação, use outro projeto Compose, outra porta e uma cópia privada do
-arquivo original. Configure os caminhos para eventuais serviços auxiliares
-antes do ensaio.
+Em **Plataforma**, na seção **Backups**, o operador cria a chave de
+recuperação e usa **Fazer backup agora**. O sistema continua em uso. Cada
+backup é um arquivo cifrado, relido por inteiro antes de aparecer na lista. A
+tela mostra a pasta desta máquina onde ele fica. Guarde a chave e uma cópia do
+arquivo fora desta máquina: sem a chave, o backup não abre.
+
+`make backup` faz o mesmo pelo terminal e aparece na mesma lista.
+`make backup DIR=<pasta>` é o formato usado antes de `make upgrade`: pausa a
+escrita, exporta PostgreSQL e objetos sem cifrar e verifica o manifesto
+SHA-256. Guarde essa pasta em armazenamento privado.
+
+Para recuperar, use outro projeto Compose, outra porta e um destino vazio.
+Com um arquivo da tela, bastam o arquivo e a chave salva em um arquivo de
+texto:
+
+```bash
+export COMPOSE_PROJECT_NAME=km-recuperacao
+export KM_WEB_PORT=3300
+export KM_ENV_FILE=/caminho/privado/recuperacao.env
+export KM_AI_DIR=/caminho/privado/recuperacao
+make restore FILE=/caminho/privado/copia.kmbackup KEY=/caminho/privado/chave.txt
+make diagnose
+```
+
+Com uma pasta de `make backup DIR=`, use uma cópia privada do arquivo de
+ambiente original:
 
 ```bash
 export COMPOSE_PROJECT_NAME=km-recuperacao
@@ -228,12 +248,12 @@ console.log("Geração: " + result.eval_count + " tokens");
 
 `make setup`, `make upgrade` e `make start` usam a mesma sequência de dependências, banco, migrações, validação de objetos, serviços e diagnóstico. `make start` cria imagens ausentes e reusa as existentes. Use `make upgrade` para trocar deliberadamente a versão da aplicação preservando uma cópia recuperável. O fluxo conserva as configurações e permissões da instalação.
 
-| Categoria | Operações |
-| --- | --- |
-| Inicialização | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface. |
-| Rotinas do worker | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote. |
-| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação. |
-| Manutenção excepcional | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
+| Categoria                | Operações                                                                                                                                                                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inicialização            | Validação Compose, PostgreSQL, Redis, migrações e checksums, validação dos objetos, contexto local, API, worker e interface.                                                                                                        |
+| Rotinas do worker        | Processamento de filas, ingestão e sincronização, notificações e expiração de filas conforme as políticas do pacote.                                                                                                                |
+| Interface administrativa | Colaboradores, papéis, concessões, modelos, fontes e canais. Atribuir papéis exige confirmação MFA e autorização de delegação.                                                                                                      |
+| Manutenção excepcional   | Backup, recuperação isolada, diagnóstico de falhas, bootstrap inicial do proprietário sem serviço de e-mail, recuperação de acesso pelo operador local quando nenhum usuário pode delegar, retenção forçada e manutenção do editor. |
 
 Instalações antigas podem ter um administrador de identidade sem permissão de edição da Wiki. Abra Administração → Permissões para revisar os papéis e solicitar a concessão a alguém autorizado a delegar. Em instalações sem um delegador habilitado, o operador local deve autorizar explicitamente a recuperação auditada de acesso. A inicialização preserva essa divisão de responsabilidades.
 

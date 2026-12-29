@@ -68,6 +68,7 @@ export async function removeObject(tenant: string, key: string) {
   await rename(path, join(removed(), tenant + "." + key)).catch(absent);
 }
 
+// Only for who holds the lock of the maintenance service.
 export async function eraseRemoved() {
   for (const name of (await readdir(removed()).catch(absent)) ?? [])
     await rm(join(removed(), name), { force: true });

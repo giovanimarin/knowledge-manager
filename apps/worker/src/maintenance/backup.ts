@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import {
   ArchiveProblem,
   readArchive,
+  required,
   sql,
   storedObject,
   writeArchive,
@@ -97,7 +98,6 @@ export async function backup(
           // A sending under way continues only in this installation.
           "km.knowledge_uploads",
           "km.maintenance_jobs",
-          "km.maintenance_settings",
           "km.backups",
         ]);
         return {
@@ -132,7 +132,7 @@ export async function backup(
       await rm(secret, { force: true });
       try {
         await encrypt(
-          Readable.from([Buffer.from(process.env.KM_IDENTITY_KEY ?? "")]),
+          Readable.from([Buffer.from(required("KM_IDENTITY_KEY"))]),
           recipients,
           secret,
         );

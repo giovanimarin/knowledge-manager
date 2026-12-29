@@ -233,6 +233,31 @@ assert.equal((await overview()).backups.length, 5);
 assert.deepEqual(containers(), before);
 console.log("make backup: mesma lista da tela");
 
+// Without the service, what is erased still leaves, and the command says so.
+execFileSync("docker", ["stop", service]);
+await person("DELETE", `/sources/${source.id}/documents?key=livro-dois.pdf`);
+const left = () =>
+  execFileSync(
+    "docker",
+    [
+      ...["exec", project + "-worker-1", "sh", "-c"],
+      "ls -A /var/lib/km/removed | wc -l",
+    ],
+    { encoding: "utf8" },
+  ).trim();
+await Promise.all([
+  assert.rejects(make("backup")),
+  (async () => {
+    for (let i = 0; left() !== "0"; i++) {
+      assert.ok(i < 45, "Removed files stayed without the service");
+      await pause(1000);
+    }
+  })(),
+]);
+execFileSync("docker", ["start", service]);
+assert.equal((await ended()).state, "done");
+console.log("serviço parado: exclusões valem, e o pedido espera por ele");
+
 // An empty installation, with only the file and the recovery key.
 const place = state + "/restored";
 mkdirSync(place);
@@ -263,6 +288,8 @@ await assert.rejects(
 // The restoration compares every file with the database before opening.
 await make("restore", `FILE=${place}/copy.kmbackup`, `KEY=${place}/key.txt`);
 assert.equal(counted(project + "-restored-db-1"), "1|0|3");
+// The restored place makes its own backups, with the same recovery key.
+await make("backup");
 assert.match(
   readFileSync(process.env.KM_ENV_FILE, "utf8"),
   new RegExp("^KM_IDENTITY_KEY=" + secret + "$", "m"),

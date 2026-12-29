@@ -522,17 +522,23 @@ wiki_retention() {
 }
 # Without DIR, the same backup as the screen, with the system in use.
 backup_now() {
-  local job row state='' stage last=''
+  local job row state='' stage last='' alive absent=0
   job="$(db -Atc "SELECT km.control_backup_request('command')")"
   [[ -n "$job" ]] || { echo 'Crie antes a chave de recuperação em Plataforma > Backups' >&2; return 1; }
   while true; do
-    row="$(db -Atc "SELECT state||'|'||coalesce(stage,'')||'|'||coalesce(problem,'') FROM km.maintenance_jobs WHERE id='$job'")"
-    IFS='|' read -r state stage problem <<< "$row"
+    row="$(db -Atc "SELECT state||'|'||coalesce(stage,'')||'|'||coalesce(problem,'')||'|'||(SELECT coalesce(seen_at>now()-interval '60 seconds',false) FROM km.maintenance_settings) FROM km.maintenance_jobs WHERE id='$job'")"
+    IFS='|' read -r state stage problem alive <<< "$row"
     [[ "$stage" == "$last" || -z "$stage" ]] || { echo "Etapa: $stage"; last="$stage"; }
     case "$state" in
       done) echo "Backup pronto e conferido: $backup_dir/files/$job.kmbackup"; return 0 ;;
       failed) echo "O backup falhou: $problem" >&2; return 1 ;;
     esac
+    # It may be starting. After that, waiting would only block make start.
+    if [[ "$alive" == true ]]; then absent=0; else absent=$((absent + 1)); fi
+    if ((absent > 30)); then
+      echo 'O serviço de backup não está respondendo. Execute make start: o pedido continua na fila.' >&2
+      return 1
+    fi
     sleep 1
   done
 }
@@ -567,7 +573,7 @@ restore_file() {
   local identity
   local unpack=(compose run --rm --no-deps -T)
   identity="$("${unpack[@]}" -v "$1:/backup.kmbackup:ro" maintenance node worker/dist/maintenance/unpack.js /backup.kmbackup < "$2")" || return 1
-  [[ "$identity" =~ ^[a-f0-9]{64}$ ]] || { echo 'O backup não trouxe a chave das credenciais guardadas' >&2; return 1; }
+  [[ "$identity" =~ ^[^[:space:]\"\'\$#]+$ ]] || { echo 'O backup não trouxe a chave das credenciais guardadas' >&2; return 1; }
   # The place is empty, so nothing depends on the key it had.
   IDENTITY="$identity" node -e '
     const { readFileSync, writeFileSync } = require("node:fs");
@@ -577,7 +583,7 @@ restore_file() {
   ' "$env_file" || return 1
   "${unpack[@]}" maintenance cat /var/lib/km-maintenance/restore.dump |
     compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km || return 1
-  "${unpack[@]}" maintenance rm /var/lib/km-maintenance/restore.dump
+  "${unpack[@]}" maintenance rm /var/lib/km-maintenance/restore.dump /var/lib/km-maintenance/restoring
 }
 
 restore() {
@@ -609,7 +615,9 @@ restore() {
   maintenance_role
   if [[ -n "$key" ]]; then
     restore_file "$dir" "$key" || {
-      # Only containers of this place, which was empty. Another attempt can follow.
+      # This place was empty. Nothing stays open, and another attempt can follow.
+      compose run --rm --no-deps -T maintenance node worker/dist/maintenance/unpack.js --clear ||
+        echo 'Não foi possível limpar a tentativa. Remova os volumes deste projeto de recuperação.' >&2
       compose rm -sf >/dev/null
       echo 'Nada foi restaurado. Corrija o problema e repita o comando.' >&2
       return 1
@@ -620,6 +628,8 @@ restore() {
     compose exec -T db pg_restore --exit-on-error --single-transaction -U km_bootstrap -d km < "$dir/database.dump"
   fi
   migrate
+  # That list is of the files of the other place.
+  db -q -c 'DELETE FROM km.backups; DELETE FROM km.maintenance_jobs'
   db -f /km-infra/restore-identity.sql
   verify_fixture
   storage complete-restore
