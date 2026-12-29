@@ -25,12 +25,22 @@ import { AcceptInvitation } from "./accept-invitation";
 import { refusal } from "./problem";
 import { request, StepUp } from "./step-up";
 import { Wiki } from "./wiki";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSending } from "./uploads";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 type Credentials = {
   accessToken: string;
   expiresIn: number;
   sessionId: string;
+  // Absent when the browser keeps it in a protected cookie.
+  refreshToken?: string;
+  endsAt?: number;
 };
 type Profile = {
   id: string;
@@ -71,16 +81,19 @@ async function call<T>(
   return (await response.json()) as T;
 }
 
-async function refreshBrowserSession(): Promise<Credentials | null> {
+async function refreshBrowserSession(
+  refreshToken?: string,
+): Promise<Credentials | null> {
   async function refresh() {
     const response = await fetch("/v1/sessions/refresh", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-KM-Browser-Session": "1",
+        ...(refreshToken ? {} : { "X-KM-Browser-Session": "1" }),
       },
-      body: "{}",
-      signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ refreshToken }),
+      // Sending a file may leave little of a slow connection for the answer.
+      signal: AbortSignal.timeout(refreshToken ? 60000 : 12000),
     });
     if (response.status === 401) return null;
     if (!response.ok) throw new Error("Não foi possível renovar a sessão.");
@@ -90,6 +103,12 @@ async function refreshBrowserSession(): Promise<Credentials | null> {
     ? navigator.locks.request("km-session-refresh", refresh)
     : refresh();
 }
+
+// Loading the same access again does not extend it.
+const timed = (session: Credentials): Credentials => ({
+  endsAt: Date.now() + session.expiresIn * 1000,
+  ...session,
+});
 
 export function Identity() {
   const [workspace, setWorkspace] = useState<Workspace>(() => {
@@ -221,7 +240,7 @@ export function Identity() {
       session.accessToken,
     );
     setProfile(current);
-    setCredentials(session);
+    setCredentials(timed(session));
     setChallenge(undefined);
     setCode("");
   }
@@ -266,6 +285,48 @@ export function Identity() {
       clearTimeout(timer);
     };
   }, [cookieSession, credentials, profile]);
+
+  // Without the cookie the access ends by itself. It is renewed only while a
+  // file is being sent, and the server still applies its own limits.
+  const sending = useSending();
+  const renewing = useRef(false);
+  useEffect(() => {
+    const { refreshToken, endsAt = 0 } = credentials ?? {};
+    // An access that already ended is not brought back by choosing a file.
+    if (cookieSession || !sending || !refreshToken || Date.now() >= endsAt)
+      return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function renew() {
+      let again = renewing.current;
+      if (!again) {
+        renewing.current = true;
+        try {
+          const session = await refreshBrowserSession(refreshToken);
+          // The earlier access no longer works, even if the sending has ended.
+          if (session)
+            setCredentials((current) =>
+              current?.sessionId === session.sessionId
+                ? timed(session)
+                : current,
+            );
+        } catch {
+          again = true;
+        } finally {
+          renewing.current = false;
+        }
+      }
+      if (active && again) timer = setTimeout(() => void renew(), 15000);
+    }
+    timer = setTimeout(
+      () => void renew(),
+      Math.max(0, endsAt - Date.now() - 120000),
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [cookieSession, credentials, sending]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));

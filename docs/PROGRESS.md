@@ -1119,7 +1119,7 @@ Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo
 
 - Com cerca de 20 mil trechos em uma organização, a pesquisa ainda leva perto de 2 s no `km-dev`. O vetor da pergunta é calculado no processador.
 - O preparo faz cerca de 2,6 trechos por segundo. Usar a placa dobraria o ritmo, mas ela é dividida com o modelo que responde.
-- Fora do modo de desenvolvimento local, a tela não renova o acesso, que dura 10 minutos. Um envio mais longo para e continua depois de entrar de novo com o mesmo arquivo. Renovar o acesso durante o envio é decisão do proprietário.
+- O acesso se renova só enquanto há envio (veja abaixo). Se a resposta da renovação se perder na rede, o servidor encerra a sessão por segurança, e é preciso entrar de novo e escolher o mesmo arquivo.
 - Os demais limites estão no README.
 
 **Corrigido depois da revisão de segurança do commit**
@@ -1130,3 +1130,11 @@ Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo
 - Um documento recém-publicado passa na frente do repreparo de uma base inteira. Antes, a troca de índice ocupava 10 s entre um documento e outro.
 
 **Não validado:** documentos reais, arquivo acima de 1,1 GB de ponta a ponta, muitas pessoas enviando ao mesmo tempo e Google Drive com arquivo grande.
+
+**Acesso renovado durante o envio (29/12/2026)**
+
+- Decidido pelo proprietário: renovar sozinho enquanto há arquivo sendo enviado. A renovação ocorre dois minutos antes do fim, em `apps/web/src/identity.tsx`, com a chave só na memória da página. Sem envio, o acesso termina em 10 minutos, como antes.
+- Um acesso já vencido não volta por se escolher um arquivo. Um envio já em andamento pode retomá-lo depois de uma queda de rede ou suspensão da máquina, dentro dos prazos do servidor. O servidor mantém os prazos: 30 minutos sem uso e 24 horas desde a entrada. A confirmação pelo autenticador não é estendida.
+- `tests/large-files.spec.ts` no `km-dev`: nenhuma renovação antes nem depois do envio, várias durante, e o acesso final continua válido. O teste encurta o prazo na tela; a renovação no servidor é real.
+- **Não validado:** um envio real de mais de 10 minutos.
+- O `revisor-isolamento` não achou vazamento nem mistura entre organizações. Corrigido: ativar o autenticador esticava o prazo contado pela tela.

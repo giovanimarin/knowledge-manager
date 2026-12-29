@@ -230,11 +230,10 @@ whenSignedOut(() => {
   changed();
 });
 
-export const useUploads = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => view,
-  );
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const useUploads = () => useSyncExternalStore(subscribe, () => view);
+export const useSending = () =>
+  useSyncExternalStore(subscribe, () => view.some(active));

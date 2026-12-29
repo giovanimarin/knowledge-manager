@@ -230,3 +230,75 @@ test("a página recomeça quando outra aba entrou com outra pessoa", async ({
     .toBe(false);
   await expect(page.getByLabel("Senha", { exact: true })).toBeVisible();
 });
+
+test("o acesso se renova só enquanto um arquivo é enviado", async ({
+  page,
+}, info) => {
+  test.skip(!fixture, "Requer IA local e fontes conectadas ligadas");
+  test.setTimeout(180000);
+  // The renewal comes two minutes before the end, here 5 seconds later.
+  for (const path of [
+    "**/v1/sessions",
+    "**/v1/mfa/challenge",
+    "**/v1/sessions/refresh",
+  ])
+    await page.route(path, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: body.accessToken ? { ...body, expiresIn: 125 } : body,
+      });
+    });
+  const renewals: number[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith("/v1/sessions/refresh"))
+      renewals.push(response.status());
+  });
+  const token = await signIn(page);
+  const title = "Arquivos grandes " + Date.now().toString(36);
+  const created = await page.request.post("/v1/wiki/spaces", {
+    headers: { Authorization: "Bearer " + token },
+    data: { title },
+  });
+  expect(created.ok()).toBe(true);
+  const path = info.outputPath("envio.txt");
+  writeFileSync(path, `${title}\n`.repeat(1600000));
+  await page
+    .getByRole("button", { name: "Página inicial", exact: true })
+    .click();
+  await page.waitForTimeout(8000);
+  expect(renewals).toEqual([]);
+
+  const used = new Set<string>();
+  await page.route("**/parts?at=*", async (route) => {
+    used.add(route.request().headers().authorization!);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Abrir conhecimento" }).click();
+  await page.getByRole("button", { name: "Adicionar conhecimento" }).click();
+  const drawer = page.getByRole("dialog", { name: "Adicionar conhecimento" });
+  await drawer.getByRole("button", { name: /Enviar arquivo/ }).click();
+  await drawer.getByLabel("Espaço").selectOption({ label: title });
+  await drawer.locator('input[type="file"]').setInputFiles(path);
+  await drawer.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(drawer.getByRole("status")).toContainText("Arquivo recebido", {
+    timeout: 90000,
+  });
+  expect(renewals.length).toBeGreaterThan(0);
+  expect(renewals.every((status) => status < 300)).toBe(true);
+  expect(used.size).toBeGreaterThan(1);
+  // Nothing renews after the end, and the last access still works.
+  await page.waitForTimeout(1000);
+  const total = renewals.length;
+  await page.waitForTimeout(8000);
+  expect(renewals.length).toBe(total);
+  await page.getByRole("button", { name: "Fechar painel de ações" }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Fontes de conhecimento" })
+      .getByRole("listitem")
+      .filter({ hasText: "Espaço " + title }),
+  ).toBeVisible({ timeout: 30000 });
+});

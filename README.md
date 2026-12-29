@@ -123,7 +123,7 @@ O que limita é o disco: o produto recusa um envio que não deixe folga para o b
 
 Limites atuais:
 
-- Na instalação padrão, o acesso dura 10 minutos. Se terminar durante um envio longo, entre de novo e escolha o mesmo arquivo para continuar.
+- Na instalação padrão, o acesso dura 10 minutos e se renova sozinho só enquanto há arquivo sendo enviado, por até 24 horas desde a entrada. Se a renovação falhar, entre de novo e escolha o mesmo arquivo para continuar.
 - Página digitalizada sem texto não é lida. A tela informa quantas são.
 - O preparo da busca usa o processador e faz cerca de 2,6 trechos por segundo. Um livro longo leva horas para terminar.
 - Acima de 1,9 GB, o antivírus examina o arquivo em janelas e cada parte de um arquivo do Office em separado. O que ele não consegue examinar fica bloqueado. Em um PDF desse tamanho, uma ameaça em um objeto comprimido com mais de 64 MB, na divisa de duas janelas, pode não ser reconhecida.
