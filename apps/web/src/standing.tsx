@@ -67,8 +67,9 @@ export function StandingNotice({
           {standing.next &&
             standing.next_on &&
             `Em ${day(standing.next_on)}, ${coming[standing.next]}. `}
-          Para resolver, a fatura em aberto precisa ser paga. Veja em
-          Administração, “Plano e faturas”. Nada é apagado por atraso.
+          Para resolver, a fatura em aberto precisa ser paga. Quem cuida das
+          finanças a encontra em Administração, “Plano e faturas”. Nada é
+          apagado por atraso.
         </>
       ) : (
         "Fale com quem administra a empresa."

@@ -132,6 +132,8 @@ const events: Record<string, string> = {
   "platform.billing.payment": "Pagamento de teste simulado",
   "platform.billing.rules": "Prazos de falta de pagamento alterados",
   "platform.billing.clock": "Relógio de teste adiantado",
+  "billing.clock-advanced": "Relógio de teste adiantado",
+  "billing.rules-changed": "Prazos de falta de pagamento alterados",
   "billing.late-notice": "Falta de pagamento: primeiro aviso",
   "billing.late-second_notice": "Falta de pagamento: segundo aviso",
   "billing.late-ai_paused": "Falta de pagamento: IA pausada",

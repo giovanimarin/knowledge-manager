@@ -10,6 +10,10 @@ const allowed = [
   /^\/v1\/(sessions|mfa|sso|sso-logout)(\/|$)/,
   /^\/v1\/(me|access\/check|grants\/eligibility|privacy-requests)$/,
   /^\/v1\/notifications\//,
+  // A new secret ends the former one.
+  /^\/v1\/service-clients\/[^/]+\/rotate$/,
+  // Refuses there whoever is not in the group yet.
+  /^\/v1\/groups\/[^/]+\/members$/,
   /^\/v1\/conversations\/[^/]+\/exports$/,
   /^\/v1\/wiki\/export-jobs$/,
 ];
@@ -19,6 +23,8 @@ const withdrawals = [
   /^\/v1\/ingestion\/sources\/[^/]+\/connection$/,
   /^\/v1\/editor\/pages\/[^/]+\/publication$/,
   /^\/v1\/turns\/[^/]+\/generation$/,
+  /^\/v1\/members\/invitations\/[^/]+$/,
+  /^\/v1\/notification-preferences\/[^/]+\/delivery$/,
 ];
 export function changesCompany(method: string, path: string, body?: unknown) {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return false;

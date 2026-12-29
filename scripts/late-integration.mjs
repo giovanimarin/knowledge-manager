@@ -92,6 +92,14 @@ for (let i = 0; ; i++) {
 const conversation = (await owner("POST", "/conversations", { title: "Uma" }))
   .id;
 
+const member = (await owner("GET", "/me")).id;
+const service = await owner("POST", "/service-clients", {
+  name: "Integração",
+  expiresAt: new Date(Date.now() + 3600000).toISOString(),
+});
+const integration = client(base, service.key);
+const group = await owner("POST", "/groups", { name: "Equipe" });
+
 // Everything that may be lost, counted before and after.
 const contents = () =>
   database(
@@ -266,6 +274,14 @@ await owner(
   refused,
 );
 await turn(refused);
+await integration("POST", "/wiki/spaces", { title: "Não" }, refused);
+// Taking an access away goes on. Giving one does not.
+const membership = `/groups/${group.id}/members`;
+await owner("PATCH", membership, { members: [member] }, refused);
+await owner("PATCH", membership, { members: [] });
+await integration("GET", "/me");
+await owner("DELETE", "/service-clients/" + service.id);
+await integration("GET", "/me", null, { status: 401 });
 // Reading, taking data out and the bill go on.
 assert.ok((await owner("GET", "/search?q=portao&mode=lexical")).results.length);
 assert.equal((await owner("GET", "/wiki/pages/" + page)).id, page);
@@ -339,7 +355,16 @@ assert.deepEqual(await situation(), {
   manual: false,
 });
 await owner("GET", "/me", null, { status: 401 });
-assert.ok(await signIn());
+// Back in with the same password. The authenticator is asked as always.
+const back = await client(base)("POST", "/sessions", {
+  orgHint: tenant,
+  email,
+  password,
+});
+assert.ok(
+  back.challenge ?? back.accessToken,
+  JSON.stringify(Object.keys(back)),
+);
 const kept = (text) =>
   text.split("\n").filter((line) => !line.startsWith("wiki_spaces"));
 assert.deepEqual(kept(contents()), kept(whole));
@@ -353,6 +378,7 @@ const history = database(
   `select string_agg(distinct action,',' order by action) from km.identity_audit where tenant_id='${tenant}' and occurred_at is not null and action like 'billing.%'`,
 );
 for (const action of [
+  "clock-advanced",
   "late-notice",
   "late-second_notice",
   "late-ai_paused",

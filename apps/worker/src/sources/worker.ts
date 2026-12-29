@@ -178,6 +178,14 @@ export class SourceWorker {
           and s.access_state='ok' and s.synced_at<now()-interval '24 hours' for update skip locked`.execute(
           tx,
         );
+      // Late payment stops the checking too, and what was withdrawn at the
+      // origin may not go on answering.
+      const stopped =
+        rows.length > 0 &&
+        (
+          await sql`select from km.organizations where tenant_id=${tenant}
+            and billing_stage in ('read_only','suspended')`.execute(tx)
+        ).rows.length > 0;
       for (const source of rows) {
         const owner =
           await sql`select from km.memberships where tenant_id=${tenant} and id=${source.created_by}
@@ -186,6 +194,7 @@ export class SourceWorker {
           );
         if (
           owner.rows.length &&
+          !stopped &&
           (await mayStillPublish(
             tx,
             tenant,
@@ -839,7 +848,9 @@ export async function removeAbandoned(
     const { rows } = await sql<{
       id: string;
     }>`delete from km.knowledge_uploads u
-      where u.tenant_id=${tenant} and (u.updated_at<now()-interval '24 hours'
+      where u.tenant_id=${tenant} and not exists(select from km.organizations t
+        where t.tenant_id=u.tenant_id and t.billing_stage in ('read_only','suspended'))
+        and (u.updated_at<now()-interval '24 hours'
         or exists(select from km.wiki_spaces w where (w.tenant_id,w.id)=(u.tenant_id,u.space_id)
           and w.deleted_batch is not null)) returning id`.execute(tx);
     return rows;

@@ -142,6 +142,8 @@ export class ChannelDelivery {
           and not n.queued_externally and n.read_at is null and n.available_at<=clock_timestamp()
           and (n.critical or p.enabled) and l.member_id=n.member_id and l.revoked_at is null
           and l.expires_at>clock_timestamp() and l.provider_subject is not null and i.active
+          and not exists(select from km.organizations o where o.tenant_id=n.tenant_id
+            and (o.state<>'active' or o.billing_stage='read_only'))
         order by n.critical desc,n.available_at,n.id limit 1 for update of n skip locked`.execute(
           tx,
         )

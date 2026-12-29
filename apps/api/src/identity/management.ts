@@ -493,10 +493,20 @@ export class Management {
     if (!group) throw new IdentityError(404);
     if (!Array.isArray(body.members) || body.members.length > 100)
       throw new IdentityError(400);
+    const members = [...new Set(body.members.map(id))];
+    const added = await sql`select from km.organizations o
+      where o.tenant_id=${tenant} and o.billing_stage='read_only'
+        and exists(select from unnest(${members}::uuid[]) m where not exists(
+          select from km.identity_group_members g
+          where g.tenant_id=${tenant} and g.group_id=${groupId} and g.member_id=m))`.execute(
+      tx,
+    );
+    // Then, a group may only lose people.
+    if (added.rows.length) throw new IdentityError(403, "read_only");
     await sql`delete from km.identity_group_members where tenant_id=${tenant} and group_id=${groupId}`.execute(
       tx,
     );
-    for (const memberId of new Set(body.members.map(id))) {
+    for (const memberId of members) {
       await sql`insert into km.identity_group_members values(${tenant},${groupId},${memberId})`.execute(
         tx,
       );

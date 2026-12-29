@@ -67,7 +67,7 @@ CREATE FUNCTION km.billing_refresh(target uuid) RETURNS text LANGUAGE plpgsql
 SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE company km.organizations%ROWTYPE; late integer; cause uuid; former integer; wanted record; step record;
 BEGIN
- SELECT * INTO company FROM km.organizations WHERE tenant_id=target AND is_test AND state<>'closed' FOR UPDATE;
+ SELECT * INTO company FROM km.organizations WHERE tenant_id=target AND is_test AND state<>'closed' FOR NO KEY UPDATE;
  IF NOT FOUND THEN RETURN NULL; END IF;
  SELECT km.billing_today(target)-due_on,id INTO late,cause FROM km.billing_invoices
   WHERE tenant_id=target AND paid_at IS NULL ORDER BY due_on,number LIMIT 1;
@@ -105,7 +105,9 @@ DECLARE one record;
 BEGIN
  FOR one IN SELECT o.tenant_id FROM km.organizations o WHERE o.is_test AND o.state<>'closed'
    AND EXISTS(SELECT FROM km.billing_invoices i WHERE i.tenant_id=o.tenant_id AND i.paid_at IS NULL
-     AND i.due_on<km.billing_today(o.tenant_id)) ORDER BY o.tenant_id LOOP
+     AND i.due_on<km.billing_today(o.tenant_id)
+     HAVING o.billing_stage<>(SELECT s.stage FROM km.billing_steps() s
+       WHERE s.starts<=km.billing_today(o.tenant_id)-min(i.due_on) ORDER BY s.ordinal DESC LIMIT 1)) ORDER BY o.tenant_id LOOP
    PERFORM pg_advisory_xact_lock(71189058,hashtext(one.tenant_id::text));
    PERFORM km.billing_refresh(one.tenant_id);
  END LOOP;
@@ -126,6 +128,7 @@ BEGIN
  IF ahead NOT BETWEEN 0 AND 366 THEN RETURN NULL; END IF;
  INSERT INTO km.billing_clocks AS c VALUES(target,ahead)
   ON CONFLICT(tenant_id) DO UPDATE SET days=c.days+excluded.days;
+ INSERT INTO km.identity_audit(tenant_id,action,outcome,resource_id) VALUES(target,'billing.clock-advanced','success',target);
  RETURN km.billing_refresh(target);
 END $$;
 
@@ -133,6 +136,8 @@ CREATE FUNCTION km.control_billing_rules(first integer, second integer, ai integ
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  UPDATE km.billing_rules SET notice=first,second_notice=second,ai_paused=ai,read_only=reading,suspended=stop;
+ INSERT INTO km.identity_audit(tenant_id,action,outcome,resource_id)
+  SELECT tenant_id,'billing.rules-changed','success',tenant_id FROM km.organizations WHERE is_test AND state<>'closed';
  PERFORM km.billing_refresh(tenant_id) FROM (SELECT tenant_id FROM km.organizations
    WHERE is_test AND state<>'closed' ORDER BY tenant_id) o;
  RETURN true;
@@ -155,7 +160,7 @@ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_
 DECLARE former text; late boolean; held boolean;
 BEGIN
  IF desired NOT IN ('active','suspended') THEN RETURN false; END IF;
- SELECT state INTO former FROM km.organizations WHERE tenant_id=target AND state IN ('active','suspended') FOR UPDATE;
+ SELECT state INTO former FROM km.organizations WHERE tenant_id=target AND state IN ('active','suspended') FOR NO KEY UPDATE;
  IF NOT FOUND THEN RETURN false; END IF;
  SELECT coalesce(bool_or(reason='late_payment'),false),coalesce(bool_or(reason='operator'),false) INTO late,held
    FROM km.company_holds WHERE tenant_id=target;
