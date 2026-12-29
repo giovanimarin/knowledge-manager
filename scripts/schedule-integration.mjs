@@ -253,10 +253,11 @@ assert.equal(
   (await fetch(base + "/v1/backup-files/" + "0".repeat(64))).status,
   404,
 );
+// The three addresses that were given, and none of the refusals.
 assert.equal(
   database(`select count(*) from km.identity_audit
     where action='platform.backup.download' and resource_id='${newest.id}'`),
-  "1",
+  "3",
 );
 console.log("baixar: idêntico, uma vez, com confirmação recente e auditoria");
 

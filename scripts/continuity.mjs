@@ -104,7 +104,7 @@ export async function everydayUse(base, token, { space, question, answered }) {
   const call = client(base, token);
   const before = containers();
   assert.equal(before.length, 5);
-  const times = { browse: [], chat: [], upload: [] };
+  const times = { browse: [], search: [], chat: [], upload: [] };
   const failures = [];
   let ending = false;
   const repeat = async (name, action) => {
@@ -135,6 +135,13 @@ export async function everydayUse(base, token, { space, question, answered }) {
       await page.arrayBuffer();
       await call("GET", "/wiki/pages");
       await call("GET", "/sources");
+    }),
+    repeat("search", async () => {
+      const { results } = await call(
+        "GET",
+        "/search?" + new URLSearchParams({ q: question, mode: "lexical" }),
+      );
+      assert.ok(results.length > 0);
     }),
     repeat("chat", async () => {
       const turn = await ask(
