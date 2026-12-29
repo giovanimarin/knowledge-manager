@@ -28,6 +28,8 @@ const problems: Record<string, string> = {
   api_disabled: "A API do Google está desligada no projeto da chave.",
   moved: "Uma origem mudou de endereço.",
   replaced: "Uma origem foi trocada por outra de mesmo nome.",
+  owner_left: "Quem conectou saiu da empresa.",
+  approval_required: "O espaço passou a exigir aprovação.",
   owner_access: "Quem conectou perdeu a permissão no espaço.",
   branch_missing: "Uma ramificação não existe mais.",
   too_many_files: "Uma origem passa do limite de arquivos.",

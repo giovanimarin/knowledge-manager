@@ -290,7 +290,7 @@ ai_organization() {
     [[ -n "$organization" ]] || { echo 'Informe ORG=<ID da organização>' >&2; return 1; }
   fi
   [[ "$organization" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || { echo 'ID de organização inválido' >&2; return 1; }
-  known="$(db -Atc "SELECT count(*) FROM km.organizations WHERE tenant_id='$organization' AND state='active'")"
+  known="$(db -Atc "SELECT count(*) FROM km.organizations WHERE tenant_id='$organization' AND (state='active' OR (state='suspended' AND '${2:-}'='suspended'))")"
   [[ "$known" == 1 ]] || { echo 'Organização ativa não encontrada' >&2; return 1; }
   printf '%s' "$organization"
 }
@@ -307,7 +307,7 @@ ai_enable() {
 
 ai_disable() {
   local organization
-  organization="$(ai_organization "${1:-}")"
+  organization="$(ai_organization "${1:-}" suspended)"
   compose exec -T api node /app/api/dist/knowledge/provision.js disable "$organization"
 }
 
@@ -343,7 +343,8 @@ SQL
 # Emergency use. The screen and these commands change the same state.
 sources_change() {
   local organization connector changed
-  organization="$(ai_organization "${2:-}")"
+  # A suspended organization can only have its connectors turned off.
+  organization="$(ai_organization "${2:-}" "$([[ "$1" == true ]] || echo suspended)")"
   for connector in ${3:-github gcs drive}; do
     [[ "$connector" =~ ^(github|gcs|drive)$ ]] || { echo 'Conector inválido. Use github, gcs ou drive.' >&2; return 1; }
     changed="$(db -Atc "SELECT km.control_source_release('$organization','$connector',$1)")"

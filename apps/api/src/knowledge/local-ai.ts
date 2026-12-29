@@ -138,6 +138,10 @@ export async function retiredByAdministration(
       and exists(select from km.knowledge_evaluation_runs e
         where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
           and e.approved_at is not null)
+      -- Discarding an old revision says nothing about the one in use.
+      and not exists(select from km.knowledge_model_profiles used
+        where used.state='active' and used.scope='tenant'
+          and used.provider='ollama' and used.model=${model})
     order by a.occurred_at desc limit 1`.execute(tx);
   return rows[0]?.action === "knowledge.configuration.retire";
 }

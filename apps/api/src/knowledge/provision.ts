@@ -9,6 +9,7 @@ const problems: Record<string, string> = {
   disconnected: "A ponte com o Ollama está parada. Execute make start.",
   missing: "O modelo de respostas ou o de busca não está nesta máquina.",
   retired: "A administração da empresa desativou este modelo.",
+  changed: "A administração da empresa trocou o modelo durante a preparação.",
   refused: "O modelo não respondeu ao teste.",
   evaluation: "O modelo não passou na avaliação e não foi ativado.",
 };

@@ -670,7 +670,7 @@ export class SourceWorker {
             next_sync_at=now()+${wait}::int*interval '1 millisecond'
           where s.tenant_id=${tenant} and s.id=${source.id} and s.revoked_at is null
             and s.credential_version=${source.credential_version}
-          returning (${problem.denied} and ${source.access_state}::text='ok') hidden`.execute(
+          returning (${problem.denied} and ${source.access_state}::text<>'denied') hidden`.execute(
           tx,
         )
       ).rows[0];
