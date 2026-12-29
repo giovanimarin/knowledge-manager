@@ -80,6 +80,7 @@ type Problem =
   | "disconnected"
   | "missing"
   | "retired"
+  | "changed"
   | "refused"
   | "evaluation"
   | "unexpected";
@@ -110,21 +111,43 @@ async function enableSearch(tx: TenantTransaction, tenant: string) {
   await audit(tx, tenant, null, "ingestion.profile.local-ai");
 }
 
-// The most recent approved revision of this model, and who took it away.
-async function reviewed(tx: TenantTransaction, model: string) {
-  return (
-    await sql<{ state: string; retired_by_administration: boolean }>`
-      select p.state,exists(select from km.identity_audit a
-        where a.resource_id=p.id and a.action='knowledge.configuration.retire'
-          and a.outcome='success') retired_by_administration
-      from km.knowledge_model_profiles p join km.knowledge_evaluation_runs e
-        on (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
-      where p.provider='ollama' and p.model=${model} and p.scope='tenant'
-        and e.dataset_version=${datasetVersion} and e.approved_at is not null
-        and e.metrics->>'evidenceMode'=${modelEvidenceMode}
-      order by (p.state='active') desc,e.approved_at desc limit 1`.execute(tx)
-  ).rows[0];
+// Whether the model answers now, with the evaluation this version asks for.
+async function approved(tx: TenantTransaction, model: string) {
+  const { rows } = await sql`select from km.knowledge_model_profiles p
+    join km.knowledge_evaluation_runs e
+      on (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
+    where p.provider='ollama' and p.model=${model} and p.scope='tenant'
+      and p.state='active' and e.dataset_version=${datasetVersion}
+      and e.approved_at is not null
+      and e.metrics->>'evidenceMode'=${modelEvidenceMode} limit 1`.execute(tx);
+  return rows.length > 0;
 }
+
+// The last decision of the administration about this model, whatever the
+// evaluation was at the time.
+export async function retiredByAdministration(
+  tx: TenantTransaction,
+  model: string,
+) {
+  const { rows } = await sql<{ action: string }>`
+    select a.action from km.identity_audit a join km.knowledge_model_profiles p
+      on (p.tenant_id,p.id)=(a.tenant_id,a.resource_id)
+    where p.provider='ollama' and p.model=${model} and p.scope='tenant'
+      and a.outcome='success' and a.action in
+        ('knowledge.configuration.retire','knowledge.configuration.activate')
+      and exists(select from km.knowledge_evaluation_runs e
+        where (e.tenant_id,e.profile_id)=(p.tenant_id,p.id)
+          and e.approved_at is not null)
+    order by a.occurred_at desc limit 1`.execute(tx);
+  return rows[0]?.action === "knowledge.configuration.retire";
+}
+
+const activeProfile = async (tx: TenantTransaction) =>
+  (
+    await sql<{ id: string; model: string; provider: string }>`
+      select id,model,provider from km.knowledge_model_profiles
+      where state='active' and scope='tenant' and scope_key=''`.execute(tx)
+  ).rows[0];
 
 const finish = (tx: TenantTransaction, work: Work) =>
   sql`update km.local_ai set state='on',problem=null,changed_at=clock_timestamp()
@@ -135,13 +158,13 @@ async function enableAnswers(
   tenant: string,
   work: Work,
 ): Promise<Problem | null> {
-  const known = await reviewed(tx, work.model);
-  if (known?.state === "active") {
+  if (await approved(tx, work.model)) {
     await finish(tx, work);
     return null;
   }
   // An administrator who retired the model keeps that decision.
-  if (known?.retired_by_administration) return "retired";
+  if (await retiredByAdministration(tx, work.model)) return "retired";
+  const before = (await activeProfile(tx))?.id;
   const profile: ModelProfile = {
     id: randomUUID(),
     model: work.model,
@@ -177,6 +200,9 @@ async function enableAnswers(
   await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
     tx,
   );
+  // The administration may have decided something during the evaluation.
+  if (await retiredByAdministration(tx, work.model)) return "retired";
+  if ((await activeProfile(tx))?.id !== before) return "changed";
   if (!(await finish(tx, work)).numAffectedRows) return null;
   await sql`update km.knowledge_evaluation_runs set approved_at=now() where id=${run.id}`.execute(
     tx,
@@ -244,9 +270,10 @@ async function reviewReleased(dependencies: Dependencies) {
           )
         ).rows[0]?.model;
         if (!model) return;
-        const known = await reviewed(tx, model);
         // The administration may have chosen another model, or none.
-        if (known) return;
+        const active = await activeProfile(tx);
+        if (active?.provider !== "ollama" || active.model !== model) return;
+        if (await approved(tx, model)) return;
         await sql`update km.local_ai set state='preparing',attempts=0,
           changed_at=clock_timestamp() where enabled and state='on'`.execute(
           tx,

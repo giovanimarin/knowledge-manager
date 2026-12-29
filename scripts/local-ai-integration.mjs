@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
-import { ask, client, everydayUse, summary } from "./continuity.mjs";
+import { ask, client, database, everydayUse, summary } from "./continuity.mjs";
 
 const { base, operator, a, b } = JSON.parse(
   readFileSync(process.env.KM_FIXTURE, "utf8"),
@@ -111,15 +111,19 @@ const { id: conversation } = await person("POST", "/conversations", {
 await person(
   "POST",
   `/conversations/${conversation}/turns`,
-  { message: a.question, scope: a.space },
+  // Never asked before, so the answer is not ready in memory.
+  { message: a.question + " Hoje e feriado?", scope: a.space },
   { headers: { "Idempotency-Key": randomUUID() } },
 );
 await pause(700);
+const latest = async () =>
+  (await person("GET", "/conversations/" + conversation)).turns[0];
+assert.equal((await latest()).state, "running");
 await set(a.tenant, false);
 let turn;
 do {
   await pause(200);
-  [turn] = (await person("GET", "/conversations/" + conversation)).turns;
+  turn = await latest();
 } while (["queued", "running"].includes(turn.state));
 assert.equal(written(turn), false);
 await ollama({ delay: 0 });
@@ -160,4 +164,53 @@ assert.match(make("ai-status"), new RegExp(a.tenant + ": on, primeiro:1b"));
 make("ai-disable", "ORG=" + a.tenant);
 assert.equal((await row(a)).state, "off");
 console.log("comandos make: mesmo estado da tela");
+
+// A model the administration withdrew does not come back by itself, not even
+// after an upgrade that evaluates in another way.
+make("ai-enable", "ORG=" + a.tenant, "MODEL=primeiro:1b");
+const active = `select id from km.knowledge_model_profiles
+  where tenant_id='${a.tenant}' and state='active'`;
+const profile = database(active);
+await person("DELETE", "/provider-profiles/" + profile);
+await set(a.tenant, true, "segundo:1b");
+await settled(a, "on");
+await set(a.tenant, true, "primeiro:1b");
+assert.equal((await settled(a, "error")).problem, "retired");
+await set(a.tenant, true, "segundo:1b");
+await settled(a, "on");
+await person("DELETE", "/provider-profiles/" + database(active));
+database("update km.knowledge_evaluation_runs set dataset_version='anterior'");
+const environment = process.env.KM_AI_DIR + "/ai.env";
+writeFileSync(environment, "KM_AI_LOCAL_TENANTS=" + operator.tenant + "\n");
+execFileSync("docker", [
+  "restart",
+  process.env.COMPOSE_PROJECT_NAME + "-api-1",
+]);
+make("start");
+await pause(6000);
+assert.equal(database(active), "");
+assert.equal((await row(a)).state, "on");
+assert.equal(await row(operator), undefined);
+// The other organization is evaluated again and keeps its model.
+assert.equal((await settled(b, "on")).answering, "primeiro:1b");
+console.log("modelo retirado pela administração não volta sozinho");
+
+// The former list enters once, with the model that already answered.
+database(`delete from km.installation_imports where name='local-ai';
+  delete from km.local_ai where tenant_id='${b.tenant}'`);
+writeFileSync(
+  environment,
+  `KM_AI_LOCAL_TENANTS=${b.tenant}\nKM_AI_ANSWER_MODEL=segundo:1b\n`,
+);
+make("start");
+const imported = await row(b);
+assert.deepEqual(
+  [imported.state, imported.model, imported.answering],
+  ["on", "primeiro:1b", "primeiro:1b"],
+);
+assert.ok(await writes(other, b), "B stopped writing after the upgrade");
+await set(b.tenant, false);
+make("start");
+assert.equal((await row(b)).state, "off");
+console.log("lista antiga: importada uma única vez, com o modelo em uso");
 process.exit();

@@ -268,7 +268,11 @@ ai_bridge_start() {
 import_ai_release() {
   local entry list=''
   for entry in ${ai_tenants//,/ }; do
-    [[ "$entry" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || { list=''; break; }
+    [[ "$entry" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || {
+      # Such a list released nobody before either. It is not recorded as read.
+      echo 'A lista antiga da IA local tem um ID inválido e não foi importada. Ligue a IA de cada empresa na tela Plataforma.' >&2
+      return 0
+    }
     list="${list:+$list,}$entry"
   done
   db -q -v "list=$list" -v "model=${ai_model:-$ai_default_model}" <<'SQL'
@@ -278,7 +282,9 @@ WITH first AS (
   INSERT INTO km.installation_imports(name) VALUES ('local-ai') ON CONFLICT DO NOTHING RETURNING name
 )
 INSERT INTO km.local_ai(tenant_id,enabled,model,state)
-SELECT o.tenant_id,true,:'model','on' FROM km.organizations o, first
+-- Each organization keeps the model that already answers for it.
+SELECT o.tenant_id,true,coalesce((SELECT p.model FROM km.knowledge_model_profiles p
+  WHERE p.tenant_id=o.tenant_id AND p.provider='ollama' AND p.state='active' AND p.scope='tenant' LIMIT 1),:'model'),'on' FROM km.organizations o, first
 WHERE o.tenant_id::text = ANY(string_to_array(:'list',',')) AND o.state<>'closed'
 ON CONFLICT DO NOTHING;
 COMMIT;

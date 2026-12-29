@@ -36,6 +36,8 @@ const problems: Record<string, string> = {
     "O modelo de respostas ou o de busca não está nesta máquina. Baixe-o e tente de novo.",
   retired:
     "A administração da empresa desativou este modelo. Escolha outro ou peça a ela que o ative de novo em “Modelos de IA”.",
+  changed:
+    "A administração da empresa trocou o modelo durante a preparação. A escolha dela foi mantida.",
   refused: "O modelo não respondeu ao teste. Tente de novo ou escolha outro.",
   evaluation:
     "O modelo não passou na avaliação e não foi ativado. Escolha outro.",

@@ -61,6 +61,19 @@ export async function publish(call, spaceId, title, content) {
   return page.id;
 }
 
+// Looks inside the disposable installation.
+export const database = (text) =>
+  execFileSync(
+    "docker",
+    [
+      "exec",
+      process.env.COMPOSE_PROJECT_NAME + "-db-1",
+      ...["psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "km_bootstrap"],
+      ...["-d", "km", "-Atqc", text],
+    ],
+    { encoding: "utf8" },
+  ).trim();
+
 export function containers(project = process.env.COMPOSE_PROJECT_NAME) {
   const ids = execFileSync(
     "docker",
@@ -108,6 +121,7 @@ export async function everydayUse(base, token, { space, question, answered }) {
     modified: 1,
   });
   let at = 0;
+  let asked = 0;
   const loops = [
     repeat("browse", async () => {
       const page = await fetch(base + "/");
@@ -117,7 +131,12 @@ export async function everydayUse(base, token, { space, question, answered }) {
       await call("GET", "/sources");
     }),
     repeat("chat", async () => {
-      const turn = await ask(call, space, question);
+      const turn = await ask(
+        call,
+        space,
+        // A new question each time, so none is answered from memory.
+        `${question} Pedido ${++asked}.`,
+      );
       assert.equal(turn.state, "completed");
       assert.ok(answered(turn.answer), JSON.stringify(turn.answer));
     }),
