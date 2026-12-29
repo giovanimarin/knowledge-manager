@@ -1,8 +1,8 @@
+import { size } from "./file-progress";
 import { stageNames } from "./standing";
 import { useCallback, useState, type FormEvent } from "react";
 import {
   day,
-  gigabytes,
   InvoiceTable,
   money,
   TestMode,
@@ -199,7 +199,7 @@ export function PlatformBilling({
                         ))}
                     </td>
                     <td>{plan.member_limit}</td>
-                    <td>{gigabytes(plan.storage_bytes)}</td>
+                    <td>{size(plan.storage_bytes)}</td>
                     <td>
                       <button type="button" onClick={() => setEditing(plan)}>
                         Editar
@@ -391,9 +391,8 @@ export function PlatformBilling({
                 <p>
                   O uso atual passa do limite deste plano:{" "}
                   {excess.result.members} pessoas de{" "}
-                  {excess.result.member_limit} e{" "}
-                  {gigabytes(excess.result.storage)} de{" "}
-                  {gigabytes(excess.result.storage_limit)}. Ninguém sai e nada é
+                  {excess.result.member_limit} e {size(excess.result.storage)}{" "}
+                  de {size(excess.result.storage_limit)}. Ninguém sai e nada é
                   apagado, mas a empresa não poderá convidar pessoas ou enviar
                   arquivos até voltar ao limite.
                 </p>

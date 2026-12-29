@@ -81,9 +81,9 @@ Autorizada pelo proprietário em 29/12/2026, antes do aceite das fases 4 e 5, qu
 - [x] Fazer backup com o sistema em uso (#43).
 - [x] Agendar backups e controlar quanto tempo ficam guardados (#44).
 - [x] Conferir um backup e recuperar páginas e arquivos (#45).
-- [ ] Voltar uma empresa inteira para a data de um backup (#46).
-- [ ] Planos e cobrança em modo de teste (#47).
-- [ ] Simular falta de pagamento e bloquear o acesso aos poucos (#48).
+- [x] Voltar uma empresa inteira para a data de um backup (#46).
+- [x] Planos e cobrança em modo de teste (#47).
+- [x] Simular falta de pagamento e bloquear o acesso aos poucos (#48).
 
 **Decisões do proprietário (29/12/2026)**
 

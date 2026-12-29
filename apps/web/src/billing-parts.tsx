@@ -14,9 +14,6 @@ export const money = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const day = (value: string) =>
   new Date(value + "T12:00:00").toLocaleDateString("pt-BR");
-export const gigabytes = (bytes: number) =>
-  (bytes / 1024 ** 3).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) +
-  " GB";
 
 export function TestMode() {
   return (

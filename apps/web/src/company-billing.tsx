@@ -1,7 +1,7 @@
+import { size } from "./file-progress";
 import { useEffect, useState } from "react";
 import {
   day,
-  gigabytes,
   InvoiceTable,
   money,
   situation,
@@ -55,9 +55,9 @@ export function CompanyBilling({ request }: { request: Request }) {
         </dd>
         <dt>Armazenamento</dt>
         <dd>
-          {gigabytes(billing.storage)}
+          {size(billing.storage)}
           {billing.storage_limit !== null &&
-            ` de ${gigabytes(billing.storage_limit)}`}
+            ` de ${size(billing.storage_limit)}`}
         </dd>
         <dt>Perguntas neste mês</dt>
         <dd>{billing.questions.toLocaleString("pt-BR")}</dd>

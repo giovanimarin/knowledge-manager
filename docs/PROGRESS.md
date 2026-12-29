@@ -1182,3 +1182,35 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - Evidência: execução 52625593819, job `recovery`: backup testado em 2,1 s, cópia danificada apontada, cópia de versão anterior atualizada, isolamento entre duas empresas e recuperação pela tela.
 - Medido na outra empresa durante tudo: navegação 89 ms, busca 129 ms, chat 440 ms, envio 33 ms (medianas), sem falha.
 - **Não validado:** backup com o volume real do `km-dev`.
+
+**Voltar uma empresa inteira (#46)**
+
+- Tudo é preparado em separado com a empresa em uso. A troca é uma única transação, só com os dados da empresa escolhida. Se algo falhar, nada muda. Ao terminar, ela volta sozinha ao estado em que estava, e as pessoas entram de novo.
+- Antes da troca há uma cópia de segurança obrigatória. "Desfazer" volta a ela, e só a última fica guardada.
+- Quem perdeu acesso depois do backup continua sem acesso. Página cuja pasta protetora não existe mais não volta, e a tela diz quantas foram. Publicação retirada continua retirada. Conteúdo de conector fica como está hoje.
+- Mensagens e tarefas da fila daquela data não se repetem.
+- Uma tabela nova com dados de empresa que não esteja na lista faz o teste falhar (`packages/foundation/src/tenant-tables.ts`).
+- **Pausa medida:** a empresa esperou 81 ms na volta e 84 ms ao desfazer (execução 52624360061). Em outra execução, 161 e 95 ms. A tela estimava 2 s. A base do ensaio é pequena.
+- Medido na outra empresa durante tudo: navegação 85 ms, busca 119 ms, chat 422 ms, envio 29 ms (medianas), sem falha.
+- Recuperar a instalação inteira continua por comando, com roteiro no README. Todas as empresas voltam suspensas. `make reactivate ORG=` abre a do operador, e as demais ele reativa na tela. Provado no ensaio de instalação limpa (execução 52625312644).
+- O CI achou uma falha real: a migração 57 parava sobre um banco que já tinha o espaço de trabalho da volta. Corrigida.
+- **Não validado:** pausa com uma empresa grande.
+
+**Planos e cobrança em modo de teste (#47)**
+
+- Uma empresa nasce de teste, e a marca não muda. O banco recusa fatura, relógio e restrição para qualquer outra.
+- Os limites do plano são copiados quando a empresa entra nele. Editar o plano não muda quem já está. Um preço novo vale a partir de uma data e não altera fatura emitida.
+- Uma fatura por mês desde a entrada, nunca adiantada. O pagamento fica atrás de uma interface com respostas simuladas: aprovado, recusado e pendente. Nenhum dado de cartão é pedido.
+- O primeiro administrador de uma empresa nova recebe também o papel "Financeiro", para enxergar as próprias faturas.
+- Evidência: execução 52626962078, job `billing`: pedidos simultâneos e repetidos com uma fatura e um pagamento, empresas antigas com o mesmo plano e limites, cada empresa vendo só o que é dela e o percurso pela tela.
+
+**Falta de pagamento simulada (#48)**
+
+- O relógio simulado é da empresa e só anda para a frente. As etapas começam nos dias 1, 5, 10, 15 e 30 e podem ser mudadas na tela.
+- O motivo "atraso" é separado do motivo "operador". Pagar não reativa quem o operador suspendeu, e reativar não contorna o atraso.
+- Somente leitura recusa no servidor toda alteração, inclusive no editor já aberto, por conta de serviço, SSO, canal e tarefa em segundo plano. Continuam consulta, exportação, tela de cobrança, sair e retirar acessos.
+- Os administradores veem a data da próxima etapa, como pede a issue. Valores, só quem tem o papel "Financeiro". As demais pessoas veem um aviso simples.
+- Em somente leitura os conectores param de conferir a origem. Depois de 24 horas sem conferência, o conteúdo deles se esconde, para não mostrar o que já foi retirado lá. Ele volta após o pagamento, quando a origem confirma.
+- O `revisor-isolamento` não achou vazamento entre empresas. Corrigidos: entrada de pessoa nova por SSO e canal, aviso perdido, envio pela metade apagado, disputa de travas e retiradas de acesso que eram recusadas.
+- Evidência: execução 52626962078, job `late`: do vencimento à suspensão e de volta, na API e na tela, em 49 s, com nada apagado e tudo na auditoria. Outra empresa durante o ensaio da API: navegação 86 ms, busca 132 ms, chat 453 ms, envio 33 ms (medianas), sem falha.
+- **Não validado:** canais, SSO e conectores reais durante o atraso. O bloqueio deles foi conferido no código, sem ensaio de ponta a ponta.
