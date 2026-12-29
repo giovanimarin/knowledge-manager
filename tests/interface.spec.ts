@@ -142,7 +142,7 @@ test("o operador liga e desliga um conector de uma empresa pela tela", async ({
 
 test("o operador faz um backup pela tela", async ({ page }) => {
   test.skip(!fixture, "Requer a instalação descartável da interface");
-  test.setTimeout(150000);
+  test.setTimeout(240000);
   await signIn(page, "operator", "&plataforma=1");
   const backups = page.getByRole("region", { name: "Backups" });
   const rows = backups.getByRole("row");
@@ -165,8 +165,9 @@ test("o operador faz um backup pela tela", async ({ page }) => {
 
   await backups.getByRole("button", { name: "Fazer backup agora" }).click();
   await expect(backups).toContainText("Você pode fechar esta página");
-  // Closing the page does not stop it.
-  await page.reload();
+  // Leaving does not stop it. Without the page, another entry is needed.
+  await page.goto("about:blank");
+  await signIn(page, "operator", "&plataforma=1");
   await expect(rows).toHaveCount(before + 1, { timeout: 90000 });
   await capture(page, "backups");
 });
@@ -179,7 +180,9 @@ test("o operador muda a agenda dos backups pela tela", async ({ page }) => {
   await backups.getByText("Agenda e cópias guardadas").click();
   const agenda = backups.getByRole("form", { name: "Agenda de backups" });
   await agenda.getByLabel("Frequência").selectOption("week");
-  await agenda.getByLabel("Dia", { exact: true }).selectOption("1");
+  await agenda
+    .getByRole("combobox", { name: "Dia", exact: true })
+    .selectOption("1");
   await agenda.getByLabel("Horário", { exact: true }).fill("04:30");
   await agenda.getByLabel("Cópias semanais").fill("6");
   await agenda.getByRole("button", { name: "Salvar agenda" }).click();
