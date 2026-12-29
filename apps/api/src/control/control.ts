@@ -54,7 +54,15 @@ export function control(
         throw new IdentityError(403);
       requireStepUp(member);
       if (/^\/v1\/platform\/backups(\/|$)/.test(path))
-        return backups(tx, tenant, member.id, method, path, body);
+        return backups(
+          tx,
+          tenant,
+          member.id,
+          member.session_id,
+          method,
+          path,
+          body,
+        );
       if (
         method === "POST" &&
         (path === "/v1/trials" || path === "/v1/tenant-provisioning")

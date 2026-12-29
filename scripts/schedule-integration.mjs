@@ -195,6 +195,11 @@ await until(
   async () => (await notices(platform)).includes("backup-late"),
   "The operator was not told about the delay",
 );
+const late = () =>
+  database("select event from km.control_backup_alerts()").includes("late");
+assert.equal(late(), true);
+await save({ at: "23:00" });
+assert.equal(late(), false);
 console.log("avisos em Notificações, só para o operador");
 
 // The encrypted copy, with a recent confirmation, once.
@@ -206,6 +211,32 @@ database(`update km.session_families set step_until=now()-interval '1 day'
 await platform("POST", path, {}, { status: 403 });
 database(`update km.session_families set step_until=now()+interval '10 minutes'
   where tenant_id='${operator.tenant}'`);
+// An address stops with the session that asked for it, and a backup made while
+// one is open is still restorable.
+const step = (change) =>
+  database(`update km.session_families set ${change}
+  where tenant_id='${operator.tenant}'`);
+const unused = await platform("POST", path, {});
+step("revoked_at=now()");
+assert.equal((await fetch(base + unused.address)).status, 404);
+step("revoked_at=null");
+await platform("POST", path, {});
+await platform("POST", "/platform/backups", {});
+const { state, id: withOpen } = await idle();
+assert.equal(state, "done");
+const listed = execFileSync(
+  "docker",
+  [
+    ...["exec", service, "sh", "-c"],
+    `age -d -i /km-keys/backup.key /km-backups/${withOpen}.kmbackup | LC_ALL=C sed 1,2d | pg_restore -l`,
+  ],
+  { encoding: "utf8" },
+);
+assert.match(listed, /TABLE DATA km organizations /);
+assert.doesNotMatch(
+  listed,
+  /TABLE DATA km (backup_downloads|backups|maintenance_jobs) /,
+);
 const { address } = await platform("POST", path, {});
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const received = await fetch(base + address);

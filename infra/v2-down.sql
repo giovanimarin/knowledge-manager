@@ -2,7 +2,7 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(71189001);
 DROP FUNCTION IF EXISTS km.control_backup_overview(),km.control_backup_key(text,boolean),km.control_backup_request(text);
-DROP FUNCTION IF EXISTS km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),km.maintenance_due(),km.next_backup(text,integer,time,text,timestamptz),km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text),km.use_backup_ticket(text),km.control_backup_alerts();
+DROP FUNCTION IF EXISTS km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),km.maintenance_due(),km.next_backup(text,integer,time,text,timestamptz),km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text,uuid,uuid),km.use_backup_ticket(text),km.control_backup_alerts();
 DROP TABLE IF EXISTS km.backup_downloads,km.backups,km.maintenance_jobs,km.maintenance_settings;
 DROP FUNCTION IF EXISTS km.control_source_release(uuid,text,boolean),km.control_source_overview();
 DROP TABLE IF EXISTS km.source_releases;

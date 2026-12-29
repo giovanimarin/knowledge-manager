@@ -17,10 +17,13 @@ ALTER TABLE km.backups ADD COLUMN keep boolean NOT NULL DEFAULT false,
  ADD COLUMN erased_at timestamptz;
 GRANT UPDATE(erased_at) ON km.backups TO km_maintenance;
 
--- Opens one download, once, for a minute. Only the digest is stored.
+-- Opens one download, once, for a minute, while the session that asked for it
+-- is valid. Only the digest is stored.
 CREATE TABLE km.backup_downloads (
  token_hash text PRIMARY KEY CHECK(token_hash ~ '^[a-f0-9]{64}$'),
  backup_id uuid NOT NULL REFERENCES km.backups(id) ON DELETE CASCADE,
+ tenant_id uuid NOT NULL,
+ session_id uuid NOT NULL,
  expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '1 minute'
 );
 
@@ -42,7 +45,10 @@ BEGIN
  UPDATE km.maintenance_settings SET schedule_enabled=enabled,schedule_every=every,
   schedule_weekday=weekday,schedule_at=at,schedule_zone=zone,keep_daily=daily,keep_weekly=weekly,
   next_run_at=CASE WHEN enabled THEN km.next_backup(every,weekday,at,zone,clock_timestamp()) END,
-  scheduled_since=CASE WHEN enabled THEN CASE WHEN schedule_enabled THEN scheduled_since ELSE clock_timestamp() END END
+  scheduled_since=CASE WHEN enabled THEN CASE
+   -- Another hour or frequency starts to count from now.
+   WHEN schedule_enabled AND (schedule_every,schedule_weekday,schedule_at,schedule_zone)
+    IS NOT DISTINCT FROM (every,weekday,at,zone) THEN scheduled_since ELSE clock_timestamp() END END
  WHERE NOT enabled OR recovery_recipient IS NOT NULL;
  RETURN FOUND;
 END $$;
@@ -85,18 +91,22 @@ BEGIN
  RETURN FOUND;
 END $$;
 
-CREATE FUNCTION km.control_backup_ticket(backup uuid, digest text) RETURNS boolean
+CREATE FUNCTION km.control_backup_ticket(backup uuid, digest text, org uuid, session uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  DELETE FROM km.backup_downloads WHERE expires_at<clock_timestamp();
- INSERT INTO km.backup_downloads(token_hash,backup_id)
-  SELECT digest,id FROM km.backups WHERE id=backup AND erased_at IS NULL;
+ INSERT INTO km.backup_downloads(token_hash,backup_id,tenant_id,session_id)
+  SELECT digest,id,org,session FROM km.backups WHERE id=backup AND erased_at IS NULL;
  RETURN FOUND;
 END $$;
 CREATE FUNCTION km.use_backup_ticket(digest text) RETURNS TABLE(backup uuid,taken_at timestamptz)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- WITH used AS (DELETE FROM km.backup_downloads WHERE token_hash=digest RETURNING backup_id,expires_at)
+ WITH used AS (DELETE FROM km.backup_downloads WHERE token_hash=digest RETURNING *)
  SELECT b.id,b.taken_at FROM used JOIN km.backups b ON b.id=used.backup_id
+  JOIN km.session_families s ON (s.tenant_id,s.id)=(used.tenant_id,used.session_id)
+   AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.step_until>clock_timestamp()
+  JOIN km.memberships m ON (m.tenant_id,m.id)=(s.tenant_id,s.member_id) AND m.state='active'
+  JOIN km.organizations o ON o.tenant_id=s.tenant_id AND o.state='active'
   WHERE used.expires_at>clock_timestamp() AND b.erased_at IS NULL;
 $$;
 
@@ -139,9 +149,9 @@ $$;
 
 REVOKE ALL ON FUNCTION km.next_backup(text,integer,time,text,timestamptz),
  km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),km.maintenance_due(),
- km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text),
+ km.expired_backups(),km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text,uuid,uuid),
  km.use_backup_ticket(text),km.control_backup_alerts() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION km.control_backup_schedule(boolean,text,integer,time,text,integer,integer),
- km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text),
+ km.control_backup_keep(uuid,boolean),km.control_backup_ticket(uuid,text,uuid,uuid),
  km.use_backup_ticket(text),km.control_backup_alerts() TO km_app;
 GRANT EXECUTE ON FUNCTION km.maintenance_due(),km.expired_backups() TO km_maintenance;

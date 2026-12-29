@@ -17,13 +17,18 @@ const database = maintenanceDatabase();
 const maxAttempts = 3;
 
 async function eraseExpired(held: MaintenanceDatabase) {
+  // Left by a stop, or by a failure, between the two steps below.
+  const erased = await sql<{ id: string }>`select id from km.backups
+    where erased_at>clock_timestamp()-interval '30 days'`.execute(held);
+  for (const { id } of erased.rows) await rm(backupPath(id), { force: true });
   const { rows } = await sql<{ id: string }>`
     select id from km.expired_backups()`.execute(held);
   for (const { id } of rows) {
-    await rm(backupPath(id), { force: true });
-    await sql`update km.backups set erased_at=clock_timestamp() where id=${id}`.execute(
-      held,
-    );
+    // The operator may have marked it meanwhile. After this it cannot be marked.
+    const { numAffectedRows } =
+      await sql`update km.backups set erased_at=clock_timestamp()
+        where id=${id} and not keep and erased_at is null`.execute(held);
+    if (numAffectedRows) await rm(backupPath(id), { force: true });
   }
 }
 

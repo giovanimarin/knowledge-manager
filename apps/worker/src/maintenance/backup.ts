@@ -99,6 +99,7 @@ export async function backup(
           "km.knowledge_uploads",
           "km.maintenance_jobs",
           "km.backups",
+          "km.backup_downloads",
         ]);
         return {
           objects: rows,

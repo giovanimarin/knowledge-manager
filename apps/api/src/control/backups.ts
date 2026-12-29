@@ -11,6 +11,7 @@ export async function backups(
   tx: TenantTransaction,
   tenant: string,
   actor: string,
+  session: string,
   method: string,
   path: string,
   body: Record<string, unknown>,
@@ -82,13 +83,21 @@ export async function backups(
       !whole(weekly, 0, 52)
     )
       throw new IdentityError(400);
+    const before = (
+      await sql<{
+        schedule: { daily: number; weekly: number };
+      }>`select km.control_backup_overview()->'schedule' schedule`.execute(tx)
+    ).rows[0]!.schedule;
     const { rows } = await sql<{ saved: boolean }>`
       select km.control_backup_schedule(${enabled},${every},${weekday}::int,
         ${at}::time,${string(zone, 64)},${daily}::int,${weekly}::int) saved`.execute(
       tx,
     );
     if (!rows[0]?.saved) throw new IdentityError(409, "backup_schedule");
-    await record("schedule");
+    // Fewer copies means that some will be erased, so it is told apart.
+    if ((daily as number) < before.daily || (weekly as number) < before.weekly)
+      await record("schedule.fewer");
+    await record(enabled ? "schedule.on" : "schedule.off");
     return { saved: true };
   }
   const one = /^\/v1\/platform\/backups\/([^/]+)(\/download)?$/.exec(path);
@@ -96,7 +105,7 @@ export async function backups(
     const backup = id(one[1]);
     const ticket = randomBytes(32).toString("hex");
     const { rows } = await sql<{ ready: boolean }>`
-      select km.control_backup_ticket(${backup},${ticketDigest(ticket)}) ready`.execute(
+      select km.control_backup_ticket(${backup},${ticketDigest(ticket)},${tenant},${session}) ready`.execute(
       tx,
     );
     if (!rows[0]?.ready) throw new IdentityError(404);
@@ -109,7 +118,7 @@ export async function backups(
     const { rows } = await sql<{ saved: boolean }>`
       select km.control_backup_keep(${backup},${body.keep}) saved`.execute(tx);
     if (!rows[0]?.saved) throw new IdentityError(404);
-    await record("keep", backup);
+    await record(body.keep ? "keep" : "release", backup);
     return { keep: body.keep };
   }
   throw new IdentityError(404);
