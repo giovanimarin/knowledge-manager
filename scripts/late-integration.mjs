@@ -178,6 +178,9 @@ const pay = (invoice) =>
     answer: "approved",
   });
 const whole = contents();
+const kept = (text) =>
+  text.split("\n").filter((line) => !line.startsWith("wiki_spaces"));
+const untouched = () => assert.deepEqual(kept(contents()), kept(whole));
 let invoice = await bill();
 await stage("none");
 await move("late-payment", {});
@@ -253,6 +256,7 @@ await until(() => closed, "The open editor was not refused");
 assert.equal(closed, 4403);
 assert.equal(revision(), saved);
 const refused = { status: 403 };
+untouched();
 await owner("POST", "/wiki/spaces", { title: "Não" }, refused);
 await owner("POST", "/conversations", { title: "Não" }, refused);
 await owner(
@@ -320,6 +324,13 @@ assert.deepEqual(await situation(), {
   suspended: true,
   manual: false,
 });
+untouched();
+// The reason of each step is the invoice that was not paid.
+assert.equal(
+  database(`select count(distinct action)||' '||count(distinct resource_id)||' '||min(resource_id::text)
+    from km.identity_audit where tenant_id='${tenant}' and action like 'billing.late-%'`),
+  "5 1 " + invoice,
+);
 console.log("cada etapa recusada direto na API, da pausa à suspensão");
 
 // The operator cannot lift it, and a payment does not lift what the operator did.
@@ -365,9 +376,7 @@ assert.ok(
   back.challenge ?? back.accessToken,
   JSON.stringify(Object.keys(back)),
 );
-const kept = (text) =>
-  text.split("\n").filter((line) => !line.startsWith("wiki_spaces"));
-assert.deepEqual(kept(contents()), kept(whole));
+untouched();
 assert.equal(
   database(`select count(*) from km.wiki_spaces where tenant_id='${tenant}'`),
   "2",
