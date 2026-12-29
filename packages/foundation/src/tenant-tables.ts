@@ -115,6 +115,7 @@ export const tenantTables = {
   wiki_tombstones: "kept",
   backup_downloads: "kept",
   company_restores: "kept",
+  departed_access: "kept",
   maintenance_jobs: "kept",
   recovery_catalogs: "kept",
   recovery_copies: "kept",

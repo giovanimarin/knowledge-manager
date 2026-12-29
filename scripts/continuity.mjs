@@ -166,8 +166,9 @@ export async function everydayUse(base, token, { space, question, answered }) {
       const turn = await ask(
         call,
         space,
-        // A new question each time, so none is answered from memory.
-        `${question} Pedido ${++asked}.`,
+        // A new text each time, so none is answered from memory, but the same
+        // words: without a model, the search measures them one by one.
+        question + "?".repeat(++asked),
       );
       assert.equal(turn.state, "completed");
       assert.ok(answered(turn.answer), JSON.stringify(turn.answer));

@@ -89,6 +89,7 @@ const manual = await page("Manual", `O codigo certo e ${word}.`);
 const erased = await page("Apagada");
 const closed = await page("Fechada depois");
 const open = await page("Aberta");
+const withdrawn = await page("Retirada");
 await grant(a.space);
 await colleague("GET", "/wiki/pages/" + closed);
 const attach = (name, target) =>
@@ -129,12 +130,15 @@ assert.equal(before.state, "completed");
 
 const { key } = await platform("POST", "/platform/backups/recovery-key", {});
 await platform("POST", "/platform/backups/recovery-key/confirmation", { key });
-await platform("POST", "/platform/backups", {});
-const backup = await until(async () => {
-  const { job, backups } = await platform("GET", "/platform/backups");
-  assert.notEqual(job?.state, "failed");
-  return job?.state === "done" && backups[0].id;
-}, "The backup had no end");
+async function makeBackup() {
+  await platform("POST", "/platform/backups", {});
+  return until(async () => {
+    const { job, backups } = await platform("GET", "/platform/backups");
+    assert.notEqual(job?.state, "failed");
+    return job?.state === "done" && backups[0].id;
+  }, "The backup had no end");
+}
+const backup = await makeBackup();
 
 // What happens after the backup.
 const change = async (target, content) => {
@@ -158,6 +162,17 @@ const late = await page("Criada depois");
 await attach("depois.txt", late);
 await ask(person, a.space, "Pergunta feita depois?");
 await grant(closed, "deny");
+await person("DELETE", `/editor/pages/${withdrawn}/publication`, {
+  expectedRevision: (await person("GET", "/wiki/pages/" + withdrawn)).revision,
+});
+// Erased for good inside what will leave.
+const { id: room } = await person("POST", "/wiki/spaces", { title: "Depois" });
+const inside = await page("Apagada dentro", "Texto", room);
+await person("DELETE", "/wiki/pages/" + inside);
+await person("POST", `/wiki/trash/${inside}/purge`, {
+  kind: "page",
+  confirm: inside,
+});
 
 // Only the operator, by the name of the company, and in numbers.
 const target = { company: a.tenant, backup };
@@ -190,6 +205,15 @@ await platform(
   { ...target, name: "Segunda" },
   { status: 409 },
 );
+database(`update km.session_families set step_until=now()-interval '1 minute'
+  where tenant_id='${operator.tenant}'`);
+await platform(
+  "POST",
+  "/platform/restores",
+  { ...target, name: "Primeira" },
+  { status: 403 },
+);
+confirmed();
 
 // Everything of a company, to compare. Queues and sessions move by themselves.
 const tables =
@@ -215,10 +239,11 @@ const finished = async (job) =>
     const found = (await restores()).find(({ id }) => id === job);
     return ["done", "failed"].includes(found.state) && found;
   }, "The restoration had no end");
-const go = async () =>
+const go = async (chosen = backup) =>
   (
     await platform("POST", "/platform/restores", {
       ...target,
+      backup: chosen,
       name: "Primeira",
     })
   ).job;
@@ -325,6 +350,24 @@ await until(
   "The newer file does not answer",
 );
 assert.ok((await finished(done.id)).undoable === false);
+assert.equal(
+  database(`select count(*) from km.editor_publications
+    where page_id='${withdrawn}' and withdrawn_at is null`),
+  "0",
+);
+
+// Someone loses an access, and what it was about leaves and comes back with an
+// older backup.
+const newer = await makeBackup();
+await grant(late, "deny");
+for (const chosen of [backup, newer]) {
+  const change = await finished(await go(chosen));
+  assert.equal(change.state, "done", change.problem);
+}
+colleague = await signIn({ tenant: a.tenant, email, password });
+await colleague("GET", "/wiki/pages/" + late, null, { status: 404 });
+await colleague("GET", "/wiki/pages/" + manual);
+console.log("acesso retirado continua retirado depois de duas voltas");
 console.log(`desfeito, com ${undone.pause_ms} ms de espera`);
 
 const times = await finish();

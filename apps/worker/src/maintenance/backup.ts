@@ -98,6 +98,7 @@ export async function backup(
           // A sending under way continues only in this installation.
           "km.knowledge_uploads",
           "km.maintenance_jobs",
+          "km.company_restores",
           "km.backups",
           "km.backup_downloads",
           "km.recovery_catalogs",

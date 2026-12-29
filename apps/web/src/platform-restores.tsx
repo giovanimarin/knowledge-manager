@@ -17,6 +17,7 @@ type Restore = {
   done_at: string | null;
   pause_ms: number | null;
   late_changes: number | null;
+  held: number | null;
   undo: boolean;
   undoable: boolean;
 };
@@ -145,8 +146,8 @@ export function PlatformRestores({
           Voltam páginas, arquivos enviados, comentários, conversas e lacunas. O
           que a empresa criou depois do backup sai do ar. Pessoas, permissões, o
           lugar das páginas que ainda existem, plano, IA, conectores e canais
-          ficam como estão hoje. O que foi apagado de vez não volta. As outras
-          empresas não são afetadas.
+          ficam como estão hoje. O que foi apagado de vez ou retirado das
+          respostas não volta. As outras empresas não são afetadas.
         </p>
         {problem && <p role="alert">{problem}</p>}
         {status && <p role="status">{status}</p>}
@@ -282,6 +283,8 @@ export function PlatformRestores({
                     {seconds(item.pause_ms ?? 0)}.
                     {!!item.late_changes &&
                       ` ${item.late_changes} mudanças feitas depois do backup de segurança não voltam com “Desfazer”.`}{" "}
+                    {!!item.held &&
+                      `${item.held} páginas não voltaram, porque a pasta ou o espaço que as protegia não existe mais. `}
                     {item.undoable && (
                       <button
                         type="button"

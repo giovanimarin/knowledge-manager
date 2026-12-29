@@ -284,10 +284,9 @@ assert.ok(
   ),
 );
 assert.ok(listing.items.every(({ updated_at }) => Date.parse(updated_at)));
-assert.doesNotMatch(
-  JSON.stringify(listing),
-  /Apagada|Sem acesso depois|Segunda|Sigilo/,
-);
+for (const title of ["Apagada", "Sem acesso depois", "Sigilo da Segunda"])
+  assert.ok(!titles.includes(title), title);
+assert.doesNotMatch(JSON.stringify(listing), /Segunda|Sigilo/);
 // What is of another company, erased, not allowed or invented looks the same.
 const copies = `/backup-items/catalogs/${catalog}/copies`;
 const refusals = [];

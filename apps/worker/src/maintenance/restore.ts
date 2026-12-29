@@ -19,7 +19,13 @@ import {
   through,
   type Asked,
 } from "./area.js";
-import { backup, requireSpace, type Progress } from "./backup.js";
+import {
+  backup,
+  backupPath,
+  discard,
+  requireSpace,
+  type Progress,
+} from "./backup.js";
 import { copyRows, Failure } from "./tools.js";
 
 const objects = join(required("STORAGE_PATH"), "objects");
@@ -103,16 +109,40 @@ async function prepare(
     );
     await sql`analyze ${target}`.execute(database);
   }
+  await remember(database, tenant);
+}
+
+// What has to be known of the copy before anything is taken out of it.
+export async function remember(tx: MaintenanceDatabase, tenant: string) {
+  // Content of a connected origin is a mirror of it, and stays as it is now,
+  // with the access its origin gives. So does a file that was still being read
+  // that day: the copy has nothing of it.
+  await sql`create unlogged table km_restore.untouched as
+    select o.page_id id from km_restore.ingest_objects o
+      left join km_restore.ingest_sources s on s.id=o.source_id
+      where o.page_id is not null and (o.version='' or s.provider is distinct from 'upload')
+    union select p.id from km_restore.wiki_pages p join km_restore.ingest_sources s on s.id=p.source_id
+      where s.provider is distinct from 'upload'
+    union select o.page_id from km.ingest_objects o join km.ingest_sources s on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
+      where o.tenant_id=${tenant} and o.page_id is not null and s.provider is distinct from 'upload'`.execute(
+    tx,
+  );
+  await sql`create unlogged table km_restore.held (id uuid primary key)`.execute(
+    tx,
+  );
 }
 
 // What the present rules leave out. It runs again inside the change, because
 // something may be erased or closed after the preparation.
 export async function settle(tx: MaintenanceDatabase, tenant: string) {
-  // Content of a connected origin is a mirror of it, and stays as it is now.
   await sql`create unlogged table km_restore.kept_pages as
-    select p.id from km.wiki_pages p join km.ingest_sources s on (s.tenant_id,s.id)=(p.tenant_id,p.source_id)
-    where p.tenant_id=${tenant} and s.provider<>'upload'`.execute(tx);
-  await sql`delete from km_restore.ingest_sources where provider<>'upload'`.execute(
+    select p.id from km.wiki_pages p left join km.ingest_sources s on (s.tenant_id,s.id)=(p.tenant_id,p.source_id)
+    where p.tenant_id=${tenant} and (exists(select from km_restore.untouched u where u.id=p.id)
+      or (p.source_id is not null and s.provider is distinct from 'upload')
+      or exists(select from km.ingest_origin_acl a where (a.tenant_id,a.page_id)=(p.tenant_id,p.id)))`.execute(
+    tx,
+  );
+  await sql`delete from km_restore.ingest_sources where provider is distinct from 'upload'`.execute(
     tx,
   );
   await sql`delete from km_restore.wiki_spaces s where exists(select from km.wiki_tombstones t
@@ -126,10 +156,8 @@ export async function settle(tx: MaintenanceDatabase, tenant: string) {
     or exists(select from km_restore.kept_pages k where k.id=p.id)
     or not exists(select from km_restore.wiki_spaces w where w.id=p.space_id)
     or (p.source_id is not null and not exists(select from km_restore.ingest_sources s where s.id=p.source_id))
-    -- A file that was still being read that day is not read again.
-    or exists(select from km_restore.ingest_objects o where o.page_id=p.id and o.version is null and o.status='processing')`.execute(
-    tx,
-  );
+    or exists(select from km_restore.untouched u where u.id=p.id)`.execute(tx);
+  await arrive(tx, tenant);
   await sql`delete from km_restore.ingest_objects o
     where o.page_id is null or not exists(select from km_restore.wiki_pages p where p.id=o.page_id)`.execute(
     tx,
@@ -141,7 +169,7 @@ export async function settle(tx: MaintenanceDatabase, tenant: string) {
     tx,
   );
   await sql`update km_restore.ingest_objects set status='ready',error=null,pending_version=null,pending_attachment=null
-    where pending_attachment is not null and version is not null`.execute(tx);
+    where pending_attachment is not null and version<>''`.execute(tx);
   for (const table of [
     "wiki_comments",
     "editor_versions",
@@ -182,6 +210,17 @@ export async function settle(tx: MaintenanceDatabase, tenant: string) {
     and not exists(select from km_restore.wiki_spaces w where w.id=t.space_id)`.execute(
     tx,
   );
+  // What was taken out of the answers later stays out. A page that has another
+  // publication now goes back to the one of that day.
+  await sql`update km_restore.editor_publications s set withdrawn_at=coalesce(
+      (select x.withdrawn_at from km.editor_publications x where x.tenant_id=${tenant} and (x.page_id,x.id)=(s.page_id,s.id)),clock_timestamp())
+    where s.withdrawn_at is null and (
+      exists(select from km.departed_access d where d.tenant_id=${tenant} and d.id=s.page_id and d.withdrawn
+        and not exists(select from km.wiki_pages p where p.tenant_id=${tenant} and p.id=d.id))
+      or (exists(select from km.editor_publications x where x.tenant_id=${tenant} and x.page_id=s.page_id)
+        and not exists(select from km.editor_publications x where x.tenant_id=${tenant} and x.page_id=s.page_id and x.withdrawn_at is null)))`.execute(
+    tx,
+  );
   // A conversation that its owner deleted stays deleted.
   await sql`delete from km_restore.conversations c where exists(select from km.conversations n
     where n.tenant_id=${tenant} and n.id=c.id and n.deleted_at is not null)`.execute(
@@ -220,9 +259,79 @@ export async function settle(tx: MaintenanceDatabase, tenant: string) {
   );
 }
 
+// Where each page that no longer exists goes: under what was above it when it
+// left. If that is gone and had rules of its own, nothing would protect the page
+// as before, so it does not come back, nor does what is below it.
+async function arrive(tx: MaintenanceDatabase, tenant: string) {
+  await sql`create unlogged table km_restore.arrivals as
+    with recursive final as (
+      select id from km_restore.kept_pages union select id from km_restore.wiki_pages
+    ), spaces as (
+      select id from km_restore.wiki_spaces union
+      select p.space_id from km.wiki_pages p join km_restore.kept_pages k on k.id=p.id where p.tenant_id=${tenant}
+    ), start as (
+      select p.id,coalesce(d.parent_id,p.parent_id,p.space_id) above from km_restore.wiki_pages p
+        left join km.departed_access d on d.tenant_id=${tenant} and d.id=p.id
+        where not exists(select from km.wiki_pages n where n.tenant_id=${tenant} and n.id=p.id)
+    ), walk as (
+      select id,above from start
+      union select w.id,d.parent_id from walk w join km.departed_access d on d.tenant_id=${tenant} and d.id=w.above and not d.ruled
+        where not exists(select from final f where f.id=w.above) and not exists(select from spaces f where f.id=w.above)
+          and not exists(select from km.identity_resources r where r.tenant_id=${tenant} and r.id=w.above)
+    ), found as (
+      select w.id,w.above,exists(select from spaces f where f.id=w.above) in_space from walk w
+        where exists(select from final f where f.id=w.above) or exists(select from spaces f where f.id=w.above)
+    ), held as (
+      select s.id from start s where not exists(select from found f where f.id=s.id)
+      union select f.id from found f join held h on h.id=f.above
+    ) select s.id,f.above,f.in_space,exists(select from held h where h.id=s.id) held
+      from start s left join found f on f.id=s.id`.execute(tx);
+  await sql`insert into km_restore.held select id from km_restore.arrivals where held on conflict do nothing`.execute(
+    tx,
+  );
+  await sql`delete from km_restore.wiki_pages p using km_restore.arrivals a where a.held and a.id=p.id`.execute(
+    tx,
+  );
+}
+
+// The rules of what comes back are the ones it had when it left, not older ones.
+async function returnAccess(
+  tx: MaintenanceDatabase,
+  tenant: string,
+  columns: Map<string, Column[]>,
+) {
+  await sql`update km_restore.identity_resources r set classification=d.classification
+    from km.departed_access d where d.tenant_id=${tenant} and d.id=r.id and d.classification is not null`.execute(
+    tx,
+  );
+  for (const { table, key } of accessTables) {
+    const target = sql.table("km_restore." + table);
+    const list = columns.get(table)!;
+    await sql`delete from ${target} x using km.departed_access d
+      where d.tenant_id=${tenant} and d.id=${sql.ref("x." + key)}`.execute(tx);
+    await sql`insert into ${target}(${names(list)}) select ${names(list, "r.")}
+      from km.departed_access d
+      cross join lateral jsonb_populate_recordset(null::${sql.table("km." + table)},d.content->${table}) r
+      where d.tenant_id=${tenant}`.execute(tx);
+  }
+  // Nothing says that these were not taken back later.
+  await sql`delete from km_restore.identity_grants x where x.effect='allow'
+    and not exists(select from km.departed_access d where d.tenant_id=${tenant} and d.id=x.resource_id)`.execute(
+    tx,
+  );
+  await sql`delete from km_restore.conversation_shares x
+    where not exists(select from km.departed_access d where d.tenant_id=${tenant} and d.id=x.conversation_id)`.execute(
+    tx,
+  );
+}
+
 // Where each page stays. What still exists keeps its present place, so nobody
 // gets back an access that a later move or rule took away.
-export async function place(tx: MaintenanceDatabase, tenant: string) {
+export async function place(
+  tx: MaintenanceDatabase,
+  tenant: string,
+  columns: Map<string, Column[]>,
+) {
   // Pages that stay need what is above them when it has rules of its own.
   await sql`insert into km_restore.kept_pages with recursive above as (
       select p.parent_id id from km.wiki_pages p where p.tenant_id=${tenant} and p.parent_id is not null
@@ -261,10 +370,9 @@ export async function place(tx: MaintenanceDatabase, tenant: string) {
     select distinct on (id) id,space_id,parent_id,position,true present from up order by id,depth desc`.execute(
     tx,
   );
-  await sql`insert into km_restore.places select s.id,s.space_id,
-      case when exists(select from km_restore.kept_pages k where k.id=s.parent_id)
-        or exists(select from km_restore.wiki_pages p where p.id=s.parent_id) then s.parent_id end,s.position,false
-    from km_restore.wiki_pages s where not exists(select from km_restore.places p where p.id=s.id)`.execute(
+  await sql`insert into km_restore.places select s.id,case when a.in_space then a.above else s.space_id end,
+      case when not a.in_space then a.above end,s.position,false
+    from km_restore.wiki_pages s join km_restore.arrivals a on a.id=s.id`.execute(
     tx,
   );
   // A page follows the space of the one above it.
@@ -298,10 +406,12 @@ export async function place(tx: MaintenanceDatabase, tenant: string) {
   );
   await sql`update km_restore.identity_resources r set parent_id=coalesce(p.parent_id,p.space_id)
     from km_restore.places p where p.id=r.id`.execute(tx);
+  await returnAccess(tx, tenant, columns);
   await sql`delete from km_restore.identity_grants g where g.resource_id is null
     or not exists(select from km_restore.identity_resources r where r.id=g.resource_id)
     or not exists(select from km.identity_roles r where r.tenant_id=${tenant} and r.id=g.role_id)
-    or (g.member_id is not null and not exists(select from km.memberships m where m.tenant_id=${tenant} and m.id=g.member_id))
+    or (g.member_id is not null and not exists(select from km.memberships m
+      where m.tenant_id=${tenant} and m.id=g.member_id and m.state='active'))
     or (g.group_id is not null and not exists(select from km.identity_groups m where m.tenant_id=${tenant} and m.id=g.group_id))
     or (g.client_id is not null and not exists(select from km.service_clients m where m.tenant_id=${tenant} and m.id=g.client_id))`.execute(
     tx,
@@ -342,6 +452,26 @@ const bound = [
   "wiki_attachments",
 ];
 
+// Who reaches what, by the thing it is about.
+const accessTables = [
+  { table: "identity_grants", key: "resource_id" },
+  { table: "private_resources", key: "id" },
+  { table: "ingest_restricted_files", key: "page_id" },
+  { table: "ingest_origin_denials", key: "page_id" },
+  { table: "editor_space_policy", key: "space_id" },
+  { table: "conversation_shares", key: "conversation_id" },
+];
+const accessOf = (tenant: string, id: string) =>
+  sql`jsonb_strip_nulls(jsonb_build_object(${sql.join(
+    accessTables.map(
+      ({ table, key }) => sql`${sql.lit(table)},
+        (select jsonb_agg(to_jsonb(a)) from ${sql.table("km." + table)} a
+          where a.tenant_id=${tenant} and ${sql.ref("a." + key)}=${sql.ref(id)})`,
+    ),
+  )}))`;
+const remembered = sql`on conflict(tenant_id,id) do update set parent_id=excluded.parent_id,
+  classification=excluded.classification,ruled=excluded.ruled,withdrawn=excluded.withdrawn,content=excluded.content`;
+
 export async function change(
   tx: MaintenanceDatabase,
   tenant: string,
@@ -364,6 +494,26 @@ export async function change(
     where r.tenant_id=${tenant} and r.id=l.id and l.present
       and r.parent_id is distinct from coalesce(l.parent_id,l.space_id)`);
 
+  await sql`create unlogged table km_restore.leaving as
+    select p.id from km.wiki_pages p where p.tenant_id=${tenant} and not exists(select from km_restore.places l where l.id=p.id)
+    union all select w.id from km.wiki_spaces w where w.tenant_id=${tenant}
+      and not exists(select from km_restore.wiki_spaces s where s.id=w.id)
+      and not exists(select from km_restore.kept_spaces k where k.id=w.id)`.execute(
+    tx,
+  );
+  // If it comes back one day, it is with the access it has now.
+  await sql`insert into km.departed_access(tenant_id,id,parent_id,classification,ruled,withdrawn,content)
+    select r.tenant_id,r.id,r.parent_id,r.classification,
+      r.parent_id is null or r.classification is distinct from u.classification or c.content<>'{}',
+      exists(select from km.editor_publications p where p.tenant_id=${tenant} and p.page_id=r.id)
+        and not exists(select from km.editor_publications p where p.tenant_id=${tenant} and p.page_id=r.id and p.withdrawn_at is null),
+      c.content
+    from km_restore.leaving l join km.identity_resources r on r.tenant_id=${tenant} and r.id=l.id
+    left join km.identity_resources u on (u.tenant_id,u.id)=(r.tenant_id,r.parent_id)
+    cross join lateral (select ${accessOf(tenant, "l.id")} content) c ${remembered}`.execute(
+    tx,
+  );
+
   const { rows: files } = await sql<{ id: string }>`
     select x.id from km.wiki_attachments x where x.tenant_id=${tenant} and x.object_size is not null
       and x.page_id in ${leaves} and ${missing("wiki_attachments")}`.execute(
@@ -379,16 +529,21 @@ export async function change(
   );
   await run(sql`delete from km.ingest_progress x using km.ingest_sources o
     where x.tenant_id=${tenant} and (o.tenant_id,o.id)=(x.tenant_id,x.source_id) and o.provider='upload'
-      and ${missing("ingest_progress")}`);
+      and ${missing("ingest_progress")} and not exists(select from km.ingest_objects f join km_restore.kept_pages k on k.id=f.page_id
+        where (f.tenant_id,f.source_id,f.remote_key)=(x.tenant_id,x.source_id,x.remote_key))`);
   await run(sql`delete from km.ingest_objects x using km.ingest_sources o
     where x.tenant_id=${tenant} and (o.tenant_id,o.id)=(x.tenant_id,x.source_id) and o.provider='upload'
-      and ${missing("ingest_objects")}`);
+      and ${missing("ingest_objects")} and not exists(select from km_restore.kept_pages k where k.id=x.page_id)`);
   for (const table of bound)
     await run(sql`delete from ${sql.table("km." + table)} x where x.tenant_id=${tenant}
       and x.page_id in ${leaves} and ${missing(table)}`);
 
   const gone = sql`(select c.id from km.conversations c where c.tenant_id=${tenant} and c.deleted_at is null
     and not exists(select from km_restore.conversations s where s.id=c.id))`;
+  await sql`insert into km.departed_access(tenant_id,id,ruled,content)
+    select ${tenant}::uuid,c.id,true,${accessOf(tenant, "c.id")} from ${gone} c ${remembered}`.execute(
+    tx,
+  );
   for (const table of [
     "channel_confirmations",
     "channel_threads",
@@ -407,11 +562,21 @@ export async function change(
   await run(
     sql`delete from km.wiki_templates x where x.tenant_id=${tenant} and ${missing("wiki_templates")}`,
   );
-  await sql`create unlogged table km_restore.leaving as
-    select p.id from km.wiki_pages p where p.tenant_id=${tenant} and not exists(select from km_restore.places l where l.id=p.id)
-    union all select w.id from km.wiki_spaces w where w.tenant_id=${tenant}
-      and not exists(select from km_restore.wiki_spaces s where s.id=w.id)
-      and not exists(select from km_restore.kept_spaces k where k.id=w.id)`.execute(
+  // What was erased for good left its place behind, below something that leaves.
+  await sql`with recursive climb as (
+      select r.id,r.parent_id above from km.identity_resources r join km_restore.leaving l on l.id=r.parent_id
+        where r.tenant_id=${tenant} and not exists(select from km_restore.leaving o where o.id=r.id)
+      union select c.id,r.parent_id from climb c join km_restore.leaving l on l.id=c.above
+        join km.identity_resources r on r.tenant_id=${tenant} and r.id=c.above
+    ) update km.identity_resources r set parent_id=c.above from climb c
+      where r.tenant_id=${tenant} and r.id=c.id and c.above is not null
+        and not exists(select from km_restore.leaving l where l.id=c.above)`.execute(
+    tx,
+  );
+  await sql`insert into km_restore.leaving with recursive below as (
+      select r.id from km.identity_resources r join km_restore.leaving l on l.id=r.parent_id where r.tenant_id=${tenant}
+      union select r.id from km.identity_resources r join below b on b.id=r.parent_id where r.tenant_id=${tenant}
+    ) select id from below where not exists(select from km_restore.leaving l where l.id=below.id)`.execute(
     tx,
   );
   await run(sql`delete from km.identity_grants x where x.tenant_id=${tenant}
@@ -432,6 +597,10 @@ export async function change(
   await run(sql`delete from km.knowledge_marks x where x.tenant_id=${tenant} and x.page_id in ${leaves}
     and exists(select from km_restore.knowledge_marks s where s.id=x.id
       and (s.state,s.page_id,s.other_id) is distinct from (x.state,x.page_id,x.other_id))`);
+  // The same two pages may have been marked again since.
+  await run(sql`delete from km.knowledge_marks x where x.tenant_id=${tenant} and x.state='conflict'
+    and exists(select from km_restore.knowledge_marks s where s.state='conflict' and s.id<>x.id
+      and least(s.page_id,s.other_id)=least(x.page_id,x.other_id) and greatest(s.page_id,s.other_id)=greatest(x.page_id,x.other_id))`);
   for (const table of comes) {
     const list = columns.get(table)!;
     const target = sql.table("km." + table);
@@ -456,7 +625,12 @@ export async function change(
     select p.tenant_id,gen_random_uuid(),p.page_id,p.id,'reprocess' from km.editor_publications p
     where p.tenant_id=${tenant} and p.withdrawn_at is null and p.page_id in ${leaves}
       and not exists(select from km.ingest_generations g where (g.tenant_id,g.page_id,g.publication_id)=(p.tenant_id,p.page_id,p.id))`);
-  // Whoever was in enters again, over the content of that day.
+  await sql`delete from km.departed_access d where d.tenant_id=${tenant}
+    and (exists(select from km.identity_resources r where (r.tenant_id,r.id)=(d.tenant_id,d.id))
+      or exists(select from km.conversations c where (c.tenant_id,c.id)=(d.tenant_id,d.id)))`.execute(
+    tx,
+  );
+  // Whoever entered while this waited.
   await run(sql`update km.session_families set revoked_at=clock_timestamp()
     where tenant_id=${tenant} and revoked_at is null`);
   await sql`update km.organizations set policy_epoch=policy_epoch+1 where tenant_id=${tenant}`.execute(
@@ -468,8 +642,7 @@ export async function change(
 // The files that the present installation no longer has.
 async function bringFiles(
   database: MaintenanceDatabase,
-  backupId: string,
-  tenant: string,
+  { id: job, backup: backupId, tenant }: Asked & { id: string },
   report: Progress,
 ) {
   const { rows } = await sql<{ id: string; size: string }>`
@@ -485,7 +658,7 @@ async function bringFiles(
     bytes += Number(size);
   }
   const written: string[] = [];
-  if (!wanted.size) return written;
+  if (!wanted.size) return;
   await requireSpace(objects, bytes);
   await clearStaged();
   await mkdir(staged, { mode: 0o700 });
@@ -502,13 +675,23 @@ async function bringFiles(
   if (needed.some(({ id }) => !written.includes(id)))
     throw new Failure("missing_file");
   await mkdir(join(objects, tenant), { recursive: true, mode: 0o700 });
+  // From here on they are erased if no attachment uses them, also after a stop.
+  await sql`update km.company_restores set leaving=${written}::uuid[] where id=${job}`.execute(
+    database,
+  );
   for (const id of written)
     await rename(join(staged, id), join(objects, tenant, id));
-  return written;
 }
 
-async function safety(database: MaintenanceDatabase, report: Progress) {
+async function safety(
+  database: MaintenanceDatabase,
+  job: string,
+  report: Progress,
+) {
   const id = randomUUID();
+  await sql`update km.company_restores set copying=${id} where id=${job}`.execute(
+    database,
+  );
   const made = await backup(database, id, (stage, done, total) =>
     report("safety_" + stage, done, total),
   );
@@ -518,6 +701,9 @@ async function safety(database: MaintenanceDatabase, report: Progress) {
     await sql`insert into km.backups(id,taken_at,verified_at,size_bytes,objects,migration,duration_ms,keep)
       values(${id},${made.takenAt}::timestamptz,clock_timestamp(),${made.size},${made.objects},
         ${made.migration},${made.duration},true)`.execute(tx);
+    await sql`update km.company_restores set safety_id=${id},copying=null where id=${job}`.execute(
+      tx,
+    );
   });
   return { id, takenAt: made.takenAt };
 }
@@ -531,17 +717,13 @@ export async function restoreCompany(
   const { tenant } = job;
   const columns = await layout(database);
   const source = await opened(database, job.backup, report);
-  let written: string[] = [];
   try {
     await prepare(database, source, tenant, columns, report);
-    written = await bringFiles(database, job.backup, tenant, report);
+    await bringFiles(database, job, report);
     // Everything that can be decided with people working.
     await report("rehearsing");
     await attempt(database, tenant, columns, null);
-    const copy = await safety(database, report);
-    await sql`update km.company_restores set safety_id=${copy.id} where id=${job.id}`.execute(
-      database,
-    );
+    const copy = await safety(database, job.id, report);
     await report("changing");
     for (let tries = 0; ; tries++)
       try {
@@ -555,23 +737,13 @@ export async function restoreCompany(
         const code = String((error as { code?: string }).code ?? "");
         if (!["55P03", "40P01"].includes(code) || tries >= 5) throw error;
       }
-  } catch (error) {
-    const { rows } = await sql<{
-      id: string;
-    }>`select id from km.wiki_attachments
-      where tenant_id=${tenant} and id=any(${written}::uuid[])`.execute(
-      database,
-    );
-    const used = new Set(rows.map(({ id }) => id));
-    for (const id of written)
-      if (!used.has(id)) await rm(join(objects, tenant, id), { force: true });
-    throw error;
   } finally {
-    await clearStaged();
+    // The change has already ended or not. What fails here is done later.
+    await clearStaged().catch(() => {});
     await clearPrepared(database).catch(() => {});
-    await source.destroy();
+    await source.destroy().catch(() => {});
+    await tidyRestores(database).catch(() => {});
   }
-  await removeLeaving(database);
 }
 
 async function attempt(
@@ -584,21 +756,25 @@ async function attempt(
     await sql`select set_config('lock_timeout',${String(waits)},true)`.execute(
       tx,
     );
+    let started = 0;
     if (done) {
+      // In the order of every request: the session, the content, the company.
       // From here to the end, the requests of this organization wait.
-      await sql`select from km.organizations where tenant_id=${tenant} for update`.execute(
-        tx,
-      );
+      await sql`update km.session_families set revoked_at=clock_timestamp()
+        where tenant_id=${tenant} and revoked_at is null`.execute(tx);
+      started = Date.now();
       await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
         tx,
       );
+      await sql`select from km.organizations where tenant_id=${tenant} for update`.execute(
+        tx,
+      );
     }
-    const started = Date.now();
     await settle(tx, tenant);
-    await place(tx, tenant);
+    await place(tx, tenant, columns);
     if (!done) {
       // What was left out stays out. The rest is decided again in the change.
-      await sql`drop table km_restore.kept_pages,km_restore.kept_spaces,km_restore.places`.execute(
+      await sql`drop table km_restore.kept_pages,km_restore.kept_spaces,km_restore.places,km_restore.arrivals`.execute(
         tx,
       );
       return;
@@ -613,7 +789,8 @@ async function attempt(
     await sql`insert into km.identity_audit(tenant_id,actor_id,action,outcome,resource_id)
         values(${tenant},null,'company.restore','success',null)`.execute(tx);
     await sql`update km.company_restores set done_at=clock_timestamp(),pause_ms=${Date.now() - started},
-        changed_rows=${rows},late_changes=${late[0]!.n},leaving=${files}::uuid[] where id=${done.job}`.execute(
+        changed_rows=${rows},late_changes=${late[0]!.n},held=(select count(*) from km_restore.held),
+        leaving=coalesce(leaving,'{}')||${files}::uuid[] where id=${done.job}`.execute(
       tx,
     );
     // In the same instant, so a stop after it never repeats the change.
@@ -622,8 +799,26 @@ async function attempt(
   });
 }
 
-// Also after a stop between the change and this.
-export async function removeLeaving(database: MaintenanceDatabase) {
+// Nothing here is part of the change, so it is repeated until it works.
+export async function tidyRestores(database: MaintenanceDatabase) {
+  // Only the last change of each company can be undone.
+  await sql`update km.backups b set keep=false where keep
+    and exists(select from km.maintenance_jobs j where j.id=b.id and j.origin='restore')
+    and not exists(select from km.company_restores r where r.safety_id=b.id and r.done_at is not null
+      and not exists(select from km.company_restores n where n.tenant_id=r.tenant_id and n.done_at>r.done_at))`.execute(
+    database,
+  );
+  const { rows: stopped } = await sql<{ id: string; copying: string }>`
+    select id,copying from km.company_restores where copying is not null`.execute(
+    database,
+  );
+  for (const { id, copying } of stopped) {
+    await discard(copying);
+    await rm(backupPath(copying), { force: true });
+    await sql`update km.company_restores set copying=null where id=${id}`.execute(
+      database,
+    );
+  }
   const { rows } = await sql<{ id: string; tenant: string; files: string[] }>`
     select id,tenant_id tenant,leaving files from km.company_restores where leaving is not null`.execute(
     database,

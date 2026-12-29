@@ -19,7 +19,7 @@ import {
   test,
   type Asked,
 } from "./area.js";
-import { clearPrepared, removeLeaving, restoreCompany } from "./restore.js";
+import { clearPrepared, tidyRestores, restoreCompany } from "./restore.js";
 import { Failure, installationRecipient } from "./tools.js";
 
 const log = (event: string) =>
@@ -71,7 +71,7 @@ await database.connection().execute(async (held) => {
   // What was open for a check does not stay after a stop.
   await clearStaged();
   await clearPrepared(database);
-  await removeLeaving(database);
+  await tidyRestores(database).catch(() => log("tidy_failed"));
   await closeArea().catch(() => log("area_down"));
 
   for (;;) {
@@ -97,6 +97,7 @@ await database.connection().execute(async (held) => {
     if (!job) {
       await eraseRemoved();
       await closeIdleArea().catch(() => {});
+      await tidyRestores(database).catch(() => {});
       await pause(2000);
       continue;
     }
@@ -155,7 +156,9 @@ await database.connection().execute(async (held) => {
       else if (job.kind === "catalog" || job.kind === "recover")
         await refuse(database, job.kind, job, problem);
       await sql`update km.maintenance_jobs set state='failed',problem=${problem},
-        finished_at=clock_timestamp() where id=${job.id}`.execute(held);
+        finished_at=clock_timestamp() where id=${job.id} and state<>'done'`.execute(
+        held,
+      );
     } finally {
       clearInterval(beat);
     }

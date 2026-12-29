@@ -10,13 +10,33 @@ CREATE TABLE km.company_restores (
  undo_of uuid REFERENCES km.company_restores(id),
  done_at timestamptz,
  pause_ms integer CHECK(pause_ms>=0), changed_rows bigint, late_changes integer,
- -- Files to erase from the disk after the change.
- leaving uuid[]
+ -- Pages left out because what protected them no longer exists.
+ held integer,
+ -- Files to erase from the disk if nothing uses them.
+ leaving uuid[],
+ -- The safety backup being made, to clean after a stop.
+ copying uuid
 );
+-- The access that something had when a change took it out. If it comes back, it
+-- comes with this, and not with what an older backup says.
+CREATE TABLE km.departed_access (
+ tenant_id uuid NOT NULL REFERENCES km.organizations ON DELETE CASCADE,
+ id uuid NOT NULL,
+ parent_id uuid, classification text,
+ -- Whether it had rules of its own, that protected what was below it.
+ ruled boolean NOT NULL,
+ withdrawn boolean NOT NULL DEFAULT false,
+ content jsonb NOT NULL,
+ PRIMARY KEY(tenant_id,id)
+);
+ALTER TABLE km.departed_access ENABLE ROW LEVEL SECURITY;
+ALTER TABLE km.departed_access FORCE ROW LEVEL SECURITY;
+GRANT INSERT,UPDATE,DELETE ON km.departed_access TO km_maintenance;
+GRANT UPDATE(keep) ON km.backups TO km_maintenance;
 ALTER TABLE km.company_restores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE km.company_restores FORCE ROW LEVEL SECURITY;
 CREATE POLICY control_migration_owner ON km.company_restores TO km_migrate USING (true) WITH CHECK (true);
-GRANT UPDATE(safety_id,done_at,pause_ms,changed_rows,late_changes,leaving) ON km.company_restores TO km_maintenance;
+GRANT UPDATE(safety_id,done_at,pause_ms,changed_rows,late_changes,held,leaving,copying) ON km.company_restores TO km_maintenance;
 
 ALTER TABLE km.maintenance_jobs DROP CONSTRAINT maintenance_jobs_kind_check;
 ALTER TABLE km.maintenance_jobs DROP CONSTRAINT maintenance_jobs_origin_check;
@@ -74,6 +94,14 @@ END $$;
 -- A question that the person took back does not return either.
 CREATE TRIGGER record_erasure AFTER DELETE ON km.knowledge_gap_questions FOR EACH ROW EXECUTE FUNCTION km.record_erasure();
 
+-- The counting below runs as the owner of the tables, over one organization.
+DO $$
+DECLARE relation text;
+BEGIN
+ FOREACH relation IN ARRAY ARRAY['wiki_pages','editor_versions','conversation_turns','ingest_chunks'] LOOP
+  EXECUTE format('CREATE POLICY control_count ON km.%I FOR SELECT TO km_migrate USING (true)',relation);
+ END LOOP;
+END $$;
 -- Only numbers. The operator does not see titles or content.
 CREATE FUNCTION km.control_restore_preview(organization uuid, backup uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -123,7 +151,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   'companies',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',o.tenant_id,'name',o.name) ORDER BY o.name),'[]')
     FROM km.organizations o WHERE o.state<>'closed'),
   'restores',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC),'[]') FROM (
-   SELECT r.id,o.name,r.taken_at,j.state,j.stage,j.done,j.total,j.problem,j.created_at,r.done_at,r.pause_ms,r.late_changes,
+   SELECT r.id,o.name,r.taken_at,j.state,j.stage,j.done,j.total,j.problem,j.created_at,r.done_at,r.pause_ms,r.late_changes,r.held,
     r.undo_of IS NOT NULL undo,
     r.done_at IS NOT NULL AND EXISTS(SELECT FROM km.backups b WHERE b.id=r.safety_id AND b.erased_at IS NULL)
      AND NOT EXISTS(SELECT FROM km.company_restores n WHERE n.tenant_id=r.tenant_id AND n.done_at>r.done_at) undoable
