@@ -291,7 +291,7 @@ test("o operador cria plano, empresa de teste, fatura e pagamento pela tela", as
     .getByRole("combobox", { name: "Plano", exact: true })
     .last()
     .selectOption({ label: "Equipe (preço de teste)" });
-  await page.getByLabel(/^Empresa de teste/).check();
+  await page.getByRole("checkbox", { name: /^Empresa de teste/ }).check();
   await page.getByLabel(/Registrar termos/).check();
   await page
     .getByRole("button", { name: "Provisionar e gerar convite" })
@@ -356,7 +356,8 @@ test("a falta de pagamento vai do vencimento à suspensão e volta pela tela", a
   await ahead(4, "Segundo aviso");
   await ahead(5, "IA pausada");
   await ahead(5, "Somente leitura");
-  await admin.reload();
+  // Each change of area reads the situation again.
+  await admin.getByRole("button", { name: "Administração" }).click();
   await expect(notice).toContainText("somente leitura");
   await expect(notice).toContainText("a empresa é suspensa");
   await capture(admin, "somente-leitura");

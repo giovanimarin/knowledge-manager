@@ -1171,3 +1171,14 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - Evidência: execução 52624360061, job `schedule`: agenda mudada pela tela cumprida na hora, dois processos com um só backup, arquivo baixado idêntico e tela em claro, escuro, 1440 e 390.
 - Medido na outra empresa durante tudo: navegação 74 ms, busca 115 ms, chat 406 ms, envio 28 ms (medianas), sem falha.
 - **Não validado:** agenda real por vários dias e arquivo grande baixado por rede lenta.
+
+**Conferir um backup e recuperar páginas e arquivos (#45)**
+
+- O teste abre a cópia em um banco separado e confere banco e arquivos. O sistema continua em uso.
+- O administrador da empresa vê só os itens da própria empresa que ele ainda administra. A cópia volta como rascunho, com as permissões de hoje. Na dúvida sobre quem podia ver, vai para "Recuperados do backup", que só ele vê.
+- O que foi apagado de vez depois do backup não volta. Repetir o pedido não duplica.
+- Conteúdo de conector fica de fora: ele volta pela própria origem.
+- Um texto igual ao do original aparece uma vez só na busca. A cópia publicada responde quando o original sai do ar.
+- Evidência: execução 52625593819, job `recovery`: backup testado em 2,1 s, cópia danificada apontada, cópia de versão anterior atualizada, isolamento entre duas empresas e recuperação pela tela.
+- Medido na outra empresa durante tudo: navegação 89 ms, busca 129 ms, chat 440 ms, envio 33 ms (medianas), sem falha.
+- **Não validado:** backup com o volume real do `km-dev`.
