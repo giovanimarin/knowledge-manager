@@ -139,7 +139,12 @@ export async function everydayUse(base, token, { space, question, answered }) {
     repeat("search", async () => {
       const { results } = await call(
         "GET",
-        "/search?" + new URLSearchParams({ q: question, mode: "lexical" }),
+        "/search?" +
+          new URLSearchParams({
+            // The search by words looks for all of them.
+            q: question.match(/\w+/g).at(-1),
+            mode: "lexical",
+          }),
       );
       assert.ok(results.length > 0);
     }),

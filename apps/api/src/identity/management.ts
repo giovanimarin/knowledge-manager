@@ -667,6 +667,16 @@ export class Management {
     )
       throw new IdentityError(403);
     if (body.effect === "deny") await this.roleActions(tx, tenant, role);
+    // Nobody else reaches it, whatever the grant says.
+    if (resource && body.effect === "allow") {
+      const closed = await sql`with recursive lineage as (
+          select id,parent_id from km.identity_resources where tenant_id=${tenant} and id=${resource}
+          union select r.id,r.parent_id from km.identity_resources r join lineage l on r.id=l.parent_id
+          where r.tenant_id=${tenant})
+        select from km.private_resources v join lineage l on l.id=v.id
+        where v.tenant_id=${tenant}`.execute(tx);
+      if (closed.rows.length) throw new IdentityError(409, "private_resource");
+    }
     await sql`insert into km.identity_grants (tenant_id,id,role_id,member_id,group_id,client_id,resource_id,effect,valid_until,purpose,channel,require_step_up)
       values (${tenant},${grantId},${role},${member},${group},${client},${resource},${body.effect},
         ${body.validUntil === undefined ? null : date(body.validUntil)},${optionalString(body.purpose)},${optionalString(body.channel)},${body.requireStepUp === true})`.execute(

@@ -1,9 +1,9 @@
 // Opens a backup in a database of its own, which only this service reaches.
 // Nothing there is used by the product, and it is discarded afterwards.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, rm, stat, statfs, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
   ArchiveProblem,
@@ -22,6 +22,21 @@ const area = (database: string) =>
   maintenanceDatabase({ host, database, user: owner });
 const dumped = join(work, "area.dump");
 const objects = join(required("STORAGE_PATH"), "objects");
+// In the same volume, until the whole request was read. What a stop leaves here
+// goes away when the service starts again.
+const staged = join(required("STORAGE_PATH"), "recovering");
+export const clearStaged = () => rm(staged, { recursive: true, force: true });
+// The same file of the same request always has the same name, so doing it again
+// after a stop leaves nothing behind.
+function copyName(request: string, file: string) {
+  const hex = createHash("sha256")
+    .update(request + file)
+    .digest("hex");
+  return hex.replace(
+    /^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/,
+    "$1-$2-4$3-8$4-$5",
+  );
+}
 
 let open: { backup: string; until: number } | null = null;
 const keepFor = 15 * 60000;
@@ -233,6 +248,7 @@ export async function catalog(
 
 type Stored = {
   id: string;
+  original: string;
   filename: string;
   content_type: string;
   sha256: string;
@@ -246,8 +262,12 @@ export async function extract(
   { backup, tenant, catalog }: Asked,
   report: Progress,
 ) {
-  const { rows: asked } = await sql<{ id: string; page: string }>`
-    select id,source_page_id page from km.recovery_copies
+  const { rows: asked } = await sql<{
+    id: string;
+    page: string;
+    request: string;
+  }>`
+    select id,source_page_id page,id||changed_at::text request from km.recovery_copies
     where tenant_id=${tenant} and catalog_id=${catalog} and state='queued'`.execute(
     database,
   );
@@ -256,9 +276,11 @@ export async function extract(
   const written: string[] = [];
   try {
     await report("reading");
+    await clearStaged();
+    await mkdir(staged, { mode: 0o700 });
     const wanted = new Map<string, string>();
     const ready: { id: string; payload: object }[] = [];
-    for (const { id, page } of asked) {
+    for (const { id, page, request } of asked) {
       const current = await sql`select from km.wiki_pages
         where tenant_id=${tenant} and id=${page}`.execute(database);
       const found = (
@@ -274,24 +296,30 @@ export async function extract(
         continue;
       }
       const { rows: attached } = await sql<
-        Omit<Stored, "size"> & { size: number | null; bytes: Buffer | null }
+        Omit<Stored, "size" | "original"> & {
+          size: number | null;
+          bytes: Buffer | null;
+        }
       >`select id,filename,content_type,sha256,object_size size,bytes from km.wiki_attachments
-        where tenant_id=${tenant} and page_id=${page} and scan_state='clean'`.execute(
-        source,
-      );
+        where tenant_id=${tenant} and page_id=${page} and scan_state='clean'
+          and superseded_at is null`.execute(source);
       const files: Stored[] = [];
       for (const { bytes, size, ...file } of attached) {
         // A file erased by itself does not return with its page.
         const { rows } = await sql`select from km.wiki_attachments
           where tenant_id=${tenant} and id=${file.id}`.execute(database);
         if (!rows.length) continue;
-        const copy = randomUUID();
+        const copy = copyName(request, file.id);
         if (bytes) {
-          await mkdir(join(objects, tenant), { recursive: true, mode: 0o700 });
           written.push(copy);
-          await writeFile(join(objects, tenant, copy), bytes, { mode: 0o600 });
+          await writeFile(join(staged, copy), bytes, { mode: 0o600 });
         } else wanted.set(`objects/${tenant}/${file.id}`, copy);
-        files.push({ ...file, id: copy, size: size ?? bytes?.length ?? 0 });
+        files.push({
+          ...file,
+          id: copy,
+          original: file.id,
+          size: size ?? bytes?.length ?? 0,
+        });
       }
       ready.push({ id, payload: { ...found, files } });
     }
@@ -306,15 +334,17 @@ export async function extract(
       await through(backup, report, "files", async (name, content) => {
         const copy = wanted.get(name);
         if (!copy) return false;
-        const path = join(objects, tenant, copy);
-        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
         written.push(copy);
-        await store(path, content);
+        await store(join(staged, copy), content);
         missing.delete(name);
         return true;
       });
       if (missing.size) throw new Failure("missing_file");
     }
+    if (written.length)
+      await mkdir(join(objects, tenant), { recursive: true, mode: 0o700 });
+    for (const copy of written)
+      await rename(join(staged, copy), join(objects, tenant, copy));
     await database.transaction().execute(async (tx) => {
       for (const { id, payload } of ready)
         await sql`update km.recovery_copies set state='extracted',payload=${JSON.stringify(payload)}::jsonb,
@@ -328,6 +358,7 @@ export async function extract(
       await rm(join(objects, tenant, copy), { force: true });
     throw error;
   } finally {
+    await clearStaged();
     await source.destroy();
   }
 }

@@ -43,7 +43,7 @@ CREATE TABLE km.recovery_copies (
  source_page_id uuid NOT NULL, title text NOT NULL,
  state text NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','extracted','done','failed')),
  problem text CHECK(length(problem)<=40),
- payload jsonb, copy_page_id uuid, private boolean NOT NULL DEFAULT false,
+ payload jsonb, uploaded boolean NOT NULL DEFAULT false, copy_page_id uuid, private boolean NOT NULL DEFAULT false,
  changed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(tenant_id,id),
  -- The same item of the same backup is one copy for whoever asked.
@@ -107,13 +107,24 @@ CREATE FUNCTION km.request_recovery(wanted text, catalog uuid) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF wanted NOT IN ('catalog','recover') THEN RETURN false; END IF;
+ -- One that has not started does it. The lock keeps it from starting before
+ -- what it must do is saved.
+ PERFORM FROM km.maintenance_jobs j WHERE j.catalog_id=catalog AND j.kind=wanted AND j.state='queued'
+  AND j.tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid FOR UPDATE;
+ IF FOUND THEN RETURN true; END IF;
  INSERT INTO km.maintenance_jobs(kind,origin,backup_id,tenant_id,catalog_id)
   SELECT wanted,'company',b.id,c.tenant_id,c.id FROM km.recovery_catalogs c
    JOIN km.backups b ON b.id=c.backup_id AND b.erased_at IS NULL
-  WHERE c.id=catalog AND c.tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid
-   AND NOT EXISTS(SELECT FROM km.maintenance_jobs j WHERE j.catalog_id=c.id AND j.kind=wanted AND j.state='queued');
+  WHERE c.id=catalog AND c.tenant_id=nullif(current_setting('km.tenant_id',true),'')::uuid;
  RETURN FOUND;
 END $$;
+-- Files sent as knowledge, and their recovered copies, stay out of the default
+-- limit of the attachments.
+CREATE FUNCTION km.counted_attachment(tenant uuid, page uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
+ SELECT EXISTS(SELECT FROM km.wiki_pages w WHERE w.tenant_id=tenant AND w.id=page AND w.source_id IS NULL)
+  AND NOT EXISTS(SELECT FROM km.recovery_copies c WHERE c.tenant_id=tenant AND c.copy_page_id=page AND c.uploaded);
+$$;
 CREATE FUNCTION km.recovery_service() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  SELECT coalesce((SELECT seen_at>now()-interval '60 seconds' FROM km.maintenance_settings),false);
@@ -165,6 +176,6 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 $$;
 
 REVOKE ALL ON FUNCTION km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),
- km.recovery_waiting(),km.recovery_service() FROM PUBLIC;
+ km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION km.control_backup_test(uuid),km.recovery_backups(),km.request_recovery(text,uuid),
- km.recovery_waiting(),km.recovery_service() TO km_app;
+ km.recovery_waiting(),km.recovery_service(),km.counted_attachment(uuid,uuid) TO km_app;

@@ -27,6 +27,7 @@ type Publication = {
   source_id: string | null;
   remote_key: string | null;
   sent_by: string | null;
+  recovered: boolean;
 };
 type Chunk = ReturnType<typeof segments>[number];
 
@@ -125,6 +126,16 @@ async function divide(
   );
   const only = new Set([file.id]);
   let total = 0;
+  if (!current.source_id) {
+    const written = segments(
+      current.title,
+      current.blocks.length
+        ? current.blocks
+        : [{ id: page, text: current.content }],
+    );
+    for (const chunk of written) chunk.ordinal = total++;
+    await storeChunks(tx, tenant, page, profile, written, only);
+  }
   for await (const slice of storedSlices(tx, tenant, file.id)) {
     const chunks = sliceSegments(current.title, file.filename, slice);
     for (const chunk of chunks) chunk.ordinal = total++;
@@ -149,7 +160,9 @@ async function divide(
     tenant,
     page,
     current.id,
-    [{ id: page, text: current.content }],
+    current.blocks.length
+      ? current.blocks
+      : [{ id: page, text: current.content }],
     [],
     reading.characters > 0,
     [file.id],
@@ -234,7 +247,9 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
   const current = (
     await sql<Publication>`
     select p.id,p.revision,v.title,v.content,v.blocks,w.source_id is not null from_source,
-      s.source_id,s.remote_key,s.sent_by
+      s.source_id,s.remote_key,s.sent_by,
+      exists(select from km.recovery_copies c
+        where (c.tenant_id,c.copy_page_id)=(p.tenant_id,p.page_id) and c.uploaded) recovered
     from km.editor_publications p join km.editor_versions v using (tenant_id,page_id,revision)
     join km.wiki_pages w on (w.tenant_id,w.id)=(p.tenant_id,p.page_id)
     join km.organizations o on o.tenant_id=p.tenant_id
@@ -273,7 +288,11 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
     )
   ).rows;
   const [sent] = files;
-  if (current.source_id && sent) {
+  // A sent file that came back from a backup may have any size too.
+  if (
+    sent &&
+    (current.source_id || (current.recovered && files.length === 1))
+  ) {
     if (present?.publication_id !== current.id)
       if (!(await divide(tx, tenant, job.page_id, current, sent, profile)))
         return true;

@@ -52,6 +52,13 @@ async function recoverable(
   return allowed;
 }
 
+// The backup may have left meanwhile. Then nothing stays waiting.
+async function request(tx: TenantTransaction, kind: string, catalog: string) {
+  const { rows } = await sql<{ asked: boolean }>`
+    select km.request_recovery(${kind},${catalog}) asked`.execute(tx);
+  if (!rows[0]!.asked) throw new IdentityError(409, "backup_gone");
+}
+
 export async function recovery(
   tx: TenantTransaction,
   tenant: string,
@@ -66,7 +73,7 @@ export async function recovery(
   if (!member.admin) throw new IdentityError(403);
   requireStepUp(member);
 
-  if (path === "/v1/recovery" && method === "GET") {
+  if (path === "/v1/backup-items" && method === "GET") {
     const { rows: backups } = await sql<{ id: string; taken_at: Date }>`
       select id,taken_at from km.recovery_backups()`.execute(tx);
     const { rows: catalogs } = await sql`
@@ -74,13 +81,30 @@ export async function recovery(
       where member_id=${member.id} order by created_at desc limit 1`.execute(
       tx,
     );
-    const { rows: copies } = await sql`
-      select id,title,taken_at,state,problem,copy_page_id,private from km.recovery_copies
+    const { rows: copies } = await sql<{
+      source_page_id: string;
+      title: string | null;
+    }>`
+      select id,source_page_id,title,taken_at,state,problem,copy_page_id,private from km.recovery_copies
       where member_id=${member.id} order by changed_at desc limit 100`.execute(
       tx,
     );
     const { rows: service } = await sql<{ alive: boolean }>`
       select km.recovery_service() alive`.execute(tx);
+    // The name of what was erased or is no longer allowed is not shown.
+    const { rows: present } = await sql<{ id: string }>`
+      select p.id from km.wiki_pages p where p.id=any(${copies.map(({ source_page_id }) => source_page_id)}::uuid[])
+        and not exists(select from km.wiki_tombstones t where (t.tenant_id,t.id)=(p.tenant_id,p.id))`.execute(
+      tx,
+    );
+    const allowed = await recoverable(
+      tx,
+      tenant,
+      actor,
+      present.map((one) => one.id),
+    );
+    for (const copy of copies)
+      if (!allowed.has(copy.source_page_id)) copy.title = null;
     return {
       service: service[0]!.alive,
       backups,
@@ -89,7 +113,7 @@ export async function recovery(
     };
   }
 
-  if (path === "/v1/recovery/catalogs" && method === "POST") {
+  if (path === "/v1/backup-items/catalogs" && method === "POST") {
     const backup = id(body.backup);
     const found = (
       await sql<{ taken_at: Date }>`
@@ -119,12 +143,12 @@ export async function recovery(
       values(${tenant},${key},${member.id},${backup},${found.taken_at})`.execute(
       tx,
     );
-    await sql`select km.request_recovery('catalog',${key})`.execute(tx);
+    await request(tx, "catalog", key);
     await audit(tx, tenant, member.id, "recovery.open", "success", key);
     return { id: key };
   }
 
-  const one = /^\/v1\/recovery\/catalogs\/([^/]+)(\/copies)?$/.exec(path);
+  const one = /^\/v1\/backup-items\/catalogs\/([^/]+)(\/copies)?$/.exec(path);
   if (!one) throw new IdentityError(404);
   const catalog = (
     await sql<{ id: string; backup_id: string; taken_at: Date; state: string }>`
@@ -207,7 +231,7 @@ export async function recovery(
           item.page_id,
         );
     }
-    await sql`select km.request_recovery('recover',${catalog.id})`.execute(tx);
+    await request(tx, "recover", catalog.id);
     return { requested: items.length };
   }
   throw new IdentityError(404);
@@ -222,6 +246,7 @@ type Payload = {
   uploaded: boolean;
   files: {
     id: string;
+    original: string;
     filename: string;
     content_type: string;
     sha256: string;
@@ -229,7 +254,6 @@ type Payload = {
   }[];
 };
 class Refusal extends Error {}
-const longest = 50000;
 
 async function privateSpace(
   tx: TenantTransaction,
@@ -242,9 +266,9 @@ async function privateSpace(
       where v.member_id=${actor.member.id} and w.deleted_batch is null
       order by w.id limit 1`.execute(tx)
   ).rows[0];
-  if (present) return present.id;
-  if (!(await may(tx, tenant, actor, "content.edit", null)))
+  if (!(await may(tx, tenant, actor, "content.edit", present?.id ?? null)))
     throw new Refusal("no_access");
+  if (present) return present.id;
   const key = randomUUID();
   await sql`insert into km.identity_resources(tenant_id,id,parent_id,classification)
     values(${tenant},${key},null,'restricted')`.execute(tx);
@@ -259,15 +283,14 @@ async function privateSpace(
 async function draft(
   tx: TenantTransaction,
   tenant: string,
+  person: Awaited<ReturnType<typeof findMember>>,
   copy: {
     id: string;
-    member_id: string;
     source_page_id: string;
     taken_at: Date;
     payload: Payload;
   },
 ) {
-  const person = await findMember(tx, tenant, "id", copy.member_id);
   if (!person?.admin) throw new Refusal("no_access");
   // The code was asked when the person requested it.
   const actor = {
@@ -308,26 +331,37 @@ async function draft(
     : await privateSpace(tx, tenant, actor);
   const parent = beside ? current.parent_id : null;
 
-  const added = payload.files.reduce((sum, { size }) => sum + Number(size), 0);
+  // A file erased by itself after it was taken out does not return either.
+  const { rows: kept } = await sql<{ id: string }>`
+    select id from km.wiki_attachments
+    where id=any(${payload.files.map(({ original }) => original)}::uuid[])`.execute(
+    tx,
+  );
+  const remaining = new Set(kept.map((one) => one.id));
+  const files = payload.files.filter(({ original }) => remaining.has(original));
+  const added = files.reduce((sum, { size }) => sum + Number(size), 0);
   if (added) {
-    const limit = (
-      await sql<{
-        full: boolean;
-      }>`select coalesce(e.expires_at<=clock_timestamp(),false) or
-          ${added}+(select coalesce(sum(coalesce(object_size,octet_length(bytes))),0) from km.wiki_attachments)>e.storage_bytes "full"
-        from km.tenant_entitlements e where e.tenant_id=${tenant}`.execute(tx)
-    ).rows[0];
-    if (limit?.full) throw new Refusal("quota");
+    // As in the attachments of a page. What was sent as knowledge only counts
+    // when there is a contracted limit.
+    const full = (
+      await sql<{ full: boolean }>`select case when e.tenant_id is not null
+          then coalesce(e.expires_at<=clock_timestamp(),false) or ${added}+used.total>e.storage_bytes
+          else not ${payload.uploaded} and ${added}+used.total>50*1024*1024 end "full"
+        from (select coalesce(sum(coalesce(f.object_size,octet_length(f.bytes))),0) total from km.wiki_attachments f
+          where exists(select from km.tenant_entitlements)
+            or km.counted_attachment(f.tenant_id,f.page_id)) used
+        left join km.tenant_entitlements e on e.tenant_id=${tenant}`.execute(tx)
+    ).rows[0]!.full;
+    if (full) throw new Refusal("quota");
   }
 
   const date = copy.taken_at.toLocaleDateString("pt-BR");
   const title = payload.title.slice(0, 160 - 30) + ` (recuperado de ${date})`;
-  const large = payload.content.length > longest;
-  const content = large
-    ? "O texto completo está no arquivo anexo a esta página."
+  const content = payload.uploaded
+    ? `Arquivo recuperado do backup de ${date}. O conteúdo está no anexo.`
     : payload.content;
   let blocks: ReturnType<typeof validateBlocks> = [];
-  if (!large && !payload.uploaded)
+  if (!payload.uploaded)
     try {
       blocks = validateBlocks(payload.blocks);
     } catch {
@@ -344,7 +378,7 @@ async function draft(
       ${title},${content},${JSON.stringify(blocks)}::jsonb,${payload.tags}::text[],${payload.category},${person.id})`.execute(
     tx,
   );
-  for (const file of payload.files)
+  for (const file of files)
     await sql`insert into km.wiki_attachments(tenant_id,page_id,id,filename,content_type,object_size,sha256,scan_state)
       values(${tenant},${key},${file.id},${file.filename},${file.content_type},${file.size},${file.sha256},'clean')`.execute(
       tx,
@@ -359,8 +393,9 @@ async function draft(
   });
   await changeEpoch(tx, tenant);
   await audit(tx, tenant, person.id, "recovery.copy", "success", key);
-  await sql`update km.recovery_copies set state='done',payload=null,copy_page_id=${key},private=${!beside},
+  await sql`update km.recovery_copies set state='done',payload=null,copy_page_id=${key},private=${!beside},uploaded=${payload.uploaded},
     changed_at=clock_timestamp() where id=${copy.id}`.execute(tx);
+  return payload.files.filter((file) => !files.includes(file));
 }
 
 export async function finishCopies(dependencies: Dependencies, tenant: string) {
@@ -368,29 +403,34 @@ export async function finishCopies(dependencies: Dependencies, tenant: string) {
     let files: string[] = [];
     let taken: string | undefined;
     try {
-      const more = await dependencies.inTenant(tenant, async (tx) => {
+      const unused = await dependencies.inTenant(tenant, async (tx) => {
+        const next = (
+          await sql<{ id: string; member_id: string }>`
+            select id,member_id from km.recovery_copies where state='extracted'
+            order by changed_at,id limit 1`.execute(tx)
+        ).rows[0];
+        if (!next) return null;
+        // The person before the content, in the order of every other writing.
+        const person = await findMember(tx, tenant, "id", next.member_id);
         await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
           tx,
         );
         const copy = (
           await sql<{
             id: string;
-            member_id: string;
             source_page_id: string;
             taken_at: Date;
             payload: Payload;
-          }>`select id,member_id,source_page_id,taken_at,payload from km.recovery_copies
-            where state='extracted' order by changed_at,id limit 1 for update skip locked`.execute(
-            tx,
-          )
+          }>`select id,source_page_id,taken_at,payload from km.recovery_copies
+            where id=${next.id} and state='extracted' for update`.execute(tx)
         ).rows[0];
-        if (!copy) return false;
+        if (!copy) return [];
         taken = copy.id;
         files = copy.payload.files.map(({ id: file }) => file);
-        await draft(tx, tenant, copy);
-        return true;
+        return draft(tx, tenant, person, copy);
       });
-      if (!more) return;
+      if (!unused) return;
+      for (const { id: file } of unused) await removeObject(tenant, file);
     } catch (error) {
       if (!taken) throw error;
       const refused = error instanceof Refusal;

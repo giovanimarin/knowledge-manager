@@ -75,31 +75,43 @@ const trashed = await page("Na lixeira");
 const restricted = await page("Reservada");
 const lost = await page("Sem acesso depois");
 const secret = await publish(other, b.space, "Sigilo da Segunda", "Nada");
-const attach = (name) =>
-  person("POST", `/wiki/pages/${manual}/attachments`, {
+const late = await page("Apagada durante");
+const taken = await page("Apagada depois de lida");
+const split = await page("Anexo apagado depois");
+const stopped = await page("Com parada");
+const attach = (name, target = manual) =>
+  person("POST", `/wiki/pages/${target}/attachments`, {
     filename: name,
     contentType: "text/plain",
     data: Buffer.from("Conteudo de " + name).toString("base64"),
   });
+await attach("parada.txt", stopped);
 assert.equal((await attach("fica.txt")).scanState, "clean");
 const removed = await attach("sai.txt");
-const bytes = Buffer.from("Uma nota enviada como arquivo.");
-const { id: sending } = await person("POST", "/sources/uploads", {
-  space: a.space,
-  name: "nota.txt",
-  size: bytes.length,
-  modified: 1,
-});
-await person("POST", `/sources/uploads/${sending}/parts?at=0`, bytes);
-await person("POST", `/sources/uploads/${sending}/completion`, {});
-const note = await until(
-  () =>
-    database(`select p.id from km.wiki_pages p join km.wiki_attachments f
-      on (f.tenant_id,f.page_id)=(p.tenant_id,p.id)
-      where p.tenant_id='${a.tenant}' and p.source_id is not null
-        and f.filename='nota.txt' and p.content like '%nota enviada%'`),
-  "The file was not prepared",
-);
+// The same file twice. Only the second is the present one.
+let note;
+for (const text of ["primeira versao", "nota enviada por ultimo"]) {
+  // Longer than what fits in one reading.
+  const lines = Array.from(
+    { length: 30000 },
+    (_, i) => `Item ${i} do inventario`,
+  );
+  const bytes = Buffer.from([...lines, text].join("\n"));
+  const { id: sending } = await person("POST", "/sources/uploads", {
+    space: a.space,
+    name: "nota.txt",
+    size: bytes.length,
+    modified: text.length,
+  });
+  await person("POST", `/sources/uploads/${sending}/parts?at=0`, bytes);
+  await person("POST", `/sources/uploads/${sending}/completion`, {});
+  note = await until(
+    () =>
+      database(`select page_id from km.ingest_chunks
+        where tenant_id='${a.tenant}' and content like '%${text}%'`),
+    "The file was not prepared",
+  );
+}
 
 const { key } = await platform("POST", "/platform/backups/recovery-key", {});
 await platform("POST", "/platform/backups/recovery-key/confirmation", { key });
@@ -230,24 +242,26 @@ await until(
 );
 
 // Only an administrator, only the own company, only what is still allowed.
-await colleague("GET", "/recovery", null, { status: 403 });
+await colleague("GET", "/backup-items", null, { status: 403 });
 await person(
   "POST",
-  "/recovery/catalogs",
+  "/backup-items/catalogs",
   { backup: randomUUID() },
   {
     status: 404,
   },
 );
 docker("stop", service);
-const { id: catalog } = await person("POST", "/recovery/catalogs", { backup });
+const { id: catalog } = await person("POST", "/backup-items/catalogs", {
+  backup,
+});
 assert.equal(
-  (await person("POST", "/recovery/catalogs", { backup })).id,
+  (await person("POST", "/backup-items/catalogs", { backup })).id,
   catalog,
 );
 const busy = await person(
   "POST",
-  "/recovery/catalogs",
+  "/backup-items/catalogs",
   { backup: former },
   { status: 409 },
 );
@@ -255,12 +269,12 @@ assert.equal(busy.code, "recovery_busy");
 docker("start", service);
 const opened = (call) =>
   until(async () => {
-    const { catalog: now } = await call("GET", "/recovery");
+    const { catalog: now } = await call("GET", "/backup-items");
     assert.notEqual(now.state, "failed", now.problem);
     return now.state === "ready" && now.id;
   }, "The backup was not opened");
 await opened(person);
-const listing = await person("GET", "/recovery/catalogs/" + catalog);
+const listing = await person("GET", "/backup-items/catalogs/" + catalog);
 const titles = listing.items.map(({ title }) => title);
 for (const title of ["Manual", "Na lixeira", "Reservada", "Portaria"])
   assert.ok(titles.includes(title), title);
@@ -275,7 +289,7 @@ assert.doesNotMatch(
   /Apagada|Sem acesso depois|Segunda|Sigilo/,
 );
 // What is of another company, erased, not allowed or invented looks the same.
-const copies = `/recovery/catalogs/${catalog}/copies`;
+const copies = `/backup-items/catalogs/${catalog}/copies`;
 const refusals = [];
 for (const target of [secret, erased, lost, randomUUID()])
   refusals.push(
@@ -284,12 +298,12 @@ for (const target of [secret, erased, lost, randomUUID()])
     ),
   );
 assert.equal(new Set(refusals).size, 1);
-await other("GET", "/recovery/catalogs/" + catalog, null, { status: 404 });
+await other("GET", "/backup-items/catalogs/" + catalog, null, { status: 404 });
 await other("POST", copies, { pages: [manual] }, { status: 404 });
-await other("POST", "/recovery/catalogs", { backup });
+await other("POST", "/backup-items/catalogs", { backup });
 await opened(other);
 assert.doesNotMatch(
-  JSON.stringify(await other("GET", "/recovery")),
+  JSON.stringify(await other("GET", "/backup-items")),
   /Manual|Primeira/,
 );
 console.log("lista só o que é da empresa, existe e a pessoa ainda administra");
@@ -308,7 +322,7 @@ const usedFiles = () =>
 await Promise.all([1, 2, 3].map(() => person("POST", copies, { pages })));
 const finished = () =>
   until(async () => {
-    const { copies: now } = await person("GET", "/recovery");
+    const { copies: now } = await person("GET", "/backup-items");
     return (
       now.length === pages.length &&
       now.every(({ state }) => ["done", "failed"].includes(state)) &&
@@ -322,9 +336,11 @@ assert.deepEqual(
 );
 const stored = usedFiles();
 await person("POST", copies, { pages });
-const { id: again } = await person("POST", "/recovery/catalogs", { backup });
+const { id: again } = await person("POST", "/backup-items/catalogs", {
+  backup,
+});
 await opened(person);
-await person("POST", `/recovery/catalogs/${again}/copies`, { pages });
+await person("POST", `/backup-items/catalogs/${again}/copies`, { pages });
 await until(
   () =>
     database(
@@ -353,9 +369,9 @@ assert.deepEqual(
 );
 const noteCopy = database(`select copy_page_id from km.recovery_copies
   where source_page_id='${note}' and tenant_id='${a.tenant}'`);
-assert.match(
-  (await person("GET", "/wiki/pages/" + noteCopy)).content,
-  /nota enviada/,
+assert.equal(
+  (await person("GET", `/wiki/pages/${noteCopy}/attachments`)).length,
+  1,
 );
 
 // Beside the original, everyone with its permissions. In doubt, nobody else.
@@ -376,37 +392,116 @@ assert.doesNotMatch(
 await other("GET", "/wiki/pages/" + copy.id, null, { status: 404 });
 
 // A draft does not answer. Once published, it does.
-const found = async (call = person) =>
+const found = async (words, target, call = person) =>
   (
     await call(
       "GET",
-      "/search?" + new URLSearchParams({ q: word, mode: "lexical" }),
+      "/search?" + new URLSearchParams({ q: words, mode: "lexical" }),
     )
-  ).results.filter((one) => JSON.stringify(one).includes(copy.id)).length;
-assert.equal(await found(), 0);
-await person("POST", `/editor/pages/${copy.id}/publication`, {
-  expectedRevision: copy.revision,
-});
-await until(found, "The published copy does not answer");
-assert.equal(await found(other), 0);
+  ).results.filter((one) => JSON.stringify(one).includes(target)).length;
+for (const [words, target] of [
+  [word, copy.id],
+  ["nota enviada por ultimo", noteCopy],
+]) {
+  assert.equal(await found(words, target), 0);
+  const { revision } = await person("GET", "/wiki/pages/" + target);
+  await person("POST", `/editor/pages/${target}/publication`, {
+    expectedRevision: revision,
+  });
+  await until(() => found(words, target), "The published copy does not answer");
+}
+assert.equal(await found(word, copy.id, other), 0);
 console.log(
   "cópia em rascunho, com as permissões de agora; publicada, responde",
 );
 
-// Erased for good after the request, before the draft.
+const laterCopies = `/backup-items/catalogs/${again}/copies`;
+const privateGrant = await person(
+  "POST",
+  "/grants",
+  {
+    roleId: role.id,
+    memberId: colleagueId,
+    resourceId: copyOf("Reservada"),
+    effect: "allow",
+  },
+  { status: 409 },
+);
+assert.equal(privateGrant.code, "private_resource");
+
+// Erased for good after the request, or even after being read, and a file
+// erased by itself in the same moment.
 docker("stop", service);
-const late = await page("Apagada durante");
-database(`insert into km.recovery_items(tenant_id,catalog_id,page_id,kind,title,space_id,space_title,updated_at)
-  values('${a.tenant}','${again}','${late}','page','Apagada durante','${a.space}','Ensaio',now())`);
-await person("POST", `/recovery/catalogs/${again}/copies`, { pages: [late] });
+await person("POST", laterCopies, { pages: [late, taken, split] });
 await purge(late);
+await purge(taken);
+database(`update km.recovery_copies set state='extracted',payload=jsonb_build_object(
+    'title',title,'content','Texto','blocks','[]'::jsonb,'tags','[]'::jsonb,'category',null,'uploaded',false,
+    'files',jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'original','${removed.id}',
+      'filename','sai.txt','content_type','text/plain','sha256',repeat('0',64),'size',1)))
+  where source_page_id in ('${taken}','${split}')`);
+const outcome = (target) =>
+  database(`select state||coalesce(' '||problem,'') from km.recovery_copies
+    where source_page_id='${target}'`);
+await until(
+  () => outcome(taken) === "failed erased" && outcome(split) === "done",
+  "What was read before being erased had no end",
+);
 docker("start", service);
 await until(
-  () =>
-    database(`select state||' '||problem from km.recovery_copies
-      where source_page_id='${late}'`) === "failed erased",
+  () => outcome(late) === "failed erased",
   "What was erased came back",
 );
+const splitCopy = database(
+  `select copy_page_id from km.recovery_copies where source_page_id='${split}'`,
+);
+assert.deepEqual(
+  await person("GET", `/wiki/pages/${splitCopy}/attachments`),
+  [],
+);
+assert.doesNotMatch(
+  JSON.stringify(await person("GET", "/backup-items")),
+  /Apagada/,
+);
+console.log("apagado depois do pedido, ou depois de lido, não volta");
+
+// The service dies in the middle. It ends later, and no file is left over.
+await person("POST", laterCopies, { pages: [stopped] });
+await pause(300);
+docker("kill", service);
+docker("start", service);
+await until(() => outcome(stopped) === "done", "It did not go on");
+const known = new Set(
+  database(
+    `select id from km.wiki_attachments where tenant_id='${a.tenant}'`,
+  ).split("\n"),
+);
+assert.deepEqual(
+  docker("exec", service, "ls", "/var/lib/km/objects/" + a.tenant)
+    .split("\n")
+    .filter((name) => !known.has(name)),
+  [],
+);
+
+// A backup that left while its list was open, and a confirmation that ended.
+database(`update km.backups set erased_at=now() where id='${backup}'`);
+const gone = await person(
+  "POST",
+  laterCopies,
+  { pages: [a.page] },
+  { status: 409 },
+);
+assert.equal(gone.code, "backup_gone");
+assert.equal(outcome(a.page), "");
+database(`update km.backups set erased_at=null where id='${backup}'`);
+const step = (value) =>
+  database(
+    `update km.session_families set step_until=now()+interval '${value}' where tenant_id='${a.tenant}' and step_until is not null`,
+  );
+step("-1 hour");
+await person("GET", "/backup-items", null, { status: 403 });
+await person("POST", laterCopies, { pages: [manual] }, { status: 403 });
+step("1 hour");
 
 const audited = database(`select string_agg(distinct action,',' order by action)
   from km.identity_audit where tenant_id='${a.tenant}' and action like 'recovery.%'`);

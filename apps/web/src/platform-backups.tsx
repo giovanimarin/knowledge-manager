@@ -101,7 +101,7 @@ function TestResult({
   test,
 }: {
   backup: Overview["backups"][number];
-  test?: Overview["tests"][number];
+  test?: Overview["tests"][number] | undefined;
 }) {
   if (test)
     return (

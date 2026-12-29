@@ -17,7 +17,7 @@ type Overview = {
   } | null;
   copies: {
     id: string;
-    title: string;
+    title: string | null;
     taken_at: string;
     state: "queued" | "extracted" | "done" | "failed";
     problem: string | null;
@@ -65,7 +65,7 @@ export function Recovery({ request }: { request: Request }) {
   const [asked, setAsked] = useState(false);
 
   const refresh = useCallback(
-    () => request<Overview>("/recovery").then(setOverview),
+    () => request<Overview>("/backup-items").then(setOverview),
     [request],
   );
   const act = async (action: () => Promise<void>) => {
@@ -106,7 +106,7 @@ export function Recovery({ request }: { request: Request }) {
     let current = true;
     const timer = setTimeout(() => {
       request<Listing>(
-        `/recovery/catalogs/${ready}?` +
+        `/backup-items/catalogs/${ready}?` +
           new URLSearchParams({ q: term, space }),
       ).then(
         (result) => {
@@ -128,14 +128,14 @@ export function Recovery({ request }: { request: Request }) {
       setListing(undefined);
       setChosen([]);
       setSpace("");
-      await request("/recovery/catalogs", "POST", {
+      await request("/backup-items/catalogs", "POST", {
         backup: backup || overview!.backups[0]!.id,
       });
       await refresh();
     });
   const recover = () =>
     act(async () => {
-      await request(`/recovery/catalogs/${ready}/copies`, "POST", {
+      await request(`/backup-items/catalogs/${ready}/copies`, "POST", {
         pages: chosen,
       });
       setChosen([]);
@@ -302,11 +302,11 @@ export function Recovery({ request }: { request: Request }) {
               <ul>
                 {overview.copies.map((copy) => (
                   <li key={copy.id}>
-                    <strong>{copy.title}</strong>, backup de{" "}
-                    {day(copy.taken_at)}:{" "}
+                    <strong>{copy.title ?? "Item sem acesso"}</strong>, backup
+                    de {day(copy.taken_at)}:{" "}
                     {copy.state === "done"
                       ? copy.private
-                        ? "pronto no espaço “Recuperados do backup”, que só você vê. Mova a página para compartilhar."
+                        ? "pronto no espaço “Recuperados do backup”, que só você vê. Para compartilhar, abra o documento e use “Mover ou duplicar documento”."
                         : "pronto como rascunho, no mesmo espaço do original."
                       : copy.state === "failed"
                         ? (problems[copy.problem ?? ""] ?? problems.unexpected)

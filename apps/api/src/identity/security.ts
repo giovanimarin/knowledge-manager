@@ -30,6 +30,8 @@ export class IdentityError extends Error {
       | "backup_key_different"
       | "backup_schedule"
       | "recovery_busy"
+      | "backup_gone"
+      | "private_resource"
       | "local_ai_stopped"
       | "local_ai_disconnected"
       | "out_of_order",

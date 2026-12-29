@@ -374,7 +374,7 @@ export class IdentityController {
         new URL(req.url ?? "/", "http://localhost").searchParams,
         req.headers["idempotency-key"],
       );
-    if (/^\/v1\/recovery(?:\/|$)/.test(pathname))
+    if (/^\/v1\/backup-items(?:\/|$)/.test(pathname))
       return this.sessions.withActor(auth, (tx, tenant, actor) =>
         recovery(
           tx,

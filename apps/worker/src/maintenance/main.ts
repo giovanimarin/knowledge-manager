@@ -11,6 +11,7 @@ import {
 import { backup, backupPath, discard } from "./backup.js";
 import {
   catalog,
+  clearStaged,
   closeArea,
   closeIdleArea,
   extract,
@@ -64,6 +65,7 @@ await database.connection().execute(async (held) => {
     else if (job.state === "failed" && job.kind !== "test")
       await refuse(database, job.kind, job, "interrupted");
   // What was open for a check does not stay after a stop.
+  await clearStaged();
   await closeArea().catch(() => log("area_down"));
 
   for (;;) {
