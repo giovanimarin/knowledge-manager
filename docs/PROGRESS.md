@@ -1149,5 +1149,5 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - Um modelo que a administração da empresa retirou não volta sozinho, nem depois de uma atualização. A tela explica e pede outro modelo.
 - Um conector religado fica escondido até a origem confirmar. Também não volta se quem conectou saiu ou se o espaço passou a exigir aprovação.
 - Evidência: execução 52606661758. Ligar uma empresa não muda a outra; desligar vale para a resposta em andamento; Ollama parado aparece na tela com o resto no ar; GitHub não libera o Drive; `make` usa o mesmo estado.
-- Durante as mudanças, a outra empresa manteve navegação, chat e envio de arquivo, sem falhas e com ID e `StartedAt` dos contêineres iguais. Medianas entre as execuções: navegação de 92 a 157 ms, chat de 420 a 1.031 ms, envio de 27 a 58 ms.
+- Durante as mudanças, a outra empresa manteve navegação, chat e envio de arquivo, sem falhas e com ID e `StartedAt` dos contêineres iguais. Medianas entre as execuções: navegação de 71 a 157 ms, chat de 420 a 1.031 ms, envio de 27 a 58 ms.
 - **Não validado:** Ollama e modelos reais nesta versão da ponte, origens reais e a atualização de uma instalação com IA já ligada. O CI usa substitutos.
