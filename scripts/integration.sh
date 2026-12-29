@@ -295,6 +295,7 @@ back="$(db -Atc "SELECT tenant_id FROM km.organizations WHERE state='suspended' 
 make reactivate ORG="$back"
 [[ "$(db -Atc "SELECT string_agg(tenant_id::text,',') FROM km.organizations WHERE state='active'")" == "$back" ]]
 [[ "$(db -Atc "SELECT count(*) FROM km.session_families WHERE revoked_at IS NULL")" == 0 ]]
+[[ "$(db -Atc "SELECT count(*) FROM km.channel_links WHERE revoked_at IS NULL")" == 0 ]]
 if make reactivate ORG="$back"; then echo 'Reativou uma empresa que já estava ativa' >&2; exit 1; fi
 echo "Só a empresa escolhida volta depois da recuperação inteira, sem sessões antigas"
 make smoke
