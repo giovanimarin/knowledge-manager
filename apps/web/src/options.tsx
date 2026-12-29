@@ -68,6 +68,7 @@ const catalog = {
       },
       { name: "WhatsApp", about: "Pela API oficial da Meta." },
       { name: "Microsoft Teams", about: "Conversa com um assistente." },
+      { name: "Google Chat", about: "Conversa com um assistente." },
       { name: "Slack", about: "Conversa com um assistente." },
     ],
   },

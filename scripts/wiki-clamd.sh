@@ -13,7 +13,7 @@ DatabaseDirectory $scan/signatures
 LocalSocket $scan/clamd.sock
 LocalSocketMode 666
 FixStaleSocket yes
-StreamMaxLength 10M
+StreamMaxLength 100M
 CONFIG
     clamd --version
     clamd --config-file="$scan/clamd.conf" > "$scan/clamd.log" 2>&1 &

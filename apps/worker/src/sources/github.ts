@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { maxSourceFile } from "@km/foundation";
 import {
   body,
   gateway,
@@ -38,6 +37,9 @@ function refuse(response: Response): never {
   if (status >= 300 && status < 400) throw new SourceProblem("moved", true);
   throw new SourceProblem("unavailable");
 }
+
+// GitHub itself refuses files above this size, so they fit in memory.
+const maxBlob = 100 * 1024 * 1024;
 
 export function github(request?: Fetch): Provider {
   const send = gateway(request);
@@ -126,7 +128,7 @@ export function github(request?: Fetch): Provider {
           "application/vnd.github.raw+json",
         );
         if (!response.ok) refuse(response);
-        bytes = await body(response, maxSourceFile);
+        bytes = await body(response, maxBlob);
       } else {
         // Public files do not consume the small quota of anonymous readers.
         const path = file.url?.split("/blob/")[1];
@@ -136,14 +138,14 @@ export function github(request?: Fetch): Provider {
           "*/*",
         );
         if (!response.ok) refuse(response);
-        bytes = await body(response, maxSourceFile);
+        bytes = await body(response, maxBlob);
       }
       const digest = createHash("sha1")
         .update(`blob ${bytes.length}\0`)
         .update(bytes)
         .digest("hex");
       if (digest !== file.version) throw new SourceProblem("unavailable");
-      return bytes;
+      return [bytes];
     },
   };
 }

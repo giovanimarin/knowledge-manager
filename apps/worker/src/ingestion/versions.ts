@@ -1,5 +1,6 @@
 import { sql, type TenantTransaction } from "@km/foundation";
 import { extract, type Attachment } from "./extract.js";
+import { storedSlices } from "./readings.js";
 import type { Block } from "./segments.js";
 
 type Part = {
@@ -47,6 +48,8 @@ export async function recordVersion(
   blocks: Block[],
   files: Block[],
   readable = true,
+  // Files already read in slices.
+  stored: string[] = [],
 ) {
   const created =
     await sql`insert into km.knowledge_versions(tenant_id,page_id,publication_id,readable)
@@ -54,18 +57,30 @@ export async function recordVersion(
       where (p.tenant_id,p.page_id,p.id)=(${tenant}::uuid,${page}::uuid,${publication}::uuid)
       on conflict do nothing returning 1`.execute(tx);
   if (!created.rows.length) return;
-  const content = [
-    ...parts(blocks, new Set()),
-    ...parts(files, new Set(files.map(({ id }) => id))),
-  ];
-  if (content.length)
+  let ordinal = 0;
+  let length = 0;
+  const keep = async (content: Part[]) => {
+    if (!content.length) return;
+    length += content.reduce((size, part) => size + part.content.length, 0);
     await sql`insert into km.knowledge_version_parts(tenant_id,page_id,publication_id,ordinal,section,content,attachment_id)
       select ${tenant},${page},${publication},e.ordinal,array(select jsonb_array_elements_text(e.section)),e.content,e.attachment_id
       from jsonb_to_recordset(${JSON.stringify(
-        content.map((part, ordinal) => ({ ordinal, ...part })),
+        content.map((part) => ({ ordinal: ordinal++, ...part })),
       )}::jsonb) as e(ordinal int,section jsonb,content text,attachment_id uuid)`.execute(
       tx,
     );
+  };
+  await keep([
+    ...parts(blocks, new Set()),
+    ...parts(files, new Set(files.map(({ id }) => id))),
+  ]);
+  for (const id of stored)
+    for await (const { block } of storedSlices(tx, tenant, id))
+      await keep(parts([block], new Set([id])));
+  await sql`update km.knowledge_versions set characters=${length}
+    where (tenant_id,page_id,publication_id)=(${tenant}::uuid,${page}::uuid,${publication}::uuid)`.execute(
+    tx,
+  );
 }
 
 // Keeps the text of one version published before this record existed. Returns

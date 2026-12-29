@@ -4,10 +4,13 @@ import {
   directProviders,
   fileDigest,
   googleKey,
-  maxSourceFile,
+  maxPart,
+  maxWholeFile,
   purgeDocuments,
   putObject,
-  readObject,
+  putPart,
+  readPart,
+  recordStage,
   removeObject,
   seal,
   sourceCredential,
@@ -15,6 +18,8 @@ import {
   sourceFileType,
   sql,
   stageDocument,
+  storageFull,
+  unidentified,
   type SourceOwner,
 } from "@km/foundation";
 import { EditorStore } from "../editor/store.js";
@@ -26,6 +31,11 @@ import {
 import { id, IdentityError, string } from "../identity/security.js";
 import { audit } from "../identity/sessions.js";
 
+const count = (value: unknown) => {
+  const number = typeof value === "string" ? Number(value || NaN) : value;
+  if (!Number.isSafeInteger(number) || (number as number) < 0) throw invalid();
+  return number as number;
+};
 const missing = () => new IdentityError(404);
 const invalid = () => new IdentityError(400);
 
@@ -50,13 +60,23 @@ type Row = SourceOwner & {
   paused: string | null;
 };
 
+// The first excerpts of a large file answer before the last ones are prepared.
+const unfinished = sql`exists(select from km.ingest_progress p
+  where (p.tenant_id,p.source_id,p.remote_key)=(o.tenant_id,o.source_id,o.remote_key)
+    and p.stage='meaning' and p.finished_at is null
+    and not exists(select from km.wiki_attachments a
+      where (a.tenant_id,a.id)=(p.tenant_id,p.attachment_id) and a.superseded_at is not null))`;
+
 // A published file is available once its text is in the search index.
 const documentState = sql`case
   when o.status<>'ready' then o.status
-  when exists(select from km.ingest_eligible g where (g.tenant_id,g.page_id)=(o.tenant_id,o.page_id)) then 'ready'
+  when exists(select from km.ingest_eligible g where (g.tenant_id,g.page_id)=(o.tenant_id,o.page_id))
+    and not ${unfinished} then 'ready'
   when exists(select from km.ingest_jobs j join km.editor_publications p
     on (p.tenant_id,p.page_id,p.id)=(j.tenant_id,j.page_id,j.publication_id) and p.withdrawn_at is null
-    where (j.tenant_id,j.page_id)=(o.tenant_id,o.page_id) and j.status='failed') then 'error'
+    where (j.tenant_id,j.page_id)=(o.tenant_id,o.page_id) and j.status='failed')
+    and not exists(select from km.ingest_jobs j where (j.tenant_id,j.page_id)=(o.tenant_id,o.page_id)
+      and j.status='queued') then 'error'
   else 'processing' end`;
 
 // Other problems need a new file, not a new attempt.
@@ -312,11 +332,27 @@ export class Sources {
       return this.connect((body ?? {}) as Record<string, unknown>);
     if (path === "/v1/sources/files" && method === "POST")
       return this.upload(body, query);
+    if (path === "/v1/sources/uploads" && method === "GET")
+      return this.uploads();
+    if (path === "/v1/sources/uploads" && method === "POST")
+      return this.begin((body ?? {}) as Record<string, unknown>);
+    const sending =
+      /^\/v1\/sources\/uploads\/([^/]+)(?:\/(parts|completion))?$/.exec(path);
+    if (sending) {
+      const [, key, action] = sending;
+      if (method === "POST" && action === "parts")
+        return this.part(id(key), body, query);
+      if (method === "POST" && action === "completion")
+        return this.complete(id(key));
+      if (method === "DELETE" && !action) return this.cancel(id(key));
+      throw missing();
+    }
     const document = /^\/v1\/sources\/documents\/([^/]+)\/file$/.exec(path);
     if (document && method === "GET")
       return this.download(
         id(document[1]),
         query.has("version") ? id(query.get("version")) : null,
+        count(query.get("at") ?? "0"),
       );
     const match =
       /^\/v1\/sources\/([^/]+)(?:\/(documents|sync|credential|retries))?$/.exec(
@@ -384,19 +420,44 @@ export class Sources {
       earlier: boolean;
       unread_pages: number;
       changed_at: Date;
+      available: boolean;
+      size: string | null;
+      stages: unknown[] | null;
     }>`select * from (select o.remote_key key,o.page_id,coalesce(o.title,o.remote_key) title,
-        ${documentState} state,o.error,o.url,o.version<>'' and o.status<>'ready' earlier,o.unread_pages,o.changed_at
+        ${documentState} state,o.error,o.url,o.version<>'' and o.status<>'ready' earlier,o.unread_pages,o.changed_at,
+        exists(select from km.ingest_eligible g where (g.tenant_id,g.page_id)=(o.tenant_id,o.page_id)) available,
+        (select a.object_size from km.wiki_attachments a where a.tenant_id=o.tenant_id and a.page_id=o.page_id
+          and case when o.pending_attachment is null then a.superseded_at is null and a.scan_state='clean'
+            else a.id=o.pending_attachment end limit 1) size,
+        -- What was done with the newest version of the file.
+        (select jsonb_agg(jsonb_build_object('name',p.stage,'done',p.done,'total',p.total,'unit',p.unit,
+            'startedAt',p.started_at,'finishedAt',p.finished_at) order by p.started_at)
+          from km.ingest_progress p where (p.tenant_id,p.source_id,p.remote_key)=(o.tenant_id,o.source_id,o.remote_key)
+            and p.attachment_id=(select n.attachment_id from km.ingest_progress n
+              where (n.tenant_id,n.source_id,n.remote_key)=(o.tenant_id,o.source_id,o.remote_key)
+                and not exists(select from km.wiki_attachments a
+                  where (a.tenant_id,a.id)=(n.tenant_id,n.attachment_id) and a.superseded_at is not null)
+              order by n.started_at desc limit 1)) stages
       from km.ingest_objects o where o.source_id=${source.id}) d
       order by case d.state when 'blocked' then 0 when 'error' then 0 when 'processing' then 1 else 2 end,
         lower(d.title),d.key limit 501`.execute(this.tx);
     const documents = [];
-    for (const { page_id, unread_pages, changed_at, ...row } of rows) {
+    for (const {
+      page_id,
+      unread_pages,
+      changed_at,
+      size,
+      stages,
+      ...row
+    } of rows) {
       if (page_id && hidden.has(page_id)) continue;
       documents.push({
         ...row,
         id: page_id,
         unreadPages: unread_pages,
         changedAt: changed_at,
+        size: size === null ? null : Number(size),
+        stages: stages ?? [],
       });
     }
     // A file may become ready during the reading, so the summary comes last and
@@ -409,32 +470,14 @@ export class Sources {
     const space = id(query.get("space"));
     await this.liveSpace(space);
     if (!(await this.mayUpload(space))) throw missing();
-    const name = string(query.get("name"), 180);
-    if (
-      !Buffer.isBuffer(body) ||
-      /[\\/]/.test(name) ||
-      [...name].some((char) => char.charCodeAt(0) < 32)
-    )
+    const { name, type } = this.fileName(query.get("name"));
+    if (!Buffer.isBuffer(body) || sourceFileProblem(name, body))
       throw invalid();
-    const type = sourceFileType(name);
-    if (!type || sourceFileProblem(name, body)) throw invalid();
-    if (body.length > maxSourceFile) throw invalid();
+    if (body.length > maxWholeFile) throw invalid();
     await this.store.lock();
-    const used = (
-      await sql<{ full: boolean }>`select
-        coalesce((select sum(coalesce(object_size,octet_length(bytes))) from km.wiki_attachments),0)
-          +${body.length} > coalesce((select storage_bytes from km.tenant_entitlements),52428800)
-        or coalesce((select expires_at<=clock_timestamp() from km.tenant_entitlements),false) as full`.execute(
-        this.tx,
-      )
-    ).rows[0];
-    if (used?.full) throw new IdentityError(429);
-    const found = (
-      await sql<SourceOwner>`select id,space_id,created_by from km.ingest_sources
-        where space_id=${space} and direct and provider='upload' and revoked_at is null`.execute(
-        this.tx,
-      )
-    ).rows[0];
+    if (await storageFull(this.tx, this.tenant, body.length))
+      throw new IdentityError(429, "storage_full");
+    const found = await this.sent(space);
     if (found) {
       await this.mayReplace(found.id, name);
       const same =
@@ -444,16 +487,7 @@ export class Sources {
         );
       if (same.rows.length) return { source: found.id, name, unchanged: true };
     }
-    const source = found ?? {
-      id: randomUUID(),
-      space_id: space,
-      created_by: this.store.member!,
-    };
-    if (!found)
-      await sql`insert into km.ingest_sources(tenant_id,id,space_id,title,provider,direct,created_by)
-        values(${this.tenant},${source.id},${space},'Arquivos enviados','upload',true,${source.created_by})`.execute(
-        this.tx,
-      );
+    const source = found ?? (await this.openSource(space));
     const attachment = randomUUID();
     const sha256 = fileDigest(body);
     this.created.add(attachment);
@@ -473,6 +507,212 @@ export class Sources {
     for (const stale of staged.stale) this.removals.add(stale);
     await this.record("file.send", staged.page);
     return { source: source.id, name };
+  }
+
+  private fileName(value: unknown) {
+    const name = string(value, 180);
+    const type = sourceFileType(name);
+    if (
+      !type ||
+      /[\\/]/.test(name) ||
+      [...name].some((char) => char.charCodeAt(0) < 32)
+    )
+      throw invalid();
+    return { name, type };
+  }
+
+  // Files sent by people stay together in one source of the space.
+  private async sent(space: string) {
+    return (
+      await sql<SourceOwner>`select id,space_id,created_by from km.ingest_sources
+        where space_id=${space} and direct and provider='upload' and revoked_at is null`.execute(
+        this.tx,
+      )
+    ).rows[0];
+  }
+
+  private async openSource(space: string): Promise<SourceOwner> {
+    const source = {
+      id: randomUUID(),
+      space_id: space,
+      created_by: this.store.member!,
+    };
+    await sql`insert into km.ingest_sources(tenant_id,id,space_id,title,provider,direct,created_by)
+      values(${this.tenant},${source.id},${space},'Arquivos enviados','upload',true,${source.created_by})`.execute(
+      this.tx,
+    );
+    return source;
+  }
+
+  // Files that this person started to send and did not finish.
+  private async uploads() {
+    const { rows } = await sql<{
+      id: string;
+      space_id: string;
+      space_title: string;
+      name: string;
+      size: string;
+      received: string;
+      updated_at: Date;
+    }>`select u.id,u.space_id,w.title space_title,u.name,u.size,u.received,u.updated_at from km.knowledge_uploads u
+      join km.wiki_spaces w on (w.tenant_id,w.id)=(u.tenant_id,u.space_id) and w.deleted_batch is null
+      where u.member_id=${this.store.member} order by u.created_at limit 200`.execute(
+      this.tx,
+    );
+    const uploads = [];
+    for (const row of rows)
+      if (await this.store.can("content.read", row.space_id))
+        uploads.push({
+          id: row.id,
+          spaceId: row.space_id,
+          space: row.space_title,
+          name: row.name,
+          size: Number(row.size),
+          received: Number(row.received),
+          updatedAt: row.updated_at,
+        });
+    return { uploads };
+  }
+
+  // A file of any size arrives in parts. Starting again with the same file
+  // continues from what was already received.
+  private async begin(body: Record<string, unknown>) {
+    const space = id(body.space);
+    await this.liveSpace(space);
+    if (!(await this.mayUpload(space))) throw missing();
+    const { name } = this.fileName(body.name);
+    const size = count(body.size);
+    const modified = count(body.modified);
+    if (!size) throw invalid();
+    await this.store.lock();
+    const source = await this.sent(space);
+    if (source) await this.mayReplace(source.id, name);
+    const earlier = (
+      await sql<{
+        id: string;
+        size: string;
+        modified: string;
+        received: string;
+      }>`select id,size,modified,received from km.knowledge_uploads
+        where space_id=${space} and member_id=${this.store.member} and name=${name} for update`.execute(
+        this.tx,
+      )
+    ).rows[0];
+    if (
+      earlier &&
+      Number(earlier.size) === size &&
+      Number(earlier.modified) === modified
+    )
+      return { id: earlier.id, received: Number(earlier.received), maxPart };
+    if (earlier) await this.discardUpload(earlier.id);
+    if (await storageFull(this.tx, this.tenant, size))
+      throw new IdentityError(429, "storage_full");
+    const key = randomUUID();
+    await sql`insert into km.knowledge_uploads(tenant_id,id,space_id,member_id,name,modified,size)
+      values(${this.tenant},${key},${space},${this.store.member},${name},${modified},${size})`.execute(
+      this.tx,
+    );
+    return { id: key, received: 0, maxPart };
+  }
+
+  private async discardUpload(key: string) {
+    await sql`delete from km.knowledge_uploads where id=${key}`.execute(
+      this.tx,
+    );
+    this.removals.add(key);
+  }
+
+  // Whoever started the sending continues it, while still allowed to publish.
+  private async ownUpload(key: string) {
+    const row = (
+      await sql<{
+        space_id: string;
+        name: string;
+        size: string;
+        received: string;
+        created_at: Date;
+      }>`select space_id,name,size,received,created_at from km.knowledge_uploads
+        where id=${key} and member_id=${this.store.member} for update`.execute(
+        this.tx,
+      )
+    ).rows[0];
+    if (!row) throw missing();
+    await this.liveSpace(row.space_id);
+    if (!(await this.mayUpload(row.space_id))) throw missing();
+    return { ...row, size: Number(row.size), received: Number(row.received) };
+  }
+
+  private async part(key: string, body: unknown, query: URLSearchParams) {
+    const upload = await this.ownUpload(key);
+    const at = count(query.get("at"));
+    if (
+      !Buffer.isBuffer(body) ||
+      !body.length ||
+      body.length > maxPart ||
+      at + body.length > upload.size
+    )
+      throw invalid();
+    // The answer to a part may be lost. Who sends asks again where to continue.
+    if (at !== upload.received) throw new IdentityError(409, "out_of_order");
+    // A file of the wrong kind is refused before the rest is sent.
+    if (at === 0 && sourceFileProblem(upload.name, body)) throw invalid();
+    const kept = await putPart(this.tenant, key, at, body);
+    const received = kept ? at + body.length : 0;
+    await sql`update km.knowledge_uploads set received=${received},updated_at=now() where id=${key}`.execute(
+      this.tx,
+    );
+    return { received };
+  }
+
+  private async complete(key: string) {
+    await this.store.lock();
+    const upload = await this.ownUpload(key);
+    if (upload.received !== upload.size)
+      throw new IdentityError(409, "out_of_order");
+    const { name, type } = this.fileName(upload.name);
+    const found = await this.sent(upload.space_id);
+    if (found) await this.mayReplace(found.id, name);
+    const source = found ?? (await this.openSource(upload.space_id));
+    // The digest comes with the first complete reading, made by the worker.
+    const staged = await stageDocument(this.tx, this.tenant, source, {
+      key: name,
+      title: name,
+      filename: name,
+      contentType: type,
+      version: "upload:" + key,
+      url: null,
+      attachment: key,
+      size: upload.size,
+      sha256: unidentified,
+      sentBy: this.store.member!,
+    });
+    for (const stale of staged.stale) this.removals.add(stale);
+    await sql`delete from km.knowledge_uploads where id=${key}`.execute(
+      this.tx,
+    );
+    const file = { source: source.id, key: name, attachment: key };
+    await recordStage(this.tx, this.tenant, file, {
+      name: "receive",
+      done: upload.size,
+      total: upload.size,
+      unit: "bytes",
+      finished: true,
+    });
+    await sql`update km.ingest_progress set started_at=${upload.created_at} where attachment_id=${key}`.execute(
+      this.tx,
+    );
+    await this.record("file.send", staged.page);
+    return { source: source.id, name };
+  }
+
+  private async cancel(key: string) {
+    const own =
+      await sql`select from km.knowledge_uploads where id=${key} and member_id=${this.store.member} for update`.execute(
+        this.tx,
+      );
+    if (!own.rows.length) throw missing();
+    await this.discardUpload(key);
+    return { removed: true };
   }
 
   // A document may be more restricted than its space. Returns its identifier,
@@ -575,7 +815,8 @@ export class Sources {
       select p.tenant_id,gen_random_uuid(),p.page_id,p.id,'reprocess' from km.ingest_objects o
       join km.editor_publications p on (p.tenant_id,p.page_id)=(o.tenant_id,o.page_id) and p.withdrawn_at is null
       where o.source_id=${source.id} and o.status='ready'
-        and not exists(select from km.ingest_generations g where (g.tenant_id,g.page_id)=(o.tenant_id,o.page_id))
+        and (${unfinished} or not exists(select from km.ingest_generations g
+          where (g.tenant_id,g.page_id)=(o.tenant_id,o.page_id)))
         and not exists(select from km.ingest_jobs j where (j.tenant_id,j.page_id)=(o.tenant_id,o.page_id)
           and j.status='queued')`.execute(this.tx);
     await this.record("retry", source.space_id);
@@ -628,7 +869,7 @@ export class Sources {
     return { removed: true };
   }
 
-  private async download(page: string, version: string | null) {
+  private async download(page: string, version: string | null, at: number) {
     if (!(await this.store.can("content.read", page))) throw missing();
     const file = (
       await sql<{
@@ -636,7 +877,8 @@ export class Sources {
         filename: string;
         content_type: string;
         sha256: string;
-      }>`select a.id,a.filename,a.content_type,a.sha256 from km.wiki_attachments a
+        size: string;
+      }>`select a.id,a.filename,a.content_type,a.sha256,a.object_size size from km.wiki_attachments a
         join km.wiki_pages w on (w.tenant_id,w.id)=(a.tenant_id,a.page_id)
         where w.id=${page} and w.source_id is not null and w.deleted_batch is null and a.scan_state='clean'
           and (case when ${version}::uuid is null then a.superseded_at is null else a.id=${version}::uuid end)`.execute(
@@ -644,11 +886,23 @@ export class Sources {
       )
     ).rows[0];
     if (!file) throw missing();
-    const bytes = await readObject(this.tenant, file.id);
-    if (fileDigest(bytes) !== file.sha256)
+    const size = Number(file.size);
+    if (at && at >= size) throw invalid();
+    const bytes = await readPart(this.tenant, file.id, at, maxPart);
+    // A larger file is delivered in parts, each one authorized again.
+    const whole = at === 0 && size <= maxPart;
+    if (
+      whole
+        ? fileDigest(bytes) !== file.sha256
+        : bytes.length !== Math.min(maxPart, size - at)
+    )
       throw new Error("Source file integrity mismatch");
+    // Any part reveals content, so each one leaves a record.
     await this.record("file.open", page);
     return {
+      version: file.id,
+      size,
+      next: at + bytes.length < size ? at + bytes.length : null,
       filename: file.filename,
       contentType: file.content_type,
       data: bytes.toString("base64"),

@@ -234,8 +234,20 @@ export function Identity() {
       try {
         const session = await refreshBrowserSession();
         if (!active) return;
-        if (session) setCredentials(session);
-        else {
+        if (session) {
+          // Another tab may have signed in as someone else. What this page
+          // holds, such as files being sent, belongs to the earlier person.
+          const { id, tenant } = await call<Profile>(
+            "/me",
+            "GET",
+            undefined,
+            session.accessToken,
+          );
+          if (!active) return;
+          if (profile && (id !== profile.id || tenant !== profile.tenant))
+            location.reload();
+          else setCredentials(session);
+        } else {
           setCredentials(undefined);
           setProfile(undefined);
           setCookieSession(false);
@@ -253,7 +265,7 @@ export function Identity() {
       active = false;
       clearTimeout(timer);
     };
-  }, [cookieSession, credentials]);
+  }, [cookieSession, credentials, profile]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));

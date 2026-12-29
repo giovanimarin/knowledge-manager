@@ -25,7 +25,7 @@ const layers = {
     "yjs",
     "reflect-metadata",
   ]),
-  "apps/worker": new Set([...entrypoints, "fflate", "saxes", "unpdf"]),
+  "apps/worker": new Set([...entrypoints, "saxes", "unpdf", "yauzl"]),
   "apps/web": new Set([
     "react",
     "react-dom/client",

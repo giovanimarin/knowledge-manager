@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { maxSourceFile } from "@km/foundation";
 import { googleAuthorization } from "./google.js";
 import {
-  body,
+  content,
   gateway,
   json,
   maxFiles,
@@ -87,10 +86,10 @@ export function gcs(request?: Fetch): Provider {
     async read(source, file) {
       const response = await send(
         `${objects(source)}/${encodeURIComponent(file.key)}?alt=media&generation=${file.version}`,
-        { headers: await authorization(source) },
+        { headers: await authorization(source), long: true },
       );
       if (!response.ok) refuse(response);
-      return body(response, maxSourceFile);
+      return content(response);
     },
   };
 }

@@ -23,6 +23,21 @@ import { DocumentHistory } from "./document-history";
 import { ActionButton } from "./module-experience";
 import { sourceStates } from "./source-states";
 import { request } from "./step-up";
+import {
+  FileProgress,
+  partly,
+  percent,
+  size as fileSize,
+  type Stage,
+} from "./file-progress";
+import {
+  cancelUpload,
+  discardUpload,
+  interruptedUploads,
+  sendFiles,
+  useUploads,
+  type Interrupted,
+} from "./uploads";
 import { downloadFile } from "./wiki-transfer";
 
 type Space = {
@@ -60,8 +75,15 @@ type SourceDocument = {
   url: string | null;
   earlier: boolean;
   unreadPages: number;
+  size: number | null;
+  stages: Stage[];
 };
-type Original = { filename: string; data: string };
+type Original = {
+  filename: string;
+  data: string;
+  version: string;
+  next: number | null;
+};
 
 class RequestError extends Error {
   constructor(readonly status: number) {
@@ -73,22 +95,15 @@ async function send<T>(
   token: string,
   path: string,
   method = "GET",
-  body?: Record<string, unknown> | File,
+  body?: Record<string, unknown>,
 ) {
-  const file = body instanceof File;
   const response = await request("/v1" + path, {
     method,
     headers: {
       Authorization: "Bearer " + token,
-      ...(body
-        ? {
-            "Content-Type": file
-              ? "application/octet-stream"
-              : "application/json",
-          }
-        : {}),
+      ...(body ? { "Content-Type": "application/json" } : {}),
     },
-    ...(body ? { body: file ? body : JSON.stringify(body) } : {}),
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
   if (!response.ok) throw new RequestError(response.status);
   return (await response.json()) as T;
@@ -99,14 +114,22 @@ export async function openOriginal(
   page: string,
   version?: string | null,
 ) {
-  const file = await send<Original>(
-    token,
-    `/sources/documents/${page}/file${version ? "?version=" + version : ""}`,
-  );
-  downloadFile(
-    file.filename,
-    Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0)),
-  );
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let chosen = version ?? "";
+  // A large file comes in parts, all of them from the same version.
+  for (let at = 0; ;) {
+    const file = await send<Original>(
+      token,
+      `/sources/documents/${page}/file?${new URLSearchParams({
+        at: String(at),
+        ...(chosen ? { version: chosen } : {}),
+      })}`,
+    );
+    parts.push(Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0)));
+    if (file.next === null) return downloadFile(file.filename, ...parts);
+    at = file.next;
+    chosen = file.version;
+  }
 }
 
 export const providerNames: Record<string, string> = {
@@ -118,7 +141,6 @@ export const providerNames: Record<string, string> = {
 
 const accepted =
   ".pdf,.docx,.xlsx,.pptx,.txt,.md,.markdown,.csv,.vtt,.srt,.rst,.adoc";
-const maxFile = 20 * 1024 * 1024;
 
 const documentStates: Record<string, string> = {
   ready: "Disponível",
@@ -164,7 +186,10 @@ const documentHelp: Record<string, string> = {
   not_allowed:
     "O espaço passou a exigir aprovação, ou quem enviou não pode mais publicar nele. Escolha outro espaço ou peça a quem pode publicar para enviar de novo.",
   encrypted: "O arquivo tem senha. Remova a senha e envie de novo.",
-  too_large: "O arquivo é grande demais. Divida em partes menores.",
+  too_large:
+    "Uma parte do arquivo é complexa demais para ser lida, como uma planilha com textos enormes. Divida em partes menores.",
+  unverified:
+    "O antivírus não conseguiu examinar o arquivo por inteiro, e ele não foi guardado. Salve de novo sem arquivos embutidos ou divida em partes.",
   unreadable:
     "O arquivo está danificado ou não corresponde ao tipo. Abra, salve de novo e envie outra vez.",
   storage_full:
@@ -184,17 +209,6 @@ function sourceAdvice(source: Source) {
     return "A primeira leitura já começou.";
   return "";
 }
-
-const uploadProblem = (status: number) =>
-  status === 400
-    ? "o conteúdo não corresponde ao tipo do arquivo"
-    : status === 413
-      ? "passa de 20 MB"
-      : status === 429
-        ? "o espaço de armazenamento da organização acabou"
-        : status === 404 || status === 403
-          ? "você não pode publicar neste espaço"
-          : "o serviço não respondeu; tente de novo";
 
 function SpaceField({
   spaces,
@@ -264,99 +278,172 @@ function CreateSpace({
   );
 }
 
-function SendFiles({
+// Files on their way. Without keys, shows everything that still needs attention.
+function UploadList({ keys }: { keys?: string[] }) {
+  const uploads = useUploads().filter(({ key, state }) =>
+    keys ? keys.includes(key) && state !== "failed" : state !== "done",
+  );
+  if (!uploads.length) return null;
+  return (
+    <ul className="km-source-files" aria-label="Envios">
+      {uploads.map(({ key, name, size, sent, state, problem }) => (
+        <li key={key}>
+          <div>
+            <strong>{name}</strong>
+            <p>
+              {state === "done"
+                ? "Recebido: " + fileSize(size)
+                : state === "waiting"
+                  ? "Na fila, " + fileSize(size)
+                  : state === "failed"
+                    ? "Não enviado: " + problem
+                    : `${state === "retrying" ? "Conexão interrompida, tentando de novo" : "Enviando"}: ${percent(sent, size)}% de ${fileSize(size)}`}
+            </p>
+            {["sending", "retrying"].includes(state) && (
+              <progress
+                max={size}
+                value={sent}
+                aria-label={"Envio de " + name}
+              />
+            )}
+          </div>
+          {state !== "done" && (
+            <ActionButton
+              aria-label={
+                (state === "failed" ? "Dispensar " : "Cancelar envio de ") +
+                name
+              }
+              onClick={() => void cancelUpload(key)}
+            >
+              {state === "failed" ? "Dispensar" : "Cancelar"}
+            </ActionButton>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function InterruptedList({
   token,
+  changed,
+}: {
+  token: string;
+  changed: number;
+}) {
+  const [files, setFiles] = useState<Interrupted[]>([]);
+  const load = useCallback(
+    () =>
+      interruptedUploads(token).then(setFiles, () => {
+        // The list is only a reminder. The rest of the screen says what failed.
+      }),
+    [token],
+  );
+  useEffect(() => void load(), [load, changed]);
+  if (!files.length) return null;
+  return (
+    <section aria-label="Envios interrompidos">
+      <p>
+        Estes envios pararam no meio. Escolha o mesmo arquivo em “Adicionar
+        conhecimento” para continuar de onde parou. Depois de 24 horas, eles são
+        descartados.
+      </p>
+      <ul className="km-source-files">
+        {files.map(({ id, space, name, size, received }) => (
+          <li key={id}>
+            <div>
+              <strong>{name}</strong>
+              <p>
+                Espaço {space}, {percent(received, size)}% de {fileSize(size)}{" "}
+                recebidos
+              </p>
+            </div>
+            <ActionButton
+              aria-label={"Descartar " + name}
+              onClick={() => void discardUpload(id).then(load, load)}
+            >
+              Descartar
+            </ActionButton>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SendFiles({
   spaces,
   onSent,
 }: {
-  token: string;
   spaces: Space[];
   onSent: () => Promise<void>;
 }) {
   const [space, setSpace] = useState(spaces[0]?.id ?? "");
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState("");
-  const [problems, setProblems] = useState<string[]>([]);
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const [batch, setBatch] = useState<string[]>([]);
+  const [refused, setRefused] = useState<string[]>([]);
+  const uploads = useUploads().filter(({ key }) => batch.includes(key));
+  const failed = uploads.filter(({ state }) => state === "failed");
+  const received = uploads.filter(({ state }) => state === "done").length;
+  const busy = received + failed.length < uploads.length;
+  const problems = [
+    ...refused,
+    ...failed.map(({ name, problem }) => name + ": " + problem),
+  ];
+  useEffect(() => {
+    if (received) void onSent();
+  }, [received, onSent]);
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const files = new FormData(form)
       .getAll("files")
       .filter((file): file is File => file instanceof File && !!file.name);
-    const refused: string[] = [];
-    let count = 0;
-    setBusy(true);
-    setSent("");
-    setProblems([]);
-    for (const file of files) {
+    const wrong: string[] = [];
+    const good = files.filter((file) => {
       const extension = "." + (file.name.split(".").at(-1) ?? "").toLowerCase();
       const early = !accepted.split(",").includes(extension)
         ? "este tipo de arquivo não é aceito"
         : !file.size
           ? "está vazio"
-          : file.size > maxFile
-            ? "passa de 20 MB"
-            : "";
-      try {
-        if (!early) {
-          await send(
-            token,
-            `/sources/files?${new URLSearchParams({ space, name: file.name })}`,
-            "POST",
-            file,
-          );
-          count++;
-          continue;
-        }
-        refused.push(file.name + ": " + early);
-      } catch (error) {
-        refused.push(
-          file.name +
-            ": " +
-            uploadProblem(error instanceof RequestError ? error.status : 0),
-        );
-      }
-    }
-    setBusy(false);
-    setProblems(refused);
-    if (count) {
-      setSent(
-        count === 1
-          ? "Arquivo recebido. Ele aparece nas respostas assim que ficar disponível."
-          : count +
-              " arquivos recebidos. Eles aparecem nas respostas assim que ficarem disponíveis.",
-      );
-      form.reset();
-    }
-    await onSent();
+          : "";
+      if (early) wrong.push(file.name + ": " + early);
+      return !early;
+    });
+    setRefused(wrong);
+    setBatch(sendFiles(space, good));
+    form.reset();
   }
   return (
     <form
       className="km-source-form"
-      onSubmit={(event) => void submit(event)}
+      onSubmit={submit}
       aria-label="Enviar arquivos"
     >
       <label>
         Arquivos
-        <input
-          type="file"
-          name="files"
-          multiple
-          required
-          accept={accepted}
-          disabled={busy}
-        />
+        <input type="file" name="files" multiple required accept={accepted} />
         <small>
           PDF, Word, Excel, PowerPoint, texto, Markdown, CSV ou transcrição (VTT
-          e SRT), até 20 MB cada. Um arquivo com o mesmo nome vira a versão
+          e SRT), de qualquer tamanho. Arquivos grandes são divididos e
+          preparados em segundo plano. Um arquivo com o mesmo nome vira a versão
           nova.
         </small>
       </label>
       <SpaceField spaces={spaces} value={space} onChange={setSpace} />
-      <ActionButton kind="primary" type="submit" disabled={busy}>
-        {busy ? "Enviando…" : "Enviar"}
+      <ActionButton kind="primary" type="submit">
+        Enviar
       </ActionButton>
-      {sent && <p role="status">{sent}</p>}
+      <UploadList keys={batch} />
+      {!!uploads.length && (busy || received > 0) && (
+        <p role="status">
+          {busy
+            ? "Enviando. Você pode fechar este painel e usar o sistema, mas mantenha esta página aberta."
+            : received === 1
+              ? "Arquivo recebido. Acompanhe em “Ver arquivos” quando ele entra na base."
+              : received +
+                " arquivos recebidos. Acompanhe em “Ver arquivos” quando eles entram na base."}
+        </p>
+      )}
       {!!problems.length && (
         <div role="alert">
           <p>Não enviados:</p>
@@ -595,6 +682,12 @@ function SourceFiles({
     [token, source.id],
   );
   useEffect(() => void load(), [load, stamp]);
+  const preparing = documents?.some(({ state }) => state === "processing");
+  useEffect(() => {
+    if (!preparing) return;
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [load, preparing]);
   async function act(operation: () => Promise<unknown>, failure: string) {
     setProblem("");
     try {
@@ -619,8 +712,8 @@ function SourceFiles({
           {source.skipped === 1
             ? "1 arquivo da origem não foi lido"
             : source.skipped + " arquivos da origem não foram lidos"}{" "}
-          porque o tipo não é aceito, passa de 20 MB ou fica em pasta de
-          sistema, como código e imagens.
+          porque o tipo não é aceito ou fica em pasta de sistema, como código e
+          imagens.
         </p>
       )}
       {!documents.length && (
@@ -636,8 +729,13 @@ function SourceFiles({
             <div>
               <strong>{document.title}</strong>
               <span className="km-source-state" data-state={document.state}>
-                {documentStates[document.state] ?? document.state}
+                {document.state === "processing" && partly(document.stages)
+                  ? "Disponível em parte"
+                  : (documentStates[document.state] ?? document.state)}
               </span>
+              {document.size !== null && (
+                <small>{fileSize(document.size)}</small>
+              )}
               {document.state !== "ready" &&
                 (document.error || document.state !== "processing") && (
                   <p>
@@ -646,6 +744,29 @@ function SourceFiles({
                       " A versão anterior continua nas respostas."}
                   </p>
                 )}
+              {document.state === "processing" && partly(document.stages) && (
+                <p>
+                  O começo do arquivo já responde no Chat. O resto entra aos
+                  poucos.
+                </p>
+              )}
+              {!!document.stages.length &&
+                (document.state === "processing" ? (
+                  <FileProgress
+                    working
+                    stages={document.stages}
+                    unread={document.unreadPages}
+                  />
+                ) : (
+                  <details>
+                    <summary>O que foi feito</summary>
+                    <FileProgress
+                      working={false}
+                      stages={document.stages}
+                      unread={document.unreadPages}
+                    />
+                  </details>
+                ))}
               {document.state === "ready" && document.unreadPages > 0 && (
                 <p>
                   {document.unreadPages === 1
@@ -922,6 +1043,11 @@ export function Sources({
     return () => clearInterval(timer);
   }, [load, working]);
 
+  const uploads = useUploads();
+  const received = uploads.filter(({ state }) => state === "done").length;
+  useEffect(() => {
+    if (received) void load();
+  }, [received, load]);
   const uploadable = overview?.spaces.filter(({ upload }) => upload) ?? [];
   const connectable = overview?.spaces.filter(({ connect }) => connect) ?? [];
   const close = () => {
@@ -976,7 +1102,7 @@ export function Sources({
                   onConnected={load}
                 />
               ) : uploadable.length ? (
-                <SendFiles token={token} spaces={uploadable} onSent={load} />
+                <SendFiles spaces={uploadable} onSent={load} />
               ) : (
                 <CreateSpace token={token} onCreated={load} />
               )}
@@ -990,6 +1116,8 @@ export function Sources({
           )}
         </ActionDrawer>
       )}
+      {!open && <UploadList />}
+      <InterruptedList token={token} changed={uploads.length} />
       {failed && (
         <p role="alert">
           Não foi possível consultar as fontes.{" "}

@@ -6,6 +6,8 @@ services:
     entrypoint: [sh, -c]
     command:
       - |
+        # What an interrupted check left behind.
+        rm -rf /tmp/clamav-* /tmp/*.tmp
         cat > /tmp/clamd.conf <<CONFIG
         Foreground yes
         DatabaseDirectory /var/lib/clamav
@@ -13,7 +15,12 @@ services:
         LocalSocket /var/log/clamav/clamd.sock
         LocalSocketMode 666
         FixStaleSocket yes
-        StreamMaxLength 25M
+        # The scanner opens at most 2 GB. Larger files are checked in windows.
+        StreamMaxLength 2000M
+        MaxFileSize 2000M
+        MaxScanSize 0
+        MaxScanTime 0
+        MaxFiles 200000
         MaxThreads 4
         AlertExceedsMax yes
         ConcurrentDatabaseReload no
@@ -26,10 +33,11 @@ services:
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    tmpfs: ["/tmp:mode=1777"]
     volumes:
       - signatures:/var/lib/clamav
       - scanner:/var/log/clamav
+      # Large files wait here during the check, on the disk and not in memory.
+      - scanner-files:/tmp
     healthcheck:
       test: [CMD, clamdscan, --config-file=/tmp/clamd.conf, --ping, "1"]
       interval: 10s
@@ -77,3 +85,4 @@ networks:
 volumes:
   signatures:
   scanner:
+  scanner-files:

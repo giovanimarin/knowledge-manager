@@ -1,4 +1,6 @@
-export const maxSourceFile = 20 * 1024 * 1024;
+// Larger files arrive in parts of up to this size.
+export const maxPart = 8 * 1024 * 1024;
+export const maxWholeFile = 20 * 1024 * 1024;
 
 const office = "application/vnd.openxmlformats-officedocument.";
 const types = new Map([
@@ -22,12 +24,11 @@ export const sourceFileType = (name: string) => {
   return types.get(extension);
 };
 
-// Compares the content with the type the name announces.
+// Compares the content, or its beginning, with the type the name announces.
 export function sourceFileProblem(name: string, bytes: Buffer) {
   const type = sourceFileType(name);
   if (!type) return "unsupported";
   if (!bytes.length) return "empty";
-  if (bytes.length > maxSourceFile) return "too_large";
   if (type === "application/pdf")
     // Some producers write a few bytes before the header.
     return bytes.subarray(0, 1024).includes("%PDF-") ? null : "unreadable";

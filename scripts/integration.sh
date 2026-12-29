@@ -229,6 +229,7 @@ node -e '
   writeFileSync(process.argv[2], JSON.stringify({ base: process.env.KM_BASE_URL, a: { token: f.adminA, member: f.adminMemberA }, b: { token: f.adminB }, marker: "KM-WIKI-LOCAL-SIGNATURE" }), { mode: 0o600 });
 ' "$scratch/identity" "$scratch/sources"
 node scripts/sources-integration.mjs "$scratch/sources"
+node scripts/large-files-integration.mjs "$scratch/sources"
 node scripts/history-integration.mjs "$scratch/sources"
 node scripts/gaps-integration.mjs "$scratch/sources" docker compose --env-file "$KM_ENV_FILE" \
   exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq

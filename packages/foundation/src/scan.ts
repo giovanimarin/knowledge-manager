@@ -1,44 +1,123 @@
+import { createHash, type Hash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { createConnection } from "node:net";
 
 export type ScanResult = "pending" | "clean" | "rejected";
 
+// The scanner cannot open more than 2 GB at once. A larger file is checked in
+// windows that overlap, so nothing hides on the border between two of them.
+export const scanWindow = 1900 * 1024 * 1024;
+const overlap = 8 * 1024 * 1024;
+
+export function windows(size: number, width = scanWindow, shared = overlap) {
+  const list = [];
+  for (let start = 0; ; start += width - shared) {
+    list.push({ start, end: Math.min(size, start + width) });
+    if (start + width >= size) return list;
+  }
+}
+
+// The scanner gave up before examining everything, which is not an infection
+// and is not a clean file either.
+type Verdict = ScanResult | "unverified";
+
 // A private ClamAV socket is configured by the operator. Missing or invalid
 // verdicts leave the attachment quarantined. Nothing is sent to a hosted API.
-export function scanAttachment(
-  bytes: Buffer,
+function scan(
+  content: AsyncIterable<Buffer> | Iterable<Buffer>,
+  size: number,
   socketPath = process.env.KM_CLAMD_SOCKET,
-): Promise<ScanResult> {
+): Promise<Verdict> {
   if (!socketPath) return Promise.resolve("pending");
   return new Promise((resolve) => {
     const socket = createConnection(socketPath);
     let reply = "";
-    const complete = (result: ScanResult) => {
+    let finished = false;
+    let release = () => {};
+    const complete = (result: Verdict) => {
+      finished = true;
+      release();
       socket.destroy();
       resolve(result);
     };
-    socket.setTimeout(20000, () => complete("pending"));
+    // The verdict comes after the whole content is examined.
+    socket.setTimeout(20000 + (size / (1024 * 1024)) * 1000, () =>
+      complete("pending"),
+    );
     socket.on("error", () => complete("pending"));
     socket.on("end", () => complete("pending"));
+    socket.on("drain", () => release());
     socket.on("connect", () => {
-      const length = Buffer.alloc(4);
-      length.writeUInt32BE(bytes.length);
-      socket.write(
-        Buffer.concat([
-          Buffer.from("zINSTREAM\0"),
-          length,
-          bytes,
-          Buffer.alloc(4),
-        ]),
-      );
+      void (async () => {
+        socket.write("zINSTREAM\0");
+        for await (const part of content) {
+          if (finished) return;
+          const length = Buffer.alloc(4);
+          length.writeUInt32BE(part.length);
+          socket.write(length);
+          if (!socket.write(part) && !finished)
+            await new Promise<void>((next) => (release = next));
+        }
+        if (!finished) socket.write(Buffer.alloc(4));
+      })().catch(() => complete("pending"));
     });
     socket.on("data", (chunk) => {
       reply += chunk.toString("utf8");
-      if (reply.length > 1024) complete("pending");
+      if (reply.length > 1024) return complete("pending");
       if (!reply.endsWith("\0")) return;
       if (reply === "stream: OK\0") complete("clean");
+      else if (reply.startsWith("stream: Heuristics.Limits.Exceeded"))
+        complete("unverified");
       else if (reply.startsWith("stream: ") && reply.endsWith(" FOUND\0"))
         complete("rejected");
       else complete("pending");
     });
   });
+}
+
+export async function scanAttachment(
+  bytes: Buffer,
+  socketPath?: string,
+): Promise<ScanResult> {
+  const verdict = await scan([bytes], bytes.length, socketPath);
+  return verdict === "unverified" ? "rejected" : verdict;
+}
+
+// Checks a stored file of any size. The digest comes from the same reading.
+export async function scanFile(
+  path: string,
+  size: number,
+  advanced: (done: number) => void = () => {},
+  socketPath?: string,
+  width = scanWindow,
+): Promise<{ result: Verdict; sha256: string }> {
+  const hash = createHash("sha256");
+  let hashed = 0;
+  async function* part(start: number, end: number, digest: Hash) {
+    let at = start;
+    for await (const chunk of createReadStream(path, {
+      start,
+      end: end - 1,
+      highWaterMark: 1024 * 1024,
+    }) as AsyncIterable<Buffer>) {
+      // The shared border is read twice and counted once.
+      if (at + chunk.length > hashed) {
+        digest.update(chunk.subarray(Math.max(0, hashed - at)));
+        hashed = at + chunk.length;
+        advanced(hashed);
+      }
+      at += chunk.length;
+      yield chunk;
+    }
+  }
+  for (const { start, end } of windows(
+    size,
+    width,
+    Math.min(overlap, Math.floor(width / 4)),
+  )) {
+    const result = await scan(part(start, end, hash), end - start, socketPath);
+    if (result !== "clean") return { result, sha256: "" };
+  }
+  if (hashed !== size) return { result: "pending", sha256: "" };
+  return { result: "clean", sha256: hash.digest("hex") };
 }
