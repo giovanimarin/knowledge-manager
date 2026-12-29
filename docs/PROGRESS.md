@@ -1161,3 +1161,13 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - Medido na outra empresa, sem backup e durante os três: navegação 71 e 121 ms, busca 116 e 171 ms, chat 418 e 516 ms, envio 29 e 49 ms (medianas). Nenhuma falha, e os cinco contêineres ficaram iguais.
 - A atualização de instalação antiga passa a exigir que todos os volumes anteriores continuem e que só os do serviço de backup sejam novos. Este teste estava falhando desde o primeiro envio da #43.
 - **Não validado:** volume de dados real do `km-dev`, disco lento e restauração em outra máquina.
+
+**Agenda, cópias guardadas e download (#44)**
+
+- A agenda fica no banco e é lida a cada consulta do serviço de manutenção, por isso uma mudança vale sem reinício. Começa desligada.
+- Com a máquina parada por dias, um único backup é feito na volta. O aviso de backup atrasado tolera 25 horas na agenda diária e 169 na semanal.
+- A última cópia boa e as marcadas com "Manter" nunca são apagadas, nem depois de uma sequência de falhas.
+- Baixar exige confirmação recente e usa um endereço que serve uma vez só. Fica na auditoria.
+- Evidência: execução 52624360061, job `schedule`: agenda mudada pela tela cumprida na hora, dois processos com um só backup, arquivo baixado idêntico e tela em claro, escuro, 1440 e 390.
+- Medido na outra empresa durante tudo: navegação 74 ms, busca 115 ms, chat 406 ms, envio 28 ms (medianas), sem falha.
+- **Não validado:** agenda real por vários dias e arquivo grande baixado por rede lenta.
