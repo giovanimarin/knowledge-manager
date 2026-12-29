@@ -63,7 +63,7 @@ test("published asset extractors handle Office and reject invalid integrity", as
   const { createRequire } = await import("node:module");
   const { createHash } = await import("node:crypto");
   const { zipSync, strToU8 } = createRequire(
-    new URL("../apps/worker/package.json", import.meta.url),
+    new URL("../apps/api/package.json", import.meta.url),
   )("fflate");
   const { extract } = await import("../apps/worker/dist/ingestion/extract.js");
   const tenant = randomUUID();

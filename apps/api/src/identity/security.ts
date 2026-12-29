@@ -24,7 +24,9 @@ export class IdentityError extends Error {
       | "already_member"
       | "role_not_delegable"
       | "already_replaced"
-      | "another_approver",
+      | "another_approver"
+      | "storage_full"
+      | "out_of_order",
   ) {
     super(problem[status]);
   }

@@ -152,10 +152,67 @@ export async function stageDocument(
       pending_attachment=excluded.pending_attachment,sent_by=excluded.sent_by,attempts=0,next_at=now(),changed_at=now()`.execute(
     tx,
   );
+  // The record of the published version stays until another takes its place.
+  await sql`delete from km.ingest_progress p where p.tenant_id=${tenant} and p.source_id=${source.id}
+    and p.remote_key=${file.key} and p.attachment_id<>${file.attachment}
+    and not exists(select from km.wiki_attachments a where (a.tenant_id,a.id)=(p.tenant_id,p.attachment_id)
+      and a.scan_state='clean')`.execute(tx);
   return {
     page,
     stale: prior?.pending_attachment ? [prior.pending_attachment] : [],
   };
+}
+
+// Digest of a file that arrived in parts and was not read whole yet.
+export const unidentified = "0".repeat(64);
+
+// A file that arrived in parts is only identified after it is read whole. The
+// rules that belong to its content are applied then, before it is published.
+// Returns "unchanged" when the published version has the same content.
+export async function identifyDocument(
+  tx: TenantTransaction,
+  tenant: string,
+  source: SourceOwner,
+  key: string,
+  attachment: string,
+  sha256: string,
+) {
+  await lock(tx, tenant);
+  const current = (
+    await sql<{ page_id: string; version: string }>`select o.page_id,o.version
+      from km.ingest_objects o where o.tenant_id=${tenant} and o.source_id=${source.id}
+        and o.remote_key=${key} and o.pending_attachment=${attachment} for update`.execute(
+      tx,
+    )
+  ).rows[0];
+  if (!current) return "gone";
+  if (current.version === sha256) {
+    await discard(tx, tenant, attachment);
+    await sql`update km.ingest_objects set status='ready',error=null,pending_version=null,
+        pending_attachment=null,attempts=0,changed_at=now()
+      where tenant_id=${tenant} and source_id=${source.id} and remote_key=${key}`.execute(
+      tx,
+    );
+    await sql`delete from km.ingest_progress where tenant_id=${tenant} and attachment_id=${attachment}`.execute(
+      tx,
+    );
+    return "unchanged";
+  }
+  await sql`update km.wiki_attachments set sha256=${sha256}
+    where tenant_id=${tenant} and id=${attachment}`.execute(tx);
+  await sql`update km.ingest_objects set pending_version=${sha256}
+    where tenant_id=${tenant} and source_id=${source.id} and remote_key=${key}`.execute(
+    tx,
+  );
+  await restoreRestrictions(
+    tx,
+    tenant,
+    source.id,
+    current.page_id,
+    { key, version: sha256 },
+    true,
+  );
+  return "identified";
 }
 
 type Staged = {
@@ -250,6 +307,8 @@ export async function finalizeDocument(
     where tenant_id=${tenant} and source_id=${source.id} and remote_key=${key}`.execute(
     tx,
   );
+  await sql`delete from km.ingest_progress where tenant_id=${tenant} and source_id=${source.id}
+    and remote_key=${key} and attachment_id<>${attachment}`.execute(tx);
   await sql`insert into km.identity_audit(tenant_id,actor_id,action,outcome,resource_id)
     values(${tenant},null,'sources.document.publish','success',${page})`.execute(
     tx,
@@ -305,10 +364,14 @@ export async function purgeDocuments(
         where (f.tenant_id,f.inherited_by)=(e.tenant_id,e.page_id)
           -- A copy under another name does not speak for the original file.
           and (f.space_id,f.provider,f.target,f.remote_key)=(e.space_id,e.provider,e.target,e.remote_key)
+        returning e.page_id,f.versions
     ) insert into km.ingest_restricted_files(tenant_id,space_id,provider,target,remote_key,versions,page_id)
-      select tenant_id,space_id,provider,target,remote_key,versions,page_id from erased where restricted`.execute(
-    tx,
-  );
+      select tenant_id,space_id,provider,target,remote_key,
+        -- A file erased before it was read has no content of its own to
+        -- remember, so what the earlier record knew stays.
+        array(select v from unnest(versions) v where v not like 'upload:%'
+          union select v from replaced r,unnest(r.versions) v where r.page_id=erased.page_id),
+        page_id from erased where restricted`.execute(tx);
   const removed = (
     await sql<{
       page_id: string | null;

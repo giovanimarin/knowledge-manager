@@ -27,6 +27,8 @@ export function segments(
   blocks: Block[],
   width = 720,
   overlap = 96,
+  // Where the text starts, when it is a slice of a larger one.
+  base = 0,
 ) {
   if (
     !Number.isInteger(width) ||
@@ -75,7 +77,7 @@ export function segments(
       const last = marks.findLast(({ at }) => at < end);
       if (content.trim())
         output.push({
-          id: checksum(block.id + ":" + start),
+          id: checksum(block.id + ":" + (base + start)),
           blockId: block.id,
           content,
           kind,
@@ -86,8 +88,8 @@ export function segments(
                 ...covered(marks[mark]?.label ?? [], last.label),
               ]
             : headings,
-          start,
-          end,
+          start: base + start,
+          end: base + end,
           ordinal: output.length,
         });
       if (end === symbols.length) break;

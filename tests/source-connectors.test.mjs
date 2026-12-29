@@ -116,7 +116,7 @@ test("GitHub content must match the listed version", async () => {
       source({ credential: "chave" }),
       file,
     );
-  assert.equal((await read("texto")).toString(), "texto");
+  assert.equal(Buffer.concat(await read("texto")).toString(), "texto");
   assert.equal(seen[0].headers.Authorization, "Bearer chave");
   await assert.rejects(read("outro"), { code: "unavailable" });
 });
@@ -382,7 +382,8 @@ test("only text files of the chosen folder are wanted", () => {
   assert.ok(wanted("docs/a.md", 1, "docs"));
   assert.ok(!wanted("docs2/a.md", 1, "docs"));
   assert.ok(!wanted("a.md", 0, null));
-  assert.ok(!wanted("a.md", 21 * 1024 * 1024, null));
+  // The size of a file is not a reason to leave it out.
+  assert.ok(wanted("a.md", 5 * 1024 ** 3, null));
 });
 
 test("the gateway knows only fixed addresses", () => {

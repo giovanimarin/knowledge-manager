@@ -280,21 +280,44 @@ export {
   type ConnectedProvider,
 } from "./connector-rollout.js";
 export { seal, sourceCredential, unseal } from "./vault.js";
-export { scanAttachment, type ScanResult } from "./scan.js";
 export {
-  maxSourceFile,
+  scanAttachment,
+  scanFile,
+  scanStream,
+  scanLimit,
+  scanWindow,
+  type Verdict,
+  windows as scanWindows,
+  type ScanResult,
+} from "./scan.js";
+export {
+  maxPart,
+  maxWholeFile,
   sourceFileProblem,
   sourceFileType,
 } from "./source-files.js";
 export {
   fileDigest,
   finalizeDocument,
+  identifyDocument,
   purgeDocuments,
   rejectDocument,
   stageDocument,
+  unidentified,
   type SourceOwner,
 } from "./source-documents.js";
-export { objectPath, putObject, readObject, removeObject } from "./objects.js";
+export {
+  diskFits,
+  fits as diskHasRoom,
+  objectPath,
+  putObject,
+  putPart,
+  putStream,
+  readObject,
+  readPart,
+  removeObject,
+} from "./objects.js";
+export { recordStage, storageFull, type Stage } from "./source-progress.js";
 export { embed } from "./lexical-embedding.js";
 export { configuredEmbedding } from "./knowledge-embedding.js";
 export {

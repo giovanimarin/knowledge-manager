@@ -15,9 +15,12 @@ const labels = {
   notion: "Notion",
 };
 
-export function downloadFile(filename: string, bytes: Uint8Array<ArrayBuffer>) {
+export function downloadFile(
+  filename: string,
+  ...parts: Uint8Array<ArrayBuffer>[]
+) {
   const url = URL.createObjectURL(
-    new Blob([bytes], { type: "application/octet-stream" }),
+    new Blob(parts, { type: "application/octet-stream" }),
   );
   const anchor = document.createElement("a");
   anchor.href = url;

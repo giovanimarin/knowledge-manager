@@ -250,7 +250,7 @@ test("FR-01E V2 registra Wiki e Chat com dados do Compose", async ({
       .getByRole("complementary", { name: "Canais" })
       .getByRole("button", { name: "Integrações" })
       .click();
-    for (const name of ["WhatsApp", "Microsoft Teams", "Slack"])
+    for (const name of ["WhatsApp", "Microsoft Teams", "Google Chat", "Slack"])
       await expect(
         page.getByRole("button", { name: "Configurar " + name }),
       ).toBeDisabled();

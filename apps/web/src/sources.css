@@ -241,3 +241,57 @@
 .km-options p {
   color: var(--km-muted);
 }
+
+.km-file-progress {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.km-source-files .km-file-progress li {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: start;
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.km-file-progress svg {
+  flex: none;
+  margin-block-start: 0.2rem;
+}
+
+.km-file-progress li[data-state="next"] {
+  color: var(--km-muted);
+}
+
+.km-file-progress li[data-state="current"] {
+  font-weight: 600;
+}
+
+.km-file-progress li[data-state="current"] svg {
+  animation: km-file-turn 1.6s linear infinite;
+}
+
+.km-source-files progress {
+  display: block;
+  inline-size: min(100%, 18rem);
+  margin-block-start: 0.3rem;
+  accent-color: var(--km-focus);
+}
+
+@keyframes km-file-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .km-file-progress li[data-state="current"] svg {
+    animation: none;
+  }
+}

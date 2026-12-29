@@ -18,6 +18,9 @@ const authPaths = new Set([
   "/v1/sessions/browser-logout",
 ]);
 
+const sourceFile =
+  /^\/v1\/sources\/(?:files|uploads\/[^/]+\/(?:parts|completion)|documents\/[^/]+\/file)$/;
+
 function loopback(host) {
   return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host ?? "");
 }
@@ -76,12 +79,12 @@ const server = createServer(async (request, response) => {
           upstreamPath.pathname,
         )
           ? 300000
-          : upstreamPath.pathname === "/v1/sources/files"
+          : sourceFile.test(upstreamPath.pathname)
             ? 60000
             : 15000,
       ),
     ]);
-    const limit = /^\/v1\/sources\/files(?:\?|$)/.test(request.url)
+    const limit = sourceFile.test(upstreamPath.pathname)
       ? 20 * 1024 * 1024
       : /^\/v1\/wiki\/(import-jobs|pages\/[^/]+\/(?:attachments|uploads\/[^/]+))(?:\?|$)/.test(
             request.url,

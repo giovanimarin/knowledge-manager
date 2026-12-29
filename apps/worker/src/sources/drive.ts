@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { maxSourceFile, sourceFileType } from "@km/foundation";
+import { sourceFileType } from "@km/foundation";
 import { googleAuthorization } from "./google.js";
 import {
-  body,
+  content,
   gateway,
   json,
   maxFiles,
@@ -192,7 +192,7 @@ export function drive(request?: Fetch): Provider {
         type
           ? `${files}/${id}/export?${new URLSearchParams({ mimeType: type })}`
           : `${files}/${id}?alt=media&supportsAllDrives=true`,
-        { headers: await authorization(source) },
+        { headers: await authorization(source), long: true },
       );
       // Access to the folder is checked by the listing. One file that refuses
       // must not hide the others.
@@ -202,7 +202,7 @@ export function drive(request?: Fetch): Provider {
             ? new SourceProblem("unavailable")
             : error;
         });
-      return body(response, maxSourceFile);
+      return content(response);
     },
   };
 }

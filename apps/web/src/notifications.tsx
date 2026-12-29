@@ -30,6 +30,8 @@ const questions: Record<string, string> = {
   "gap-returned": "Sua resposta voltou com um pedido de ajuste",
   "gap-answered": "Uma pergunta que você enviou foi respondida",
   "gap-dismissed": "Uma pergunta que você enviou foi encerrada",
+  "file-ready": "Um arquivo que você enviou já está disponível na base",
+  "file-failed": "Um arquivo que você enviou não pôde ser preparado",
 };
 
 type Load = (path: string, method?: string) => Promise<unknown>;
@@ -120,7 +122,7 @@ export function Notifications({
               }).format(new Date(item.created_at))}
             </time>{" "}
             {item.critical && <span>Crítica </span>}
-            {questions[item.about ?? ""] && (
+            {item.about?.startsWith("gap-") && (
               <button type="button" onClick={onQuestions}>
                 Abrir perguntas
               </button>

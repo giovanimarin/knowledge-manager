@@ -126,8 +126,9 @@ export function VersionComparison({
       </div>
       {!result.readable ? (
         <p>
-          O texto de uma das versões não está disponível. Se ela acabou de ser
-          publicada, tente de novo em um minuto.
+          O texto de uma das versões não está disponível para comparar. Se ela
+          acabou de ser publicada, tente de novo em um minuto. Arquivos muito
+          grandes não são comparados.
         </p>
       ) : (
         !changes.length && <p>O texto é o mesmo nas duas versões.</p>

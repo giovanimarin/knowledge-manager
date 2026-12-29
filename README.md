@@ -117,7 +117,19 @@ A liberação vale para GitHub, bucket do Google Cloud Storage e pasta do Google
 
 Para as transcrições do Google Meet, conecte a pasta do Drive onde ele as guarda. É preciso ativar a Google Drive API em um projeto do Google Cloud, criar uma conta de serviço sem papéis e compartilhar só essa pasta com o e-mail dela, como leitor.
 
-Limites: 20 MB por arquivo, 500 arquivos por fonte, 400 páginas por PDF. O armazenamento padrão é de 50 MB por organização.
+**Tamanho.** Não há limite de tamanho por arquivo enviado. O navegador manda em partes, e um envio interrompido continua de onde parou em até 24 horas, escolhendo o mesmo arquivo. O preparo acontece em segundo plano: receber, passar pelo antivírus, ler, dividir em trechos e preparar a busca. A tela da fonte mostra cada etapa. O começo de um arquivo grande já responde no Chat enquanto o resto é preparado, com a indicação "Disponível em parte". Quem enviou recebe um aviso quando um preparo demorado termina ou falha.
+
+O que limita é o disco: o produto recusa um envio que não deixe folga para o banco. Uma organização com plano segue o armazenamento contratado.
+
+Limites atuais:
+
+- Na instalação padrão, o acesso dura 10 minutos e se renova sozinho só enquanto há arquivo sendo enviado, por até 24 horas desde a entrada. Se a renovação falhar, entre de novo e escolha o mesmo arquivo para continuar.
+- Página digitalizada sem texto não é lida. A tela informa quantas são.
+- O preparo da busca usa o processador e faz cerca de 2,6 trechos por segundo. Um livro longo leva horas para terminar.
+- Acima de 1,9 GB, o antivírus examina o arquivo em janelas e cada parte de um arquivo do Office em separado. O que ele não consegue examinar fica bloqueado. Em um PDF desse tamanho, uma ameaça em um objeto comprimido com mais de 64 MB, na divisa de duas janelas, pode não ser reconhecida.
+- Planilha com mais de 256 MB de textos distintos, ou feita para crescer demais ao abrir, é recusada.
+- Arquivo do GitHub vai até 100 MB. Cada fonte conectada lê até 500 arquivos.
+- Anexos de páginas da Wiki continuam com os limites da Wiki.
 
 ## Histórico, documentos substituídos e conflitos
 

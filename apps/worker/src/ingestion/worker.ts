@@ -1,5 +1,7 @@
 import { extract, type Attachment } from "./extract.js";
+import { advanceReading, sliceSegments, storedSlices } from "./readings.js";
 import {
+  recordStage,
   sql,
   unhomologatedLineage,
   type Dependencies,
@@ -22,7 +24,11 @@ type Publication = {
   content: string;
   blocks: Block[];
   from_source: boolean;
+  source_id: string | null;
+  remote_key: string | null;
+  sent_by: string | null;
 };
+type Chunk = ReturnType<typeof segments>[number];
 
 // A long document is prepared in parts of this duration. Each part is kept, so
 // other documents advance in between and a restart does not begin again.
@@ -34,19 +40,206 @@ const storeVectors = async (
   profile: string,
   vectors: Map<string, string>,
 ) => {
-  for (const [digest, vector] of vectors)
-    await sql`insert into km.ingest_vectors values(${tenant},${profile},${digest},${vector}::public.vector)
+  if (vectors.size)
+    await sql`insert into km.ingest_vectors
+      select ${tenant},${profile},v.digest,v.vector::public.vector
+      from unnest(${[...vectors.keys()]}::text[],${[...vectors.values()]}::text[]) v(digest,vector)
       on conflict do nothing`.execute(tx);
 };
+
+const storeChunks = (
+  tx: TenantTransaction,
+  tenant: string,
+  page: string,
+  profile: string,
+  chunks: Chunk[],
+  attachments: Set<string>,
+) =>
+  sql`insert into km.ingest_chunks(tenant_id,page_id,id,block_id,ordinal,start_offset,end_offset,heading,kind,content,digest,profile,attachment_id)
+    select ${tenant},${page},c.id,c.block,c.ordinal,c.first,c.last,array(select jsonb_array_elements_text(c.heading)),
+      c.kind,c.content,c.digest,${profile},c.attachment
+    from jsonb_to_recordset(${JSON.stringify(
+      chunks.map((chunk) => ({
+        id: chunk.id,
+        block: chunk.blockId,
+        ordinal: chunk.ordinal,
+        first: chunk.start,
+        last: chunk.end,
+        heading: chunk.heading,
+        kind: chunk.kind,
+        content: chunk.content,
+        digest: chunk.digest,
+        attachment: attachments.has(chunk.blockId) ? chunk.blockId : null,
+      })),
+    )}::jsonb) c(id text,block uuid,ordinal int,first int,last int,heading jsonb,kind text,content text,digest text,attachment uuid)`.execute(
+    tx,
+  );
+
+const eligible = async (
+  tx: TenantTransaction,
+  tenant: string,
+  page: string,
+  publication: string,
+) =>
+  (
+    await sql`
+    select 1 from km.editor_publications p
+    join km.wiki_pages w on (w.tenant_id,w.id)=(p.tenant_id,p.page_id)
+    join km.organizations o on o.tenant_id=p.tenant_id
+    where p.tenant_id=${tenant} and p.page_id=${page} and p.id=${publication}
+      and p.withdrawn_at is null and (p.expires_at is null or p.expires_at>clock_timestamp())
+      and w.deleted_batch is null and o.state='active'
+      and not ${unhomologatedLineage(tenant, page)}
+      and not exists(select from km.ingest_origin_denials d where (d.tenant_id,d.page_id)=(p.tenant_id,p.page_id))
+  `.execute(tx)
+  ).rows.length > 0;
+
+const nameOf = (publication: Publication, attachment: string) => ({
+  source: publication.source_id!,
+  key: publication.remote_key!,
+  attachment,
+});
+
+// Divides a file that was read in slices. Its excerpts answer by their words
+// at once, and each part prepared later also answers by meaning.
+async function divide(
+  tx: TenantTransaction,
+  tenant: string,
+  page: string,
+  current: Publication,
+  file: Attachment,
+  profile: string,
+) {
+  // The text is only missing for a file prepared before this process existed.
+  const reading = await advanceReading((run) => run(tx), tenant, {
+    page,
+    attachment: file.id,
+    filename: file.filename,
+  });
+  await sql`delete from km.ingest_generations where tenant_id=${tenant} and page_id=${page}`.execute(
+    tx,
+  );
+  await sql`insert into km.ingest_generations(tenant_id,page_id,publication_id,revision,profile)
+    values(${tenant},${page},${current.id},${current.revision},${profile})`.execute(
+    tx,
+  );
+  const only = new Set([file.id]);
+  let total = 0;
+  for await (const slice of storedSlices(tx, tenant, file.id)) {
+    const chunks = sliceSegments(current.title, file.filename, slice);
+    for (const chunk of chunks) chunk.ordinal = total++;
+    await storeChunks(tx, tenant, page, profile, chunks, only);
+  }
+  // Hold the wiki mutation lock only while revalidating and committing. It
+  // comes before any record tied to the document, in the order of an exclusion.
+  await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
+    tx,
+  );
+  const clean =
+    await sql`select from km.ingest_clean_files where page_id=${page}
+      and publication_id=${current.id} and id=${file.id}`.execute(tx);
+  if (!clean.rows.length || !(await eligible(tx, tenant, page, current.id))) {
+    await sql`delete from km.ingest_generations where tenant_id=${tenant} and page_id=${page}`.execute(
+      tx,
+    );
+    return false;
+  }
+  await recordVersion(
+    tx,
+    tenant,
+    page,
+    current.id,
+    [{ id: page, text: current.content }],
+    [],
+    reading.characters > 0,
+    [file.id],
+  );
+  await recordStage(tx, tenant, nameOf(current, file.id), {
+    name: "split",
+    done: total,
+    total,
+    unit: "excerpts",
+    finished: true,
+  });
+  await recordStage(tx, tenant, nameOf(current, file.id), {
+    name: "meaning",
+    done: 0,
+    total,
+    unit: "excerpts",
+  });
+  await sql`delete from km.ingest_readings where tenant_id=${tenant} and attachment_id=${file.id}`.execute(
+    tx,
+  );
+  return true;
+}
+
+// Prepares the search by meaning for some excerpts, from the first page on.
+// Returns false when there are parts left.
+async function understand(
+  tx: TenantTransaction,
+  tenant: string,
+  page: string,
+  current: Publication,
+  file: Attachment,
+) {
+  const embedding = await currentEmbedding(tx);
+  const { profile } = embedding;
+  const until = Date.now() + partMs;
+  const stage = (done: number, total: number, finished: boolean) =>
+    recordStage(tx, tenant, nameOf(current, file.id), {
+      name: "meaning",
+      done,
+      total,
+      unit: "excerpts",
+      finished,
+    });
+  for (;;) {
+    const pending = (
+      await sql<{ digest: string; content: string }>`select c.digest,c.content
+        from km.ingest_chunks c where c.tenant_id=${tenant} and c.page_id=${page}
+          and not exists(select from km.ingest_vectors v
+            where (v.tenant_id,v.profile,v.digest)=(c.tenant_id,${profile},c.digest))
+        order by c.ordinal limit 256`.execute(tx)
+    ).rows;
+    const vectors = new Map<string, string>();
+    for (const { digest, content } of pending) {
+      if (vectors.has(digest)) continue;
+      if (Date.now() > until) break;
+      vectors.set(
+        digest,
+        "[" + (await embedding.vector(content)).join(",") + "]",
+      );
+    }
+    await storeVectors(tx, tenant, profile, vectors);
+    const late = Date.now() > until;
+    if (pending.length && !late) continue;
+    const { done, total } = (
+      await sql<{
+        done: number;
+        total: number;
+      }>`select count(v.digest)::int done,count(*)::int total
+        from km.ingest_chunks c left join km.ingest_vectors v
+          on (v.tenant_id,v.profile,v.digest)=(c.tenant_id,${profile},c.digest)
+        where c.tenant_id=${tenant} and c.page_id=${page}`.execute(tx)
+    ).rows[0]!;
+    const finished = done === total;
+    await stage(done, total, finished);
+    if (!finished) return false;
+    return true;
+  }
+}
 
 // Returns false when there are parts left to prepare.
 async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
   const current = (
     await sql<Publication>`
-    select p.id,p.revision,v.title,v.content,v.blocks,w.source_id is not null from_source
+    select p.id,p.revision,v.title,v.content,v.blocks,w.source_id is not null from_source,
+      s.source_id,s.remote_key,s.sent_by
     from km.editor_publications p join km.editor_versions v using (tenant_id,page_id,revision)
     join km.wiki_pages w on (w.tenant_id,w.id)=(p.tenant_id,p.page_id)
     join km.organizations o on o.tenant_id=p.tenant_id
+    left join lateral (select f.source_id,f.remote_key,f.sent_by from km.ingest_objects f
+      where (f.tenant_id,f.page_id)=(p.tenant_id,p.page_id) and f.state='direct' limit 1) s on true
     where p.tenant_id=${tenant} and p.page_id=${job.page_id}
       and p.withdrawn_at is null and (p.expires_at is null or p.expires_at>clock_timestamp())
       and w.deleted_batch is null and o.state='active'
@@ -73,17 +266,24 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
     }>`select publication_id from km.ingest_generations
     where profile=${profile} and page_id=${job.page_id}`.execute(tx)
   ).rows[0];
-  if (job.kind !== "reprocess" && present?.publication_id === current.id)
-    return true;
-  const blocks = current.blocks.length
-    ? current.blocks
-    : [{ id: job.page_id, text: current.content }];
   const files = (
     await sql<Attachment>`select id,filename,content_type,bytes,digest from km.ingest_clean_files
     where page_id=${job.page_id} and publication_id=${current.id} order by id limit 50`.execute(
       tx,
     )
   ).rows;
+  const [sent] = files;
+  if (current.source_id && sent) {
+    if (present?.publication_id !== current.id)
+      if (!(await divide(tx, tenant, job.page_id, current, sent, profile)))
+        return true;
+    return understand(tx, tenant, job.page_id, current, sent);
+  }
+  if (job.kind !== "reprocess" && present?.publication_id === current.id)
+    return true;
+  const blocks = current.blocks.length
+    ? current.blocks
+    : [{ id: job.page_id, text: current.content }];
   const derived = [];
   const attachments = new Set<string>();
   const texts: Block[] = [];
@@ -125,19 +325,7 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
   await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
     tx,
   );
-  const eligible = (
-    await sql`
-    select 1 from km.editor_publications p
-    join km.wiki_pages w on (w.tenant_id,w.id)=(p.tenant_id,p.page_id)
-    join km.organizations o on o.tenant_id=p.tenant_id
-    where p.tenant_id=${tenant} and p.page_id=${job.page_id} and p.id=${current.id}
-      and p.withdrawn_at is null and (p.expires_at is null or p.expires_at>clock_timestamp())
-      and w.deleted_batch is null and o.state='active'
-      and not ${unhomologatedLineage(tenant, job.page_id)}
-      and not exists(select from km.ingest_origin_denials d where (d.tenant_id,d.page_id)=(p.tenant_id,p.page_id))
-  `.execute(tx)
-  ).rows.length;
-  if (!eligible) return true;
+  if (!(await eligible(tx, tenant, job.page_id, current.id))) return true;
   const surviving = (
     await sql<{ id: string }>`select id from km.ingest_clean_files
     where page_id=${job.page_id} and publication_id=${current.id} order by id limit 50`.execute(
@@ -157,19 +345,37 @@ async function synchronize(tx: TenantTransaction, tenant: string, job: Job) {
     values(${tenant},${job.page_id},${current.id},${current.revision},${profile})`.execute(
     tx,
   );
-  for (const [ordinal, chunk] of chunks.entries()) {
-    await sql`insert into km.ingest_chunks values(${tenant},${job.page_id},${chunk.id},${chunk.blockId},${ordinal},
-      ${chunk.start},${chunk.end},${chunk.heading}::text[],${chunk.kind},${chunk.content},${chunk.digest},${profile},
-      ${attachments.has(chunk.blockId) ? chunk.blockId : null})`.execute(tx);
-  }
+  await storeChunks(
+    tx,
+    tenant,
+    job.page_id,
+    profile,
+    chunks.map((chunk, ordinal) => ({ ...chunk, ordinal })),
+    attachments,
+  );
   await recordVersion(tx, tenant, job.page_id, current.id, blocks, texts);
   return true;
 }
+
+// Tells who sent a file that took long. A quick one is ready before the person
+// leaves the page.
+const announceReady = (tx: TenantTransaction, tenant: string, page: string) =>
+  sql`select km.record_channel_notice(o.tenant_id,o.sent_by,'file-ready:'||p.attachment_id,'sync',false,o.page_id)
+    from km.ingest_objects o join km.ingest_progress p on (p.tenant_id,p.source_id,p.remote_key)=(o.tenant_id,o.source_id,o.remote_key)
+    where o.tenant_id=${tenant} and o.page_id=${page} and o.sent_by is not null and o.status='ready'
+    group by o.tenant_id,o.sent_by,o.page_id,p.attachment_id
+    having bool_and(p.finished_at is not null) and bool_or(p.stage='meaning')
+      and min(p.started_at)<clock_timestamp()-interval '2 minutes'`.execute(tx);
+
+const swept = new Map<string, number>();
+const advanced = new Map<string, number>();
+const recorded = new Map<string, number>();
 
 // Returns whether a document was processed, so the caller can go on.
 async function runTenant(dependencies: Dependencies, tenant: string) {
   let attempted: Job | undefined;
   let earlier = false;
+  let waiting = false;
   try {
     await dependencies.inTenant(tenant, async (tx) => {
       const lock = (
@@ -187,13 +393,21 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
           tx,
         );
       if (!active.rows.length) return;
-      const job = (
-        await sql<Job>`select id,page_id,publication_id,kind from km.ingest_jobs
-        where status='queued' and next_at<=now() order by (kind='withdrawn') desc,next_at,id limit 1`.execute(
-          tx,
-        )
-      ).rows[0];
-      if (job) {
+      const job =
+        // What was just published does not wait for a whole base being prepared
+        // again, nor for the rest of a long file.
+        (
+          await sql<Job>`select id,page_id,publication_id,kind from km.ingest_jobs
+        where status='queued' and next_at<=now() order by (kind='withdrawn') desc,
+          (kind='reprocess' or last_error is not distinct from 'in_parts'),next_at,id limit 1`.execute(
+            tx,
+          )
+        ).rows[0];
+      // The history of versions takes turns with a base being prepared again.
+      const history =
+        job?.kind === "reprocess" &&
+        Date.now() - (recorded.get(tenant) ?? 0) > 5000;
+      if (job && !history) {
         attempted = job;
         if (await synchronize(tx, tenant, job))
           await sql`update km.ingest_jobs set status='done',finished_at=now(),attempts=attempts+1,last_error=null where id=${job.id}`.execute(
@@ -205,13 +419,22 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
             tx,
           );
       } else {
+        waiting = history;
         const until = Date.now() + 3000;
         while (Date.now() < until && (await recordEarlier(tx, tenant)))
           earlier = true;
+        recorded.set(tenant, Date.now());
       }
     });
     // Runs apart, because a large index takes time to clean and publishing
     // holds the lock that people need to edit documents.
+    // The person comes before the wiki, in the order of every request.
+    if (attempted) {
+      const { page_id } = attempted;
+      await dependencies.inTenant(tenant, (tx) =>
+        announceReady(tx, tenant, page_id),
+      );
+    }
     await dependencies.inTenant(tenant, async (tx) => {
       const lock = (
         await sql<{
@@ -229,13 +452,27 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         (select 1 from km.ingest_eligible e where (e.tenant_id,e.page_id)=(g.tenant_id,g.page_id))`.execute(
         tx,
       );
-      await sql`delete from km.ingest_chunks c using km.ingest_generations g
-        where (c.tenant_id,c.page_id)=(g.tenant_id,g.page_id) and c.attachment_id is not null
-        and not exists(select 1 from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
-          =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id))`.execute(
+      // Starts from the files, which are few, and not from their excerpts.
+      await sql`delete from km.ingest_chunks c using (
+          select g.tenant_id,g.page_id,p.attachment_id from km.ingest_generations g
+          join km.ingest_publication_files p using(tenant_id,page_id,publication_id)
+          where not exists(select 1 from km.ingest_clean_files f where (f.tenant_id,f.page_id,f.publication_id,f.id)
+            =(p.tenant_id,p.page_id,p.publication_id,p.attachment_id))) gone
+        where (c.tenant_id,c.page_id,c.attachment_id)=(gone.tenant_id,gone.page_id,gone.attachment_id)`.execute(
         tx,
       );
-      await advanceProfile(tx, tenant);
+      // Preparing a new index takes a while in each round. Documents waiting go
+      // first, but do not stop it.
+      const idle = !attempted && !waiting;
+      if (idle || Date.now() - (advanced.get(tenant) ?? 0) > 30000) {
+        await advanceProfile(tx, tenant);
+        advanced.set(tenant, Date.now());
+      }
+      // Comparing every vector is slow in a large index, so it is not done in
+      // each round without work or while a base is prepared again.
+      const again = !attempted || attempted.kind === "reprocess";
+      if (again && Date.now() - (swept.get(tenant) ?? 0) < 30000) return;
+      swept.set(tenant, Date.now());
       // Parts of a document still being prepared are not leftovers.
       await sql`delete from km.ingest_vectors v where not exists
         (select from km.ingest_jobs j where j.tenant_id=v.tenant_id and j.status='queued'
@@ -261,7 +498,7 @@ async function runTenant(dependencies: Dependencies, tenant: string) {
         where id=${job.id} and status='queued'`.execute(tx);
     });
   }
-  return attempted !== undefined || earlier;
+  return attempted !== undefined || earlier || waiting;
 }
 
 export function runIngestion(dependencies: Dependencies) {

@@ -1,4 +1,4 @@
-import { sourceFileType, maxSourceFile } from "@km/foundation";
+import { sourceFileType } from "@km/foundation";
 
 export type Connected = {
   target: string;
@@ -25,10 +25,12 @@ export type Listing = {
   files: RemoteFile[] | null;
   skipped: number;
 };
+export type Content = AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
 export type Provider = {
   separateRead?: boolean;
   list(source: Connected): Promise<Listing>;
-  read(source: Connected, file: RemoteFile): Promise<Buffer>;
+  // The content comes in parts, because a file may not fit in memory.
+  read(source: Connected, file: RemoteFile): Promise<Content>;
 };
 
 export const maxFiles = 500;
@@ -46,6 +48,8 @@ export class SourceProblem extends Error {
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const idle = 60000;
+
 // Requests leave only through the gateway, which knows the fixed addresses.
 export function gateway(request: Fetch = fetch) {
   return async (
@@ -54,20 +58,50 @@ export function gateway(request: Fetch = fetch) {
       method?: string;
       headers?: Record<string, string>;
       body?: string;
+      // A file may take long. Only a pause without data ends the reading.
+      long?: boolean;
     } = {},
   ) => {
     const base = process.env.KM_SOURCE_GATEWAY;
     if (!base) throw new SourceProblem("unavailable");
+    const { long, ...options } = init;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), idle);
     try {
       return await request(base + path, {
-        ...init,
+        ...options,
         redirect: "error",
-        signal: AbortSignal.timeout(60000),
+        signal: long ? controller.signal : AbortSignal.timeout(idle),
       });
     } catch {
       throw new SourceProblem("unavailable");
+    } finally {
+      clearTimeout(timer);
     }
   };
+}
+
+export async function* content(response: Response): AsyncGenerator<Uint8Array> {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Origin paused")), idle);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (done) return;
+      yield value as Uint8Array;
+    }
+  } catch {
+    throw new SourceProblem("unavailable");
+  } finally {
+    // Also ends the request when only the beginning was needed.
+    void reader.cancel().catch(() => {});
+  }
 }
 
 export async function body(response: Response, limit: number) {
@@ -107,7 +141,6 @@ export function wanted(key: string, size: number, folder: string | null) {
   return (
     key.length <= 400 &&
     size > 0 &&
-    size <= maxSourceFile &&
     (!folder || key.startsWith(folder + "/")) &&
     !!sourceFileType(key) &&
     !segments.some(

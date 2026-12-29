@@ -26,11 +26,13 @@ export async function backfill(
       =(c.tenant_id,c.page_id,g.publication_id,c.attachment_id)))
     and not exists(select from km.ingest_vectors v
       where (v.tenant_id,v.profile,v.digest)=(c.tenant_id,${embedding.profile},c.digest))
-    order by c.digest limit 4
+    order by c.digest limit 64
   `.execute(tx)
     ).rows;
   const vectors = [];
+  const until = Date.now() + 10000;
   for (const entry of pending) {
+    if (vectors.length >= 4 && Date.now() > until) break;
     const vector =
       "[" + (await embedding.vector(entry.content)).join(",") + "]";
     vectors.push({ digest: entry.digest, vector });

@@ -9,6 +9,12 @@ type Ask = {
 
 // The session may renew while the person looks for the code.
 let session = "";
+const signedOut = new Set<() => void>();
+
+export const sessionToken = () => session;
+export const whenSignedOut = (listener: () => void) => {
+  signedOut.add(listener);
+};
 let ask: ((value: Ask) => void) | undefined;
 // Requests refused at the same moment share one question.
 let asking: Promise<boolean> | undefined;
@@ -74,6 +80,8 @@ export function StepUp({
     };
     return () => {
       ask = undefined;
+      session = "";
+      for (const listener of signedOut) listener();
     };
   }, []);
   if (!pending) return null;

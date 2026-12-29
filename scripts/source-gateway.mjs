@@ -61,6 +61,14 @@ const returned = [
 ];
 const maxResponse = 32 * 1024 * 1024;
 
+const pause = 55000;
+
+// Content of a file, which may have any size. The other answers are lists.
+const isContent = (url) =>
+  /^\/github(-raw\/|\/repos\/[^/]+\/[^/]+\/git\/blobs\/)/.test(url) ||
+  /^\/drive\/.+\/export\?/.test(url) ||
+  /^\/(gcs|drive)\/.+[?&]alt=media(&|$)/.test(url);
+
 // Resolves a request to one fixed address, or to nothing.
 export function destination(method, url, table = routes) {
   let parsed;
@@ -97,6 +105,14 @@ export function gateway(table = routes, request = fetch) {
     if (!target) return refuse(404);
     const controller = new AbortController();
     outgoing.once("close", () => controller.abort());
+    const file = isContent(incoming.url);
+    // A list has a total time. A file only ends when no data moves.
+    let timer = setTimeout(() => controller.abort(), pause);
+    const moved = () => {
+      if (!file) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), pause);
+    };
     try {
       const chunks = [];
       let received = 0;
@@ -119,10 +135,7 @@ export function gateway(table = routes, request = fetch) {
         ...(incoming.method === "POST" ? { body: Buffer.concat(chunks) } : {}),
         // A redirect is reported and never followed.
         redirect: "manual",
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(55000),
-        ]),
+        signal: controller.signal,
       });
       const forwarded = { "Cache-Control": "no-store" };
       for (const header of returned) {
@@ -132,19 +145,23 @@ export function gateway(table = routes, request = fetch) {
       outgoing.writeHead(upstream.status, forwarded);
       let size = 0;
       for await (const chunk of upstream.body ?? []) {
+        moved();
         size += chunk.length;
         // Ending abruptly tells the reader that the content is incomplete.
-        if (size > maxResponse) return void outgoing.destroy();
+        if (!file && size > maxResponse) return void outgoing.destroy();
         if (!outgoing.write(chunk))
           await new Promise((resolve) => {
             outgoing.once("drain", resolve);
             outgoing.once("close", resolve);
           });
+        moved();
       }
       outgoing.end();
     } catch {
       if (outgoing.headersSent) outgoing.destroy();
       else refuse(502);
+    } finally {
+      clearTimeout(timer);
     }
   });
 }

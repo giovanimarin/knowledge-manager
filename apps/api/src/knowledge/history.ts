@@ -71,6 +71,9 @@ export async function versions(store: EditorStore, pages: string[]) {
   return rows;
 }
 
+// Comparing very long texts would hold the service for everyone else.
+const comparable = 2000000;
+
 // Text of the versions. A file that was removed or blocked is left out, and a
 // version not recorded yet, or that could not be read, has no entry.
 export async function texts(store: EditorStore, publications: string[]) {
@@ -89,9 +92,8 @@ export async function texts(store: EditorStore, publications: string[]) {
               where (f.tenant_id,f.page_id,f.id)=(t.tenant_id,t.page_id,t.attachment_id) and p.withdrawn_at is null))))
       ),'[]'::jsonb) parts
     from km.knowledge_versions k
-    where k.tenant_id=${store.tenant} and k.publication_id=any(${publications}::uuid[]) and k.readable`.execute(
-    store.tx,
-  );
+    where k.tenant_id=${store.tenant} and k.publication_id=any(${publications}::uuid[]) and k.readable
+      and k.characters<=${comparable}`.execute(store.tx);
   return new Map(rows.map(({ id, parts }) => [id, parts]));
 }
 

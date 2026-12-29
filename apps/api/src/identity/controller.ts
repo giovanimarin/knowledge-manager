@@ -48,6 +48,10 @@ import { audit, changeEpoch, Sessions } from "./sessions.js";
 import { Wiki } from "../wiki/wiki.js";
 import { Management } from "./management.js";
 
+// These receive the bytes of a file, and not a structured request.
+const isFile = (key: string) =>
+  /^POST \/v1\/sources\/(?:files|uploads\/[^/]+\/parts)$/.test(key);
+
 @Controller("v1")
 export class IdentityController {
   private readonly management: Management;
@@ -245,7 +249,7 @@ export class IdentityController {
         raw !== undefined &&
         pathname.startsWith("/v1/editor/"))
         ? // A file arrives as it is, and only its own route receives it.
-          key === "POST /v1/sources/files"
+          isFile(key)
           ? {}
           : input(raw)
         : {};
@@ -458,7 +462,7 @@ export class IdentityController {
             return holder.sources.dispatch(
               req.method ?? "",
               pathname,
-              key === "POST /v1/sources/files" ? raw : body,
+              isFile(key) ? raw : body,
               new URL(req.url ?? "/", "http://localhost").searchParams,
             );
           },

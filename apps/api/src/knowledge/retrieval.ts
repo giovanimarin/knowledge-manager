@@ -45,6 +45,9 @@ const columns = sql`c.id,c.page_id,g.publication_id,g.revision,c.block_id,c.ordi
 const notReplaced = sql`not exists(select from km.knowledge_marks m
   where (m.tenant_id,m.page_id)=(g.tenant_id,g.page_id) and m.state='replaced')`;
 
+// Excerpts chosen by the short form of their vectors for the exact comparison.
+const shortlist = 600;
+
 type SearchMode = "hybrid" | "lexical" | "semantic";
 
 class Retrieval {
@@ -142,30 +145,45 @@ class Retrieval {
     if (!epoch) return [];
     const authorized = await this.readable(pages);
     if (!authorized.length) return [];
+    const allowed = sql`g.tenant_id=${this.store.tenant} and c.page_id=any(${authorized}::uuid[])
+      and g.profile=${embedding.profile} and c.profile=g.profile and ${clean} and ${this.validEpoch(epoch)}`;
+
+    // The short form loses too much of a small vector, which is quick anyway.
+    const closeness =
+      (vector?.split(",").length ?? 0) < 256
+        ? sql`v.embedding <=> ${vector}::public.vector`
+        : sql`v.bits::bit varying operator(public.<~>) public.binary_quantize(${vector}::public.vector)`;
 
     return (
-      await sql<Evidence>`
-      with candidates as materialized (
-        select ${columns}, ${relevance(question)} lexical,
-          coalesce(1 - (v.embedding <=> ${vector}::public.vector),0) similarity
-        ${chunks}
+      // Only identifiers are ranked. The text of a large base is not loaded.
+      (
+        await sql<Evidence>`
+      with lexical as (
+        select page_id,id,row_number() over(order by score desc,page_id,id)::int lexical_rank from (
+          select c.page_id,c.id,${relevance(question)} score ${chunks}
+          where ${mode !== "semantic"} and c.words @@ plainto_tsquery('simple',${question}) and ${allowed}
+          order by score desc,c.page_id,c.id limit 30) l where score>0
+      ), near as materialized (
+        select c.page_id,c.id,c.digest ${chunks}
         join km.ingest_vectors v on (c.tenant_id,c.profile,c.digest)=(v.tenant_id,v.profile,v.digest)
-        where g.tenant_id=${this.store.tenant} and c.page_id=any(${authorized}::uuid[])
-          and g.profile=${embedding.profile} and c.profile=g.profile and ${clean} and ${this.validEpoch(epoch)}
-      ), lexical as (
-        select page_id,id,row_number() over(order by lexical desc,page_id,id)::int lexical_rank
-        from candidates where ${mode !== "semantic"} and lexical>0 order by lexical desc,page_id,id limit 30
+        where ${mode !== "lexical"} and ${allowed} order by ${closeness},c.page_id,c.id limit ${shortlist}
       ), semantic as (
-        select page_id,id,row_number() over(order by similarity desc,page_id,id)::int vector_rank
-        from candidates where ${mode !== "lexical"} and similarity>=0.32 order by similarity desc,page_id,id limit 30
+        select page_id,id,similarity,row_number() over(order by similarity desc,page_id,id)::int vector_rank from (
+          select n.page_id,n.id,1 - (v.embedding <=> ${vector}::public.vector) similarity from near n
+          join km.ingest_vectors v on (v.tenant_id,v.profile,v.digest)=(${this.store.tenant}::uuid,${embedding.profile},n.digest)
+          order by similarity desc nulls last,n.page_id,n.id limit 30) s where similarity>=0.32
       )
-      select c.*,l.lexical_rank,v.vector_rank from candidates c
-      left join lexical l using(page_id,id) left join semantic v using(page_id,id)
-      where l.lexical_rank is not null or v.vector_rank is not null
-      order by least(l.lexical_rank,v.vector_rank),c.page_id,c.id`.execute(
-        this.store.tx,
-      )
-    ).rows;
+      select ${columns},r.lexical_rank,r.vector_rank,coalesce(r.similarity,0) similarity
+      from (select page_id,id,lexical_rank,vector_rank,similarity from lexical l
+        full join semantic s using(page_id,id)) r
+      join km.ingest_chunks c on (c.tenant_id,c.page_id,c.id)=(${this.store.tenant}::uuid,r.page_id,r.id)
+      join km.ingest_eligible g on (g.tenant_id,g.page_id)=(c.tenant_id,c.page_id)
+      join km.editor_publications p on (p.tenant_id,p.page_id,p.id)=(g.tenant_id,g.page_id,g.publication_id)
+      order by least(r.lexical_rank,r.vector_rank),c.page_id,c.id`.execute(
+          this.store.tx,
+        )
+      ).rows
+    );
   }
 
   async expand(

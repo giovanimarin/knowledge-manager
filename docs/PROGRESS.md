@@ -1092,3 +1092,49 @@ Pedido do proprietário: mostrar o que poderá ser configurado, sem permitir o u
 - O formulário de cadastro de WhatsApp e Teams saiu da tela, porque guardava uma credencial sem uso possível. A API continua igual.
 - A tela só informa. Quem recusa o que não está liberado continua sendo o servidor.
 - Evidência: `tests/fr-v2.spec.ts` confere no CI que os botões estão desabilitados. `tests/sources.spec.ts` passou no `km-dev`.
+
+## Arquivos de qualquer tamanho (28/12/2026)
+
+Pedido do proprietário: aceitar arquivo de qualquer tamanho, quebrar em segundo plano e mostrar o que foi feito e se já está na base. Também entrou o Google Chat, desabilitado, em Integrações.
+
+**Decisões**
+
+- O navegador envia em partes de 4 MB (`/v1/sources/uploads`). Cada parte confere de novo o dono e a permissão. O conteúdo só ganha identidade depois de lido por inteiro, então as restrições por conteúdo são reaplicadas nesse momento, antes de publicar.
+- O worker lê o PDF em blocos de 50 páginas e guarda cada bloco. Uma queda não recomeça a leitura. O prazo para outro processo assumir é de 90 s.
+- Os trechos respondem pelas palavras assim que o arquivo é dividido. A busca por sentido entra aos poucos, do começo para o fim.
+- A migração 51 guarda uma forma curta de cada vetor. Ela escolhe 600 candidatos, e só eles são comparados por inteiro. As permissões continuam aplicadas antes da escolha.
+- O PDF é lido do disco em pedaços de 32 KB. Com 256 KB, a abertura carregava um pedaço por página e a memória passava de 1,9 GB.
+- Cada parte baixada do original fica na auditoria, porque qualquer parte revela conteúdo.
+
+**Evidência**
+
+- `scripts/large-files-integration.mjs`, também no CI: ordem das partes, outra organização, permissão retirada no meio, ameaça, disco cheio, restrição que segue o conteúdo, troca durante o preparo e exclusão.
+- `tests/large-files.spec.ts` no `km-dev`: envio retomado, etapas na tela, original idêntico, capturas claro e escuro em 1440 e 390.
+- PDF de 1.069 MB e 2.000 páginas: 23 s de envio, 102 s de antivírus e 417 s de leitura, incluindo uma reinicialização do worker no meio e cerca de 5 min da espera antiga. Um arquivo pequeno enviado junto ficou pronto em 13 s.
+- Leitura isolada de um PDF de 560 MB e 1.000 páginas: pico de memória de 885 MB antes e 255 MB depois dos pedaços menores.
+- Forma curta dos vetores: 99,8% dos mesmos 30 trechos mais próximos em 40 consultas; no pior caso, 28 de 30.
+- O `revisor-isolamento` não achou vazamento entre organizações e apontou cinco falhas, todas corrigidas: restrição perdida ao excluir um envio ainda não lido, download sem registro, fila do navegador após troca de pessoa, andamento preso ao trocar o arquivo e ordem de travas na exclusão.
+
+**Limites conhecidos**
+
+- Com cerca de 20 mil trechos em uma organização, a pesquisa ainda leva perto de 2 s no `km-dev`. O vetor da pergunta é calculado no processador.
+- O preparo faz cerca de 2,6 trechos por segundo. Usar a placa dobraria o ritmo, mas ela é dividida com o modelo que responde.
+- O acesso se renova só enquanto há envio (veja abaixo). Se a resposta da renovação se perder na rede, o servidor encerra a sessão por segurança, e é preciso entrar de novo e escolher o mesmo arquivo.
+- Os demais limites estão no README.
+
+**Corrigido depois da revisão de segurança do commit**
+
+- Uma janela de PDF sem cabeçalho escondia o que estava comprimido. Cada janela agora começa como PDF. Comprovado com o ClamAV real e janelas de 4 MB. As partes de um Office acima de 1,9 GB são examinadas uma a uma (`apps/worker/src/sources/package.ts`).
+- O exame tem teto de 15 minutos, e o texto produzido por uma planilha tem limite.
+- O espaço em disco é conferido de novo a cada parte, porque outra organização pode tê-lo ocupado.
+- Um documento recém-publicado passa na frente do repreparo de uma base inteira. Antes, a troca de índice ocupava 10 s entre um documento e outro.
+
+**Não validado:** documentos reais, arquivo acima de 1,1 GB de ponta a ponta, muitas pessoas enviando ao mesmo tempo e Google Drive com arquivo grande.
+
+**Acesso renovado durante o envio (29/12/2026)**
+
+- Decidido pelo proprietário: renovar sozinho enquanto há arquivo sendo enviado. A renovação ocorre dois minutos antes do fim, em `apps/web/src/identity.tsx`, com a chave só na memória da página. Sem envio, o acesso termina em 10 minutos, como antes.
+- Um acesso já vencido não volta por se escolher um arquivo. Um envio já em andamento pode retomá-lo depois de uma queda de rede ou suspensão da máquina, dentro dos prazos do servidor. O servidor mantém os prazos: 30 minutos sem uso e 24 horas desde a entrada. A confirmação pelo autenticador não é estendida.
+- `tests/large-files.spec.ts` no `km-dev`: nenhuma renovação antes nem depois do envio, várias durante, e o acesso final continua válido. O teste encurta o prazo na tela; a renovação no servidor é real.
+- **Não validado:** um envio real de mais de 10 minutos.
+- O `revisor-isolamento` não achou vazamento nem mistura entre organizações. Corrigido: ativar o autenticador esticava o prazo contado pela tela.

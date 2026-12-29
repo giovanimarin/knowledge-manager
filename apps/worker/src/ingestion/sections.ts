@@ -30,36 +30,45 @@ export function joinParts(parts: Part[], separator = "\n") {
   return { text, marks };
 }
 
-export function markdownParts(source: string): Part[] {
-  const parts: Part[] = [];
+// Keeps the open section between two stretches of the same document.
+export function markdownReader() {
   const path: string[] = [];
-  let lines: string[] = [];
   let fence = "";
-  const flush = () => {
-    if (lines.length)
-      parts.push({
-        text: lines.join("\n"),
-        ...(path.some(Boolean)
-          ? { label: path.filter(Boolean), section: true }
-          : {}),
-      });
-    lines = [];
-  };
-  for (const line of normalize(source).split("\n")) {
-    const marker = /^\s{0,3}(```|~~~)/.exec(line)?.[1];
-    if (marker && (!fence || fence === marker)) fence = fence ? "" : marker;
-    const heading = fence ? null : /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
-    if (heading) {
-      flush();
-      path.length = heading[1]!.length - 1;
-      for (let i = 0; i < path.length; i++) path[i] ??= "";
-      path.push(heading[2]!.replace(/[*_`]/g, "").slice(0, 160));
+  return (source: string): Part[] => {
+    const parts: Part[] = [];
+    let lines: string[] = [];
+    let started = false;
+    const flush = () => {
+      if (lines.length)
+        parts.push({
+          text: lines.join("\n"),
+          ...(path.some(Boolean)
+            ? {
+                label: path.filter(Boolean),
+                ...(started ? { section: true } : {}),
+              }
+            : {}),
+        });
+      lines = [];
+    };
+    for (const line of normalize(source).split("\n")) {
+      const marker = /^\s{0,3}(```|~~~)/.exec(line)?.[1];
+      if (marker && (!fence || fence === marker)) fence = fence ? "" : marker;
+      const heading = fence ? null : /^(#{1,3})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (heading) {
+        flush();
+        started = true;
+        path.length = heading[1]!.length - 1;
+        for (let i = 0; i < path.length; i++) path[i] ??= "";
+        path.push(heading[2]!.replace(/[*_`]/g, "").slice(0, 160));
+      }
+      lines.push(line);
     }
-    lines.push(line);
-  }
-  flush();
-  return parts;
+    flush();
+    return parts;
+  };
 }
+export const markdownParts = (source: string) => markdownReader()(source);
 
 const cue =
   /^\s*((?:\d{1,3}:)?\d{2}:\d{2})[.,]\d{3}\s+-->\s+(?:\d{1,3}:)?\d{2}:\d{2}[.,]\d{3}/;

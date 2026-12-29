@@ -1,24 +1,33 @@
 import { randomUUID } from "node:crypto";
 import {
   directProviders,
-  fileDigest,
   finalizeDocument,
+  identifyDocument,
   mayStillPublish,
+  objectPath,
   purgeDocuments,
-  putObject,
-  readObject,
+  putStream,
+  readPart,
+  recordStage,
   rejectDocument,
   removeObject,
-  scanAttachment,
+  scanFile,
+  scanWindow,
   sourceCredential,
   sourceFileProblem,
   sourceFileType,
   sql,
   stageDocument,
+  storageFull,
+  unidentified,
   unseal,
   type Dependencies,
+  type Stage,
+  type TenantTransaction,
 } from "@km/foundation";
-import { extract, ExtractError } from "../ingestion/extract.js";
+import { scanPackage } from "./package.js";
+import { ExtractError } from "../ingestion/read.js";
+import { advanceReading, extensionOf } from "../ingestion/readings.js";
 import { drive } from "./drive.js";
 import { gcs } from "./gcs.js";
 import { github } from "./github.js";
@@ -27,6 +36,30 @@ import { SourceProblem, type Connected, type Provider } from "./provider.js";
 const minute = 60000;
 const interval = 15 * minute;
 const maxAttempts = 5;
+// How long one file is read before the next one has its turn.
+const turn = 20000;
+const loops = 3;
+// Renewed while the work goes on, so a file does not wait long after a crash.
+const lease = sql`interval '90 seconds'`;
+
+// Another version took the place of the file being prepared.
+class Superseded extends Error {}
+// The service is closing. The file continues when it returns.
+class Interrupted extends Error {}
+type Tracker = {
+  gone: boolean;
+  name(attachment: string): void;
+  at(stage: Stage): void;
+  close(stage: Stage): Promise<void>;
+  stop(): Promise<void>;
+};
+
+// The key may be only a code. The title always ends with the file name.
+const filenameOf = (work: Work) =>
+  (work.provider === "drive" ? work.title : work.remote_key)
+    .split("/")
+    .at(-1)!
+    .slice(-180);
 
 type Source = Connected & {
   id: string;
@@ -94,6 +127,8 @@ async function opened<T extends Source>(tenant: string, source: T) {
 }
 
 export class SourceWorker {
+  stopping = false;
+
   constructor(
     private readonly dependencies: Dependencies,
     private readonly connected = providers,
@@ -104,7 +139,7 @@ export class SourceWorker {
       tenant,
       async (tx) =>
         (
-          await sql<Work>`update km.ingest_objects o set next_at=now()+interval '5 minutes',attempts=o.attempts+1
+          await sql<Work>`update km.ingest_objects o set next_at=now()+${lease},attempts=o.attempts+1
             from km.ingest_sources s where (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
             and (o.tenant_id,o.source_id,o.remote_key)=(
               select w.tenant_id,w.source_id,w.remote_key from km.ingest_objects w
@@ -205,106 +240,284 @@ export class SourceWorker {
     if (!allowed) throw new SourceProblem("owner_access", false, 5 * minute);
   }
 
-  private async document(tenant: string, work: Work) {
-    if (work.provider !== "upload") await this.requireOwner(tenant, work);
-    const key = work.remote_key;
-    // The key may be only a code. The title always ends with the file name.
-    const filename = (work.provider === "drive" ? work.title : key)
-      .split("/")
-      .at(-1)!
-      .slice(-180);
-    let attachment = work.pending_attachment;
-    let bytes: Buffer;
-    if (attachment) bytes = await readObject(tenant, attachment);
-    else {
-      const provider = this.connected[work.provider];
-      if (!provider) throw new Error("Unknown provider");
-      bytes = await provider.read(await opened(tenant, work), {
-        key,
-        version: work.pending_version,
-        url: work.url,
+  // Work that may take long keeps its claim, tells how far it is and notices
+  // when the file was replaced or erased meanwhile.
+  private track(tenant: string, work: Work) {
+    const file = {
+      source: work.id,
+      key: work.remote_key,
+      attachment: work.pending_attachment ?? "",
+    };
+    let stage: Stage | null = null;
+    let running: Promise<void> | undefined;
+    let changed = false;
+    let renewed = Date.now();
+    const tracker = {
+      gone: false,
+      name(attachment: string) {
+        file.attachment = attachment;
+      },
+      at(next: Stage) {
+        stage = next;
+        changed = true;
+      },
+      // Records the end of a stage at once.
+      close: async (last: Stage) => {
+        stage = null;
+        changed = false;
+        await running;
+        await this.dependencies.inTenant(tenant, (tx) =>
+          recordStage(tx, tenant, file, { ...last, finished: true }),
+        );
+      },
+      stop: async () => {
+        clearInterval(timer);
+        await running;
+      },
+    };
+    const beat = async () => {
+      const current = changed ? stage : null;
+      changed = false;
+      if (!current && Date.now() - renewed < 30000) return;
+      renewed = Date.now();
+      const held = await this.dependencies.inTenant(tenant, async (tx) => {
+        const { rows } =
+          await sql`update km.ingest_objects set next_at=now()+${lease}
+            where tenant_id=${tenant} and source_id=${work.id} and remote_key=${work.remote_key} and status='processing'
+              and (pending_attachment=${file.attachment} or (pending_attachment is null and pending_version=${work.pending_version}))
+            returning 1`.execute(tx);
+        if (rows.length && current)
+          await recordStage(tx, tenant, file, current);
+        return rows.length > 0;
       });
-      attachment = randomUUID();
-      const stored = attachment;
-      await putObject(tenant, stored, bytes);
-      const stale = await this.dependencies
-        .inTenant(tenant, async (tx) => {
-          await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
-            tx,
-          );
-          const current =
-            await sql`select from km.ingest_objects o join km.ingest_sources s
+      if (!held) tracker.gone = true;
+    };
+    const timer = setInterval(() => {
+      running ??= beat()
+        // The next beat tries again.
+        .catch(() => {})
+        .finally(() => {
+          running = undefined;
+        });
+    }, 2000);
+    return tracker;
+  }
+
+  // Brings the file from a connected origin. Returns false when it is no longer
+  // the wanted version.
+  private async receive(tenant: string, work: Work, tracker: Tracker) {
+    const provider = this.connected[work.provider];
+    if (!provider) throw new Error("Unknown provider");
+    const key = work.remote_key;
+    const content = await provider.read(await opened(tenant, work), {
+      key,
+      version: work.pending_version,
+      url: work.url,
+    });
+    const stored = randomUUID();
+    tracker.name(stored);
+    const room = async (size: number, whole: boolean) => {
+      if (
+        await this.dependencies.inTenant(tenant, (tx) =>
+          storageFull(tx, tenant, size, whole),
+        )
+      )
+        throw new SourceProblem("storage_full");
+    };
+    let checked = 0;
+    const { size, sha256 } = await putStream(
+      tenant,
+      stored,
+      content,
+      async (received) => {
+        tracker.at({
+          name: "receive",
+          done: received,
+          total: null,
+          unit: "bytes",
+        });
+        if (tracker.gone) throw new Superseded();
+        if (received - checked < 64 * 1024 * 1024) return;
+        checked = received;
+        await room(received, true);
+      },
+    );
+    const stale = await this.dependencies
+      .inTenant(tenant, async (tx) => {
+        await sql`select pg_advisory_xact_lock(71189004,hashtext(${tenant}))`.execute(
+          tx,
+        );
+        const current =
+          await sql`select from km.ingest_objects o join km.ingest_sources s
               on (s.tenant_id,s.id)=(o.tenant_id,o.source_id)
               where o.tenant_id=${tenant} and o.source_id=${work.id} and o.remote_key=${key}
                 and o.pending_version=${work.pending_version} and o.pending_attachment is null
                 and s.credential_version=${work.credential_version} and s.access_state='ok'
                 and ${running(tenant)} for update of o,s`.execute(tx);
-          if (!current.rows.length) return null;
-          const loaded = (
-            await sql<{ full: boolean }>`select
-              coalesce((select sum(coalesce(object_size,octet_length(bytes))) from km.wiki_attachments
-                where tenant_id=${tenant}),0)+${bytes.length} >
-              coalesce((select storage_bytes from km.tenant_entitlements where tenant_id=${tenant}),52428800) as full`.execute(
-              tx,
-            )
-          ).rows[0];
-          if (loaded?.full) throw new SourceProblem("storage_full");
-          const { stale: old } = await stageDocument(tx, tenant, work, {
-            key,
-            title: work.title,
-            filename,
-            contentType: sourceFileType(key) ?? "application/octet-stream",
-            version: work.pending_version,
-            url: work.url,
-            attachment: stored,
-            size: bytes.length,
-            sha256: fileDigest(bytes),
-          });
-          // The claim continues below with the same number of attempts.
-          await sql`update km.ingest_objects set attempts=${work.attempts},next_at=now()+interval '5 minutes'
-            where tenant_id=${tenant} and source_id=${work.id} and remote_key=${key}`.execute(
-            tx,
-          );
-          return old;
-        })
-        .catch(async (error: unknown) => {
-          await removeObject(tenant, stored);
-          throw error;
+        if (!current.rows.length) return null;
+        if (await storageFull(tx, tenant, size, true))
+          throw new SourceProblem("storage_full");
+        const { stale: old } = await stageDocument(tx, tenant, work, {
+          key,
+          title: work.title,
+          filename: filenameOf(work),
+          contentType: sourceFileType(key) ?? "application/octet-stream",
+          version: work.pending_version,
+          url: work.url,
+          attachment: stored,
+          size,
+          sha256,
         });
-      if (!stale) {
+        // The claim continues with the same number of attempts.
+        await sql`update km.ingest_objects set attempts=${work.attempts},next_at=now()+${lease}
+            where tenant_id=${tenant} and source_id=${work.id} and remote_key=${key}`.execute(
+          tx,
+        );
+        return old;
+      })
+      .catch(async (error: unknown) => {
         await removeObject(tenant, stored);
-        return;
-      }
-      for (const file of stale) await removeObject(tenant, file);
-      work.pending_attachment = stored;
+        throw error;
+      });
+    if (!stale) {
+      await removeObject(tenant, stored);
+      return false;
     }
-    const verdict = await scanAttachment(bytes);
-    if (verdict === "pending") {
-      await this.postpone(tenant, work, "scanner_wait", 30000);
-      return;
-    }
-    if (verdict === "rejected")
-      return this.reject(tenant, work, attachment, "blocked", "infected");
-    const problem = sourceFileProblem(filename, bytes);
-    if (problem) return this.reject(tenant, work, attachment, "error", problem);
-    let content;
+    for (const file of stale) await removeObject(tenant, file);
+    work.pending_attachment = stored;
+    await tracker.close({
+      name: "receive",
+      done: size,
+      total: size,
+      unit: "bytes",
+    });
+    return true;
+  }
+
+  private async document(tenant: string, work: Work) {
+    // A file that stops the process every time is given up.
+    if (work.attempts > maxAttempts) throw new Error("Too many attempts");
+    if (work.provider !== "upload") await this.requireOwner(tenant, work);
+    const tracker = this.track(tenant, work);
     try {
-      content = await extract(
-        {
-          id: attachment,
-          filename,
-          content_type: "",
-          bytes,
-          digest: fileDigest(bytes),
-        },
+      if (!work.pending_attachment) {
+        if (!(await this.receive(tenant, work, tracker))) return;
+      }
+      await this.prepare(tenant, work, work.pending_attachment!, tracker);
+    } catch (error) {
+      if (tracker.gone || error instanceof Superseded) return;
+      if (error instanceof Interrupted)
+        return void (await this.pause(tenant, work, work.pending_attachment!));
+      throw error;
+    } finally {
+      await tracker.stop();
+    }
+  }
+
+  // Checks, identifies, reads and publishes a stored file. Each finished stage
+  // is kept, so a restart continues from it.
+  private async prepare(
+    tenant: string,
+    work: Work,
+    attachment: string,
+    tracker: Tracker,
+  ) {
+    const key = work.remote_key;
+    const filename = filenameOf(work);
+    const file = await this.dependencies.inTenant(
+      tenant,
+      async (tx) =>
+        (
+          await sql<{
+            page_id: string;
+            sha256: string;
+            size: string;
+            checked: boolean;
+          }>`select a.page_id,a.sha256,a.object_size size,
+              exists(select from km.ingest_progress p where (p.tenant_id,p.attachment_id)=(a.tenant_id,a.id)
+                and p.stage='check' and p.finished_at is not null) checked
+            from km.wiki_attachments a where a.tenant_id=${tenant} and a.id=${attachment}`.execute(
+            tx,
+          )
+        ).rows[0],
+    );
+    if (!file) return;
+    const size = Number(file.size);
+    if (!file.checked) {
+      const check = (done: number): Stage => ({
+        name: "check",
+        done,
+        total: size,
+        unit: "bytes",
+      });
+      tracker.at(check(0));
+      const path = objectPath(tenant, attachment);
+      const whole = await scanFile(path, size, (done) =>
+        tracker.at(check(done)),
+      );
+      const { sha256 } = whole;
+      const packaged = ["docx", "xlsx", "pptx"].includes(extensionOf(filename));
+      const result =
+        whole.result === "clean" && packaged && size > scanWindow
+          ? await scanPackage(path, size, () => {
+              tracker.at(check(size));
+              return !tracker.gone && !this.stopping;
+            })
+          : whole.result;
+      if (tracker.gone) return;
+      if (result === "pending")
+        return this.postpone(tenant, work, "scanner_wait", 30000);
+      if (result !== "clean")
+        return this.reject(
+          tenant,
+          work,
+          attachment,
+          "blocked",
+          result === "rejected" ? "infected" : "unverified",
+        );
+      if (file.sha256 === unidentified) {
+        const outcome = await this.dependencies.inTenant(tenant, (tx) =>
+          identifyDocument(tx, tenant, work, key, attachment, sha256),
+        );
+        if (outcome === "gone") return;
+        if (outcome === "unchanged")
+          return void (await removeObject(tenant, attachment));
+        work.pending_version = sha256;
+      } else if (file.sha256 !== sha256)
+        throw new Error("Stored file integrity mismatch");
+      const problem = sourceFileProblem(
+        filename,
+        await readPart(tenant, attachment, 0, 65536),
+      );
+      if (problem)
+        return this.reject(tenant, work, attachment, "error", problem);
+      await tracker.close(check(size));
+    }
+    const unit = extensionOf(filename) === "pdf" ? "pages" : "bytes";
+    let last = { done: 0, total: size };
+    let reading;
+    try {
+      reading = await advanceReading(
+        (run) => this.dependencies.inTenant(tenant, run),
         tenant,
+        { page: file.page_id, attachment, filename },
+        (done, total) => {
+          if (tracker.gone) throw new Superseded();
+          if (this.stopping) throw new Interrupted();
+          last = { done, total };
+          tracker.at({ name: "read", ...last, unit });
+        },
+        Date.now() + turn,
       );
     } catch (error) {
       if (!(error instanceof ExtractError)) throw error;
       return this.reject(tenant, work, attachment, "error", error.code);
     }
-    if (!content?.text.trim())
+    // Others have their turn before the next pages.
+    if (!reading.finished) return this.pause(tenant, work, attachment);
+    if (!reading.characters)
       return this.reject(tenant, work, attachment, "error", "no_text");
+    if (last.done) await tracker.close({ name: "read", ...last, unit });
     const published = await this.dependencies.inTenant(tenant, async (tx) => {
       const sent = (
         await sql<{ page_id: string; sender: string }>`select page_id,
@@ -332,12 +545,43 @@ export class SourceWorker {
         work,
         key,
         attachment,
-        content.unread,
+        reading.unread,
         publishable(tenant),
       );
     });
     if (!published && work.provider === "upload")
       await this.reject(tenant, work, attachment, "error", "not_allowed");
+  }
+
+  private pause(tenant: string, work: Work, attachment: string) {
+    return this.dependencies.inTenant(tenant, async (tx) => {
+      await sql`update km.ingest_objects set attempts=0,next_at=clock_timestamp()
+        where tenant_id=${tenant} and source_id=${work.id} and remote_key=${work.remote_key}
+          and pending_attachment=${attachment}`.execute(tx);
+    });
+  }
+
+  // A request locks the person first and the wiki later. The same order here
+  // keeps the two from waiting for each other.
+  private holdSender(tx: TenantTransaction, tenant: string, work: Work) {
+    return sql`select from km.memberships where tenant_id=${tenant} and id=(select sent_by from km.ingest_objects
+      where tenant_id=${tenant} and source_id=${work.id} and remote_key=${work.remote_key}) for key share`.execute(
+      tx,
+    );
+  }
+
+  // Who sent a file may have left the page long ago.
+  private async tellSender(
+    tx: TenantTransaction,
+    tenant: string,
+    work: Work,
+    attachment: string,
+  ) {
+    await sql`select km.record_channel_notice(o.tenant_id,o.sent_by,${"file-failed:" + attachment},'sync',false,o.page_id)
+      from km.ingest_objects o where o.tenant_id=${tenant} and o.source_id=${work.id}
+        and o.remote_key=${work.remote_key} and o.sent_by is not null`.execute(
+      tx,
+    );
   }
 
   private async reject(
@@ -347,8 +591,9 @@ export class SourceWorker {
     status: "error" | "blocked",
     code: string,
   ) {
-    const removed = await this.dependencies.inTenant(tenant, (tx) =>
-      rejectDocument(
+    const removed = await this.dependencies.inTenant(tenant, async (tx) => {
+      await this.holdSender(tx, tenant, work);
+      const rejected = await rejectDocument(
         tx,
         tenant,
         work.id,
@@ -356,8 +601,10 @@ export class SourceWorker {
         attachment,
         status,
         code,
-      ),
-    );
+      );
+      if (rejected) await this.tellSender(tx, tenant, work, attachment);
+      return rejected;
+    });
     if (removed) await removeObject(tenant, attachment);
   }
 
@@ -394,6 +641,7 @@ export class SourceWorker {
       problem?.code === "storage_full" ||
       problem?.code === "too_large";
     await this.dependencies.inTenant(tenant, async (tx) => {
+      await this.holdSender(tx, tenant, work);
       await sql`update km.ingest_objects set status=${last ? "error" : "processing"},
           error=${last ? (problem?.code ?? "failed") : null},changed_at=now(),
           next_at=now()+${Math.min(600, 5 * 3 ** work.attempts)}::int*interval '1 second'
@@ -402,6 +650,8 @@ export class SourceWorker {
           and pending_attachment is not distinct from ${work.pending_attachment}::uuid`.execute(
         tx,
       );
+      if (last && work.pending_attachment)
+        await this.tellSender(tx, tenant, work, work.pending_attachment);
     });
   }
 
@@ -460,7 +710,14 @@ export class SourceWorker {
     const samples = confirm ? (listing.files ?? []).slice(0, 3) : [];
     for (const [index, sample] of samples.entries())
       try {
-        await provider.read(source, sample);
+        // The beginning is enough to prove it.
+        const content = await provider.read(source, sample);
+        const parts =
+          Symbol.asyncIterator in content
+            ? content[Symbol.asyncIterator]()
+            : content[Symbol.iterator]();
+        await parts.next();
+        await parts.return?.();
         break;
       } catch (error) {
         // A file above the limit was reached, which is what matters here.
@@ -574,41 +831,67 @@ export class SourceWorker {
   }
 }
 
+// A file whose sending was abandoned does not keep its space for ever.
+export async function removeAbandoned(
+  dependencies: Dependencies,
+  tenant: string,
+) {
+  const removed = await dependencies.inTenant(tenant, async (tx) => {
+    const { rows } = await sql<{
+      id: string;
+    }>`delete from km.knowledge_uploads u
+      where u.tenant_id=${tenant} and (u.updated_at<now()-interval '24 hours'
+        or exists(select from km.wiki_spaces w where (w.tenant_id,w.id)=(u.tenant_id,u.space_id)
+          and w.deleted_batch is not null)) returning id`.execute(tx);
+    return rows;
+  });
+  for (const { id } of removed) await removeObject(tenant, id);
+}
+
 export function runSources(dependencies: Dependencies) {
   const worker = new SourceWorker(dependencies);
-  let active: Promise<void> | undefined;
+  // More than one, so that a very large file does not hold the small ones.
+  const active = new Array<Promise<void> | undefined>(loops);
   let stopped = false;
-  const timer = setInterval(() => {
-    if (active) return;
-    active = (async () => {
-      const tenants = (
-        await sql<{
-          tenant_id: string;
-        }>`select tenant_id from km.ingest_tenants order by tenant_id`.execute(
-          dependencies.database,
-        )
-      ).rows;
-      for (const { tenant_id } of tenants)
-        // A few steps each, so a large source does not hold the others back.
-        for (let step = 0; step < 5 && !stopped; step++)
-          if (!(await worker.step(tenant_id))) break;
-    })()
-      .catch((error: unknown) =>
-        console.error(
-          JSON.stringify({
-            service: "worker",
-            event: "sources_poll_failed",
-            reason: error instanceof Error ? error.name : "unknown",
-          }),
-        ),
+  let cleaned = 0;
+  const run = async (loop: number) => {
+    const tenants = (
+      await sql<{
+        tenant_id: string;
+      }>`select tenant_id from km.ingest_tenants order by tenant_id`.execute(
+        dependencies.database,
       )
-      .finally(() => {
-        active = undefined;
-      });
+    ).rows;
+    if (loop === 0 && Date.now() - cleaned > 60000) {
+      cleaned = Date.now();
+      for (const { tenant_id } of tenants)
+        await removeAbandoned(dependencies, tenant_id);
+    }
+    for (const { tenant_id } of tenants)
+      // A few steps each, so a large source does not hold the others back.
+      for (let step = 0; step < 5 && !stopped; step++)
+        if (!(await worker.step(tenant_id))) break;
+  };
+  const timer = setInterval(() => {
+    for (let loop = 0; loop < loops; loop++)
+      active[loop] ??= run(loop)
+        .catch((error: unknown) =>
+          console.error(
+            JSON.stringify({
+              service: "worker",
+              event: "sources_poll_failed",
+              reason: error instanceof Error ? error.name : "unknown",
+            }),
+          ),
+        )
+        .finally(() => {
+          active[loop] = undefined;
+        });
   }, 1000);
   return async () => {
     stopped = true;
+    worker.stopping = true;
     clearInterval(timer);
-    await active;
+    await Promise.all(active);
   };
 }
