@@ -1214,3 +1214,17 @@ Começou antes do aceite das fases 4 e 5, por autorização do proprietário. Na
 - O `revisor-isolamento` não achou vazamento entre empresas. Corrigidos: entrada de pessoa nova por SSO e canal, aviso perdido, envio pela metade apagado, disputa de travas e retiradas de acesso que eram recusadas.
 - Evidência: execução 52626962078, job `late`: do vencimento à suspensão e de volta, na API e na tela, em 49 s, com nada apagado e tudo na auditoria. Outra empresa durante o ensaio da API: navegação 86 ms, busca 132 ms, chat 453 ms, envio 33 ms (medianas), sem falha.
 - **Não validado:** canais, SSO e conectores reais durante o atraso. O bloqueio deles foi conferido no código, sem ensaio de ponta a ponta.
+
+## Reparos da Wiki (31/12/2026, PR 50)
+
+Pedido do proprietário, sobre a ponta da Fase 6. Os sete problemas foram reproduzidos no `km-dev` antes da correção.
+
+- **Formulário simples:** envia `edits`, cada um com os blocos que cobre. O servidor não toca em bloco que nenhum trecho cita (`apps/api/src/wiki/block-text.ts`). Quem ainda manda o texto inteiro (`content`) passa por uma comparação de linhas que preserva id, tipo, marcação e endereço. Os limites valem para o pedido inteiro.
+- **Rascunho e editor ao mesmo tempo:** o formulário acompanha o editor. Um trecho mudado nos dois lados aparece em aviso, com o texto da pessoa, e trava o salvar até ela decidir.
+- **Leitura:** `block-view.tsx` serve ao documento e ao editor. O conteúdo é sempre texto do React; endereço só abre em `https`; diagrama é imagem.
+- **Comentário com respostas:** excluir limpa o texto e o histórico e mantém o lugar (`body=''`), para não apagar a resposta de outra pessoa. A lápide impede que a volta de uma empresa traga o texto de novo. Sem migração.
+- **Relação:** pode ser excluída dos dois documentos, mas exige poder editar também a origem.
+- **Lixeira:** gerir os acessos mostra o item; o título exige também poder ler.
+- **Outros erros corrigidos:** mudança de política do espaço sem auditoria; comparação de versões acusava diferença em bloco igual; `blocks` pela API perdia o tipo; erro escondido atrás do painel aberto; decisão de revisão oferecida a quem não é o revisor; seta do diagrama invisível no tema escuro; `ws` com avisos graves de segurança (8.23.4).
+- **Provas:** `tests/wiki-blocks.test.mjs`, `scripts/wiki-actions-integration.mjs` (duas empresas e pessoa sem acesso), `tests/wiki-repairs.spec.ts` e o caso novo em `scripts/restore-integration.mjs`.
+- **Não validado:** a versão corrigida instalada no `km-dev`, que espera autorização para atualizar.

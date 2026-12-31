@@ -304,6 +304,9 @@ test("comment, file, relation and space leave after a confirmation", async ({
     .getByRole("listitem")
     .filter({ hasText: "Espaço · Espaço com nome novo" });
   await expect(gone).toBeVisible();
+  await expect(
+    wiki.getByRole("button", { name: "Abrir Página vizinha" }),
+  ).toHaveCount(0);
   await page.screenshot({
     path: "artifacts/wiki-repairs/trash.png",
     fullPage: true,

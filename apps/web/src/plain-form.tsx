@@ -149,6 +149,7 @@ export function PlainForm({
         <label key={key}>
           {label}{" "}
           <textarea
+            aria-label={label}
             value={value(key)}
             onChange={(event) => write(key, label, event.target.value)}
           />

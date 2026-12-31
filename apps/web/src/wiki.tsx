@@ -582,9 +582,10 @@ export function Wiki({
                         setShelf("library");
                         setSpace("");
                         setQuery("");
+                        setPages([]);
+                        await browse("", "");
                         setSpaces(await call<Space[]>("/spaces"));
                         if (showTrash) setTrash(await call("/trash"));
-                        await browse("", "");
                       });
                   }}
                 >
