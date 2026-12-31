@@ -50,6 +50,18 @@ const audited = (action, resource) =>
       and action='${action}' and resource_id='${resource}' and outcome='success'`),
   );
 
+// What a person may do for a moment, and nothing after it.
+const allowing = async (member, actions, resource, work) => {
+  const role = randomUUID();
+  db(`insert into km.identity_roles(tenant_id,id,name,actions)
+      values('${tenant}','${role}','Ensaio ${role}',array['${actions.join("','")}']);
+    insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
+      values('${tenant}',gen_random_uuid(),'${role}','${member}','${resource}','allow')`);
+  await work();
+  db(`delete from km.identity_grants where tenant_id='${tenant}' and role_id='${role}';
+    delete from km.identity_roles where tenant_id='${tenant}' and id='${role}'`);
+};
+
 const word = "jacaranda" + randomUUID().slice(0, 6);
 const space = (await owner("POST", "/wiki/spaces", { title: "Sala " + word }))
   .id;
@@ -167,8 +179,19 @@ await owner("DELETE", `${at}/attachments/${upload.id}`);
 assert.deepEqual(await owner("GET", at + "/attachments"), []);
 assert.equal(audited("wiki.attachment.delete", page), 1);
 await owner("DELETE", `${at}/relations/${relation}`);
-// Also from the page it points to.
-await owner("DELETE", `/wiki/pages/${second}/relations/${await link()}`);
+// Also from the page it points to, by who may edit both.
+const incoming = `/wiki/pages/${second}/relations/${await link()}`;
+await allowing(
+  outsiderId,
+  ["content.read", "content.edit"],
+  second,
+  async () => {
+    await outsider("GET", "/wiki/pages/" + second);
+    await outsider("DELETE", incoming, undefined, 404);
+  },
+);
+assert.equal((await owner("GET", at + "/relations")).length, 1);
+await owner("DELETE", incoming);
 assert.deepEqual(await owner("GET", at + "/relations"), []);
 assert.equal(audited("wiki.relation.delete", page), 2);
 console.log(
@@ -179,6 +202,10 @@ console.log(
 const place = "/wiki/spaces/" + space;
 for (const call of [outsider, foreign])
   await call("PATCH", place, { title: "Tomado" }, 404);
+await allowing(outsiderId, ["content.read"], space, async () => {
+  await outsider("GET", at);
+  await outsider("PATCH", place, { title: "Tomado" }, 404);
+});
 await owner("PATCH", place, { title: " " }, 400);
 await owner("PATCH", place, { title: "Quarto " + word });
 assert.equal(audited("wiki.space.rename", space), 1);
@@ -206,14 +233,9 @@ assert.equal((await trashed(owner, page)).title, "Folha " + word);
 await hidden(outsider);
 await hidden(foreign);
 // Who only manages the access does not learn the name.
-const keeper = randomUUID();
-db(`insert into km.identity_roles(tenant_id,id,name,actions)
-    values('${tenant}','${keeper}','Ensaio da lixeira',array['content.acl.manage']);
-  insert into km.identity_grants(tenant_id,id,role_id,member_id,resource_id,effect)
-    values('${tenant}',gen_random_uuid(),'${keeper}','${outsiderId}','${space}','allow')`);
-assert.equal((await trashed(outsider, page)).title, null);
-db(`delete from km.identity_grants where tenant_id='${tenant}' and role_id='${keeper}';
-  delete from km.identity_roles where tenant_id='${tenant}' and id='${keeper}'`);
+await allowing(outsiderId, ["content.acl.manage"], space, async () => {
+  assert.equal((await trashed(outsider, page)).title, null);
+});
 await owner("POST", `/wiki/trash/${page}/restore`, { kind: "page" });
 
 for (const call of [outsider, foreign])
