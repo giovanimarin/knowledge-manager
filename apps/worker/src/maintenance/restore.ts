@@ -187,6 +187,18 @@ export async function settle(tx: MaintenanceDatabase, tenant: string) {
       where not exists(select from km_restore.wiki_pages p where p.id=x.page_id)`.execute(
       tx,
     );
+  // A comment that its author deleted keeps only its place above the answers.
+  const erased = sql`exists(select from km.wiki_tombstones t where t.tenant_id=${tenant} and t.id=c.id)`;
+  await sql`delete from km_restore.wiki_comments c where c.root_id is not null and ${erased}`.execute(
+    tx,
+  );
+  await sql`delete from km_restore.wiki_comments c where ${erased}
+    and not exists(select from km_restore.wiki_comments r where r.page_id=c.page_id and r.root_id=c.id)`.execute(
+    tx,
+  );
+  await sql`update km_restore.wiki_comments c set body='',history='[]',mentions='{}' where ${erased}`.execute(
+    tx,
+  );
   for (const table of [
     "ingest_publication_files",
     "knowledge_version_parts",

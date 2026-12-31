@@ -14,6 +14,15 @@ const revision = (value: unknown) => {
     throw invalid();
   return value;
 };
+// Pages written before the editor have blocks without a kind.
+const comparable = (block: Page["blocks"][number] | null) =>
+  block &&
+  JSON.stringify([
+    block.kind ?? "text",
+    block.text,
+    block.checked ?? null,
+    block.url ?? null,
+  ]);
 type Version = {
   revision: number;
   actor_id: string | null;
@@ -142,12 +151,20 @@ export class Lifecycle {
           on conflict(tenant_id,space_id) do update set approval_required=excluded.approval_required,retention_days=excluded.retention_days`.execute(
           this.tx,
         );
+        await audit(
+          this.tx,
+          this.tenant,
+          this.store.member,
+          "editor.policy-updated",
+          "success",
+          key,
+        );
         return this.policy(key);
       }
       throw missing();
     }
     const parsed =
-      /^\/v1\/editor\/pages\/([^/]+)\/(versions|reviews|publication)(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(
+      /^\/v1\/editor\/pages\/([^/]+)\/(versions|reviews|reviewers|publication)(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(
         path,
       );
     if (!parsed) throw missing();
@@ -156,8 +173,11 @@ export class Lifecycle {
     if (type === "versions") {
       if (method === "GET" && !leaf) {
         const rows = (
-          await sql`select revision,actor_id,saved_at,title from km.editor_versions where page_id=${page.id}
-          order by revision desc limit 200`.execute(this.tx)
+          await sql`select v.revision,v.actor_id,m.name actor_name,v.saved_at,v.title from km.editor_versions v
+          left join km.memberships m on (m.tenant_id,m.id)=(v.tenant_id,v.actor_id)
+          where v.page_id=${page.id} order by v.revision desc limit 200`.execute(
+            this.tx,
+          )
         ).rows;
         return rows.length
           ? rows
@@ -176,7 +196,7 @@ export class Lifecycle {
             (key) => {
               const before = old.get(key) ?? null,
                 after = next.get(key) ?? null;
-              return JSON.stringify(before) === JSON.stringify(after)
+              return comparable(before) === comparable(after)
                 ? []
                 : [{ id: key, before, after }];
             },
@@ -215,8 +235,10 @@ export class Lifecycle {
     if (type === "reviews") {
       if (method === "GET" && !leaf)
         return (
-          await sql`select id,revision,reviewer_id,requested_by,status,requested_at,decided_at
-        from km.editor_reviews where page_id=${page.id} order by requested_at desc limit 100`.execute(
+          await sql`select r.id,r.revision,r.reviewer_id,m.name reviewer_name,r.requested_by,r.status,r.requested_at,r.decided_at,
+            coalesce(r.reviewer_id=${this.store.member} and r.status='pending',false) mine
+          from km.editor_reviews r left join km.memberships m on (m.tenant_id,m.id)=(r.tenant_id,r.reviewer_id)
+          where r.page_id=${page.id} order by r.requested_at desc limit 100`.execute(
             this.tx,
           )
         ).rows;
@@ -270,6 +292,20 @@ export class Lifecycle {
         );
         return { status, revision: result.revision };
       }
+    }
+    // Whom the page may be sent to. The same rule accepts the request.
+    if (type === "reviewers" && !leaf && method === "GET") {
+      const member = this.store.member;
+      if (!member) throw missing();
+      await this.store.require("content.edit", page.id);
+      const { rows } = await sql<{ id: string; name: string }>`
+        select id,name from km.memberships where state='active' and id<>${member}
+        order by lower(name),id`.execute(this.tx);
+      const reviewers = [];
+      for (const person of rows)
+        if (await this.store.canReview(person.id, page.id))
+          reviewers.push(person);
+      return reviewers;
     }
     // What the reader sees and what the chat uses, for the document screen.
     if (type === "publication" && leaf === "state" && method === "GET") {

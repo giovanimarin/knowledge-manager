@@ -1,28 +1,13 @@
-import { Diagram, PrivateImage } from "./editor-visuals";
+import {
+  BlockView,
+  blockKinds as options,
+  type Block,
+  type Kind,
+} from "./block-view";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import * as Y from "yjs";
 import { EditorHistory } from "./editor-history";
 
-const options = {
-  text: "Texto",
-  heading: "Título",
-  list: "Lista",
-  checklist: "Checklist",
-  table: "Tabela",
-  code: "Código",
-  image: "Imagem",
-  link: "Link",
-  mermaid: "Mermaid",
-  callout: "Destaque",
-};
-type Kind = keyof typeof options;
-type Block = {
-  id: string;
-  kind: Kind;
-  text: string;
-  checked?: boolean;
-  url?: string;
-};
 type Participant = {
   id: string;
   cursor: { blockId: string; offset: number } | null;
@@ -58,109 +43,16 @@ function textChanges(text: Y.Text, value: string) {
     text.insert(prefix, value.slice(prefix, value.length - suffix));
 }
 
-function Inline({ text }: { text: string }) {
-  return (
-    <>
-      {text
-        .split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)
-        .map((part, index) =>
-          part.startsWith("**") && part.endsWith("**") ? (
-            <strong key={index}>{part.slice(2, -2)}</strong>
-          ) : part.startsWith("*") && part.endsWith("*") ? (
-            <em key={index}>{part.slice(1, -1)}</em>
-          ) : part.startsWith("`") && part.endsWith("`") ? (
-            <code key={index}>{part.slice(1, -1)}</code>
-          ) : (
-            part
-          ),
-        )}
-    </>
-  );
-}
-
-function Preview({ block, token }: { block: Block; token: string }) {
-  const url = block.url?.startsWith("https://") ? block.url : undefined;
-  if (block.kind === "heading") return <h4>{block.text}</h4>;
-  if (block.kind === "list")
-    return (
-      <ul>
-        {block.text.split("\n").map((line, index) => (
-          <li key={index}>
-            <Inline text={line} />
-          </li>
-        ))}
-      </ul>
-    );
-  if (block.kind === "table")
-    return (
-      <table>
-        <tbody>
-          {block.text.split("\n").map((line, index) => (
-            <tr key={index}>
-              {line.split("|").map((cell, column) => (
-                <td key={column}>
-                  <Inline text={cell.trim()} />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  if (block.kind === "checklist")
-    return (
-      <p>
-        {block.checked ? "☑" : "☐"} <Inline text={block.text} />
-      </p>
-    );
-  if (block.kind === "link" && url)
-    return (
-      <p>
-        <a href={url} rel="noreferrer noopener">
-          <Inline text={block.text} />
-        </a>
-      </p>
-    );
-  if (block.kind === "image")
-    return block.url ? (
-      <PrivateImage
-        key={block.url}
-        url={block.url}
-        text={block.text}
-        token={token}
-      />
-    ) : (
-      <p>{block.text}</p>
-    );
-  if (block.kind === "mermaid")
-    return <Diagram key={block.text} source={block.text} />;
-  if (block.kind === "code")
-    return (
-      <pre>
-        <code>{block.text}</code>
-      </pre>
-    );
-  if (block.kind === "callout")
-    return (
-      <blockquote>
-        <Inline text={block.text} />
-      </blockquote>
-    );
-  return (
-    <p>
-      <Inline text={block.text} />
-    </p>
-  );
-}
-
 export function CollaborativeEditor({
   pageId,
   spaceId,
   token,
+  onSaved,
 }: {
   pageId: string;
   spaceId: string | null;
   token: string;
+  onSaved: (revision: number) => void;
 }) {
   const session = useRef<{
     doc: Y.Doc;
@@ -177,6 +69,11 @@ export function CollaborativeEditor({
   const [peers, setPeers] = useState<Participant[]>([]);
   const [kind, setKind] = useState<Kind>("text");
   const [message, setMessage] = useState("");
+
+  // The page around the editor shows what is already saved.
+  useEffect(() => {
+    if (sequence && !dirty) onSaved(sequence);
+  }, [sequence, dirty]);
 
   useEffect(() => {
     let disposed = false;
@@ -464,7 +361,7 @@ export function CollaborativeEditor({
           <ol>
             {blocks.map((block, index) => (
               <li key={block.id}>
-                <Preview block={block} token={token} />
+                <BlockView block={block} token={token} />
                 <label>
                   {options[block.kind]} {index + 1}
                   <textarea
