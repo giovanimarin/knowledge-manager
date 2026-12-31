@@ -57,7 +57,7 @@ export function Diagram({ source }: { source: string }) {
         <code>{source}</code>
       </pre>
     );
-  return <img src={view} alt="Diagrama Mermaid" style={{ maxWidth: "100%" }} />;
+  return <img src={view} alt="Diagrama Mermaid" className="km-diagram" />;
 }
 
 export function PrivateImage({

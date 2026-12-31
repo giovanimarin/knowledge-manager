@@ -80,8 +80,11 @@
   vertical-align: top;
 }
 
-.km-plain-form textarea {
-  inline-size: 100%;
+/* Diagrams are drawn in dark ink, whatever the theme. */
+.km-diagram {
+  max-inline-size: 100%;
+  border-radius: 0.5rem;
+  background: #fff;
 }
 
 @media (max-width: 64rem) {

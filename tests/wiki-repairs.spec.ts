@@ -89,7 +89,7 @@ async function connect({ article }: Opened) {
 test("reading shows the format and never runs what is written", async ({
   page,
 }) => {
-  const { reading } = await openPage(page, "Leitura formatada");
+  const { reading, article } = await openPage(page, "Leitura formatada");
   await expect(reading.locator("strong")).toHaveText("forte");
   await expect(reading.locator("em")).toHaveText("leve");
   await expect(reading.getByRole("cell", { name: "Valor" })).toBeVisible();
@@ -103,6 +103,8 @@ test("reading shows the format and never runs what is written", async ({
   await expect(reading).toContainText("<b>cru</b>");
   expect(await reading.locator("b").count()).toBe(0);
   expect(await page.evaluate(() => "invaded" in window)).toBe(false);
+  await article.getByText("Editar documento", { exact: true }).click();
+  await expect(article.getByLabel("Tabela 1", { exact: true })).toBeVisible();
   for (const [name, width, theme] of [
     ["desktop-light", 1440, "light"],
     ["desktop-dark", 1440, "dark"],
@@ -315,7 +317,7 @@ test("comment, file, relation and space leave after a confirmation", async ({
     .click();
   await expect(wiki.getByRole("alert")).toContainText("restaure-o primeiro");
 
-  // Who cannot reach the space sees none of it.
+  // Who reads the space but does not manage it sees none of its trash.
   const context = await browser.newContext();
   try {
     const reader = await login(await context.newPage(), true);
