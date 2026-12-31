@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { stateLabel } from "./labels";
+
 type Revision = {
   revision: number;
   title: string;
-  actor_id?: string;
+  actor_name?: string | null;
   saved_at?: string;
 };
 type Diff = {
@@ -17,9 +19,113 @@ type Diff = {
 type Review = {
   id: string;
   revision: number;
-  reviewer_id: string;
+  reviewer_name: string | null;
+  mine: boolean;
   status: string;
 };
+type Person = { id: string; name: string };
+type Policy = { approval_required: boolean; retention_days: number };
+type Call = <T>(suffix: string, method?: string, body?: unknown) => Promise<T>;
+
+// Shows the policy in force before letting anybody change it.
+function SpacePolicy({ spaceId, call }: { spaceId: string; call: Call }) {
+  const [opened, setOpened] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const [policy, setPolicy] = useState<Policy>();
+  const [problem, setProblem] = useState("");
+  const [notice, setNotice] = useState("");
+  const path = "/spaces/" + spaceId + "/policy";
+  useEffect(() => {
+    if (!opened) return;
+    let active = true;
+    setPolicy(undefined);
+    setProblem("");
+    setNotice("");
+    void call<Policy>(path).then(
+      (value) => {
+        if (active) setPolicy(value);
+      },
+      () => {
+        if (active)
+          setProblem(
+            "Não foi possível ler a política atual deste espaço. Só quem define os acessos do espaço pode vê-la e mudá-la.",
+          );
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [opened, path, attempts]);
+  return (
+    <details onToggle={(event) => setOpened(event.currentTarget.open)}>
+      <summary>Política do espaço</summary>
+      {problem && (
+        <>
+          <p role="alert">{problem}</p>
+          <button
+            type="button"
+            onClick={() => setAttempts((count) => count + 1)}
+          >
+            Tentar de novo
+          </button>
+        </>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {opened && !policy && !problem && (
+        <p role="status">Lendo a política atual…</p>
+      )}
+      {policy && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setNotice("");
+            void call<Policy>(path, "PATCH", {
+              approvalRequired: policy.approval_required,
+              retentionDays: policy.retention_days,
+            }).then(
+              (value) => {
+                setPolicy(value);
+                setNotice("Política salva.");
+              },
+              (error: Error) => setNotice(error.message),
+            );
+          }}
+        >
+          <label>
+            Exigir aprovação{" "}
+            <input
+              type="checkbox"
+              checked={policy.approval_required}
+              onChange={(event) =>
+                setPolicy({
+                  ...policy,
+                  approval_required: event.target.checked,
+                })
+              }
+            />
+          </label>
+          <label>
+            Retenção de versões em dias{" "}
+            <input
+              type="number"
+              min="1"
+              max="3650"
+              value={policy.retention_days || ""}
+              onChange={(event) =>
+                setPolicy({
+                  ...policy,
+                  retention_days: Number(event.target.value),
+                })
+              }
+              required
+            />
+          </label>
+          <button>Salvar política</button>
+        </form>
+      )}
+    </details>
+  );
+}
 
 export function EditorHistory({
   pageId,
@@ -34,6 +140,7 @@ export function EditorHistory({
 }) {
   const [versions, setVersions] = useState<Revision[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [people, setPeople] = useState<Person[]>();
   const [diff, setDiff] = useState<Diff>();
   const [message, setMessage] = useState("");
   const [notification, setNotification] = useState<string>();
@@ -99,7 +206,7 @@ export function EditorHistory({
             Revisão {version.revision} · {version.title}{" "}
             {version.saved_at &&
               new Date(version.saved_at).toLocaleString("pt-BR")}
-            {version.actor_id && <small> · Autor {version.actor_id}</small>}
+            {version.actor_name && <small> · Autor {version.actor_name}</small>}
             <button
               type="button"
               onClick={() =>
@@ -162,10 +269,38 @@ export function EditorHistory({
           })
         }
       >
-        <label>
-          Identificador do revisor <input name="reviewer" required />
-        </label>
-        <button>Solicitar revisão</button>
+        {people ? (
+          people.length ? (
+            <label>
+              Quem vai revisar{" "}
+              <select name="reviewer" required defaultValue="">
+                <option value="">Selecionar</option>
+                {people.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p>
+              Ninguém mais pode aprovar este documento. Peça a quem administra a
+              empresa para dar essa permissão a alguém.
+            </p>
+          )
+        ) : (
+          <button
+            type="button"
+            onClick={() =>
+              attempt(async () => {
+                setPeople(await call(path + "/reviewers"));
+              })
+            }
+          >
+            Escolher quem vai revisar
+          </button>
+        )}
+        {!!people?.length && <button>Solicitar revisão</button>}
       </form>
       <button type="button" onClick={() => attempt(loadReviews)}>
         Carregar revisões para aprovação
@@ -173,8 +308,9 @@ export function EditorHistory({
       <ul>
         {reviews.map((review) => (
           <li key={review.id}>
-            Revisão {review.revision} · {review.status}
-            {review.status === "pending" &&
+            Revisão {review.revision} · {stateLabel(review.status)}
+            {review.reviewer_name && " · " + review.reviewer_name}
+            {review.mine &&
               [true, false].map((approved) => (
                 <button
                   type="button"
@@ -261,38 +397,7 @@ export function EditorHistory({
       >
         Arquivar publicação
       </button>
-      {spaceId && (
-        <details>
-          <summary>Política do espaço</summary>
-          <form
-            onSubmit={(event) =>
-              submit(event, async (form) => {
-                await call("/spaces/" + spaceId + "/policy", "PATCH", {
-                  approvalRequired: form.get("approval") === "on",
-                  retentionDays: Number(form.get("retention")),
-                });
-                setNotification("Política salva.");
-              })
-            }
-          >
-            <label>
-              Exigir aprovação <input name="approval" type="checkbox" />
-            </label>
-            <label>
-              Retenção de versões em dias{" "}
-              <input
-                name="retention"
-                type="number"
-                min="1"
-                max="3650"
-                defaultValue="365"
-                required
-              />
-            </label>
-            <button>Salvar política</button>
-          </form>
-        </details>
-      )}
+      {spaceId && <SpacePolicy key={spaceId} spaceId={spaceId} call={call} />}
     </details>
   );
 }

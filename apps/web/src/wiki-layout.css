@@ -54,6 +54,36 @@
   min-block-size: 5rem;
 }
 
+.km-document-body > p {
+  margin-block: 0.35rem;
+  min-block-size: 1lh;
+  white-space: pre-wrap;
+}
+
+.km-document-body pre {
+  overflow-x: auto;
+}
+
+.km-block-table {
+  overflow-x: auto;
+}
+
+.km-block-table table {
+  margin-block: 0.75rem;
+  border-collapse: collapse;
+}
+
+.km-block-table td {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--km-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.km-plain-form textarea {
+  inline-size: 100%;
+}
+
 @media (max-width: 64rem) {
   .km-wiki-layout {
     grid-template-columns: minmax(0, 1fr);

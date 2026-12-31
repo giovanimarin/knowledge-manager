@@ -19,6 +19,42 @@
       "auth": "author + content.read + content.comment",
       "negative": [400, 401, 404]
     },
+    "deleteThread": {
+      "method": "DELETE",
+      "path": "/v1/wiki/pages/{id}/comments/{comment}",
+      "auth": "author + content.read + content.comment; answers of others stay",
+      "negative": [401, 404]
+    },
+    "deleteRelation": {
+      "method": "DELETE",
+      "path": "/v1/wiki/pages/{id}/relations/{relation}",
+      "auth": "content.edit on the page and on the source page",
+      "negative": [401, 404]
+    },
+    "deleteAttachment": {
+      "method": "DELETE",
+      "path": "/v1/wiki/pages/{id}/attachments/{attachment}",
+      "auth": "content.read + content.edit",
+      "negative": [401, 404]
+    },
+    "renameSpace": {
+      "method": "PATCH",
+      "path": "/v1/wiki/spaces/{id}",
+      "auth": "content.edit on the space",
+      "negative": [400, 401, 404]
+    },
+    "trashSpace": {
+      "method": "DELETE",
+      "path": "/v1/wiki/spaces/{id}",
+      "auth": "content.acl.manage on the space and its pages",
+      "negative": [401, 404]
+    },
+    "readTrash": {
+      "method": "GET",
+      "path": "/v1/wiki/trash",
+      "auth": "content.acl.manage per item; the title also needs content.read",
+      "negative": [401]
+    },
     "readMentions": {
       "method": "GET",
       "path": "/v1/wiki/mentions",

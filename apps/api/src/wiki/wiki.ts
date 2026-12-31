@@ -9,6 +9,13 @@ import {
   type TransferFormat,
 } from "./conversions.js";
 import { putObject, readObject, removeObject } from "./objects.js";
+import {
+  applyEdits,
+  blockText,
+  parseBlocks,
+  reconcileBlocks,
+  type StoredBlock,
+} from "./block-text.js";
 import { attachmentInput, scanAttachment } from "./attachments.js";
 import { createHash, randomUUID } from "node:crypto";
 import { sql, type TenantTransaction } from "@km/foundation";
@@ -23,37 +30,6 @@ import { id, input, string, IdentityError } from "../identity/security.js";
 import { audit, changeEpoch, type Actor } from "../identity/sessions.js";
 
 type Body = Record<string, unknown>;
-type Block = { id: string; text: string };
-function parseBlocks(value: unknown): Block[] {
-  if (!Array.isArray(value) || value.length > 300) throw invalid();
-  const blocks = value.map((item: unknown) => {
-    const entry = input(item);
-    return { id: id(entry.id), text: document(entry.text) };
-  });
-  if (
-    new Set(blocks.map((block) => block.id)).size !== blocks.length ||
-    blocks.map((block) => block.text).join("\n").length > 50000
-  )
-    throw invalid();
-  return blocks;
-}
-
-function reconcileBlocks(content: string, previous: Block[]): Block[] {
-  if (!content) return [];
-  const available = new Map<string, Block[]>();
-  for (const block of previous) {
-    const ids = available.get(block.text) ?? [];
-    ids.push(block);
-    available.set(block.text, ids);
-  }
-  const lines = content.split("\n");
-  // Adjacent lines above the block-count ceiling remain one final block.
-  if (lines.length > 300)
-    lines.splice(299, Infinity, lines.slice(299).join("\n"));
-  return lines.map(
-    (text) => available.get(text)?.shift() ?? { text, id: randomUUID() },
-  );
-}
 type Page = {
   id: string;
   space_id: string;
@@ -61,7 +37,7 @@ type Page = {
   parent_id: string | null;
   title: string;
   content: string;
-  blocks: Block[];
+  blocks: StoredBlock[];
   tags: string[];
   category: string | null;
   metadata: Body;
@@ -303,8 +279,7 @@ export class Wiki {
       body.blocks === undefined
         ? reconcileBlocks(content, [])
         : parseBlocks(body.blocks);
-    if (body.blocks !== undefined)
-      content = blocks.map((block) => block.text).join("\n");
+    if (body.blocks !== undefined) content = blockText(blocks);
     await this.validateMetadata(space, metadata);
     const position = await this.insertionPosition(space, parent, body.position);
     await this.resource(key, parent ?? space, level);
@@ -514,14 +489,23 @@ export class Wiki {
     }
     if (path === "/v1/wiki/trash" && method === "GET") {
       const rows = (
-        await sql<{ id: string; kind: string; deleted_at: Date }>`
-        select id,'page' kind,deleted_at from km.wiki_pages where deleted_batch=id and source_id is null
-        union all select id,'space',deleted_at from km.wiki_spaces where deleted_batch=id
+        await sql<{
+          id: string;
+          kind: string;
+          title: string;
+          deleted_at: Date;
+        }>`
+        select id,'page' kind,title,deleted_at from km.wiki_pages where deleted_batch=id and source_id is null
+        union all select id,'space',title,deleted_at from km.wiki_spaces where deleted_batch=id
         order by deleted_at desc`.execute(this.tx)
       ).rows;
       const visible = [];
       for (const row of rows)
-        if (await this.can("content.acl.manage", row.id)) visible.push(row);
+        if (await this.can("content.acl.manage", row.id))
+          visible.push({
+            ...row,
+            title: (await this.can("content.read", row.id)) ? row.title : null,
+          });
       return visible;
     }
     if (path === "/v1/wiki/settings" && method === "PATCH") {
@@ -631,6 +615,16 @@ export class Wiki {
       path,
     );
     if (spaceOperation) {
+      if (method === "PATCH" && !spaceOperation[2]) {
+        const key = id(spaceOperation[1]);
+        await this.space(key, "content.edit");
+        const title = string(body.title).trim();
+        await sql`update km.wiki_spaces set title=${title} where id=${key}`.execute(
+          this.tx,
+        );
+        await this.event("space.rename", key);
+        return { id: key, title };
+      }
       if (method === "DELETE" && !spaceOperation[2])
         return this.spaceLifecycle(id(spaceOperation[1]), false);
       if (method === "POST" && spaceOperation[2])
@@ -682,18 +676,24 @@ export class Wiki {
       }
       if (body.metadata !== undefined)
         await this.validateMetadata(page.space_id, input(body.metadata));
-      const blocks =
-        body.blocks !== undefined
-          ? parseBlocks(body.blocks)
-          : body.content === undefined
-            ? page.blocks
-            : reconcileBlocks(document(body.content), page.blocks);
-      const content =
-        body.blocks !== undefined
-          ? blocks.map((block) => block.text).join("\n")
-          : body.content === undefined
-            ? page.content
-            : document(body.content);
+      if (
+        [body.blocks, body.edits, body.content].filter(
+          (value) => value !== undefined,
+        ).length > 1 &&
+        body.edits !== undefined
+      )
+        throw invalid();
+      let { blocks, content } = page;
+      if (body.blocks !== undefined || body.edits !== undefined) {
+        blocks =
+          body.edits === undefined
+            ? parseBlocks(body.blocks, page.blocks)
+            : applyEdits(body.edits, page);
+        content = blockText(blocks);
+      } else if (body.content !== undefined) {
+        content = document(body.content);
+        blocks = reconcileBlocks(content, page.blocks);
+      }
       await sql`update km.wiki_pages set title=${body.title === undefined ? page.title : string(body.title)},
         content=${content},blocks=${JSON.stringify(blocks)}::jsonb,
         tags=${body.tags === undefined ? page.tags : tags(body.tags)}::text[],
@@ -1135,11 +1135,21 @@ export class Wiki {
       return { id: relation };
     }
     if (method === "DELETE" && leaf) {
-      const row =
-        await sql`delete from km.wiki_relations where id=${id(leaf)} and source_id=${key} returning id`.execute(
+      const row = (
+        await sql<{
+          source_id: string;
+        }>`select source_id from km.wiki_relations
+          where id=${id(leaf)} and ${key}::uuid in (source_id,target_id)`.execute(
           this.tx,
-        );
-      if (!row.rows.length) throw missing();
+        )
+      ).rows[0];
+      if (!row) throw missing();
+      // The relation belongs to the page it leaves from.
+      await this.require("content.edit", row.source_id);
+      await sql`delete from km.wiki_relations where id=${id(leaf)}`.execute(
+        this.tx,
+      );
+      await this.event("relation.delete", row.source_id);
       return { id: leaf };
     }
     throw missing();
@@ -1154,7 +1164,7 @@ export class Wiki {
     const blocks = page.blocks.map((block) => block.id);
     if (method === "GET")
       return (
-        await sql`select id,root_id,actor_id,anchor,body,resolved,history,created_at,coalesce(actor_id=${this.member},false) as editable,(anchor is not null and not (anchor=any(${blocks}::uuid[]))) as orphaned
+        await sql`select id,root_id,actor_id,anchor,body,resolved,history,created_at,body='' as deleted,coalesce(actor_id=${this.member} and body<>'',false) as editable,(anchor is not null and not (anchor=any(${blocks}::uuid[]))) as orphaned
       from km.wiki_comments where page_id=${key} order by created_at,id`.execute(
           this.tx,
         )
@@ -1167,7 +1177,7 @@ export class Wiki {
       if (
         root &&
         !(
-          await sql`select id from km.wiki_comments where page_id=${key} and id=${root} and root_id is null`.execute(
+          await sql`select id from km.wiki_comments where page_id=${key} and id=${root} and root_id is null and body<>''`.execute(
             this.tx,
           )
         ).rows.length
@@ -1236,7 +1246,7 @@ export class Wiki {
       const changed = await sql<{ resolved: boolean }>`update km.wiki_comments
         set resolved=coalesce(${resolved ?? null}::boolean,resolved),body=coalesce(${edited}::text,body),
         history=history||jsonb_build_array(jsonb_build_object('resolved',resolved,'body',body,'actor',${member}::text,'at',now()))
-        where page_id=${key} and id=${id(leaf)} and actor_id=${member}
+        where page_id=${key} and id=${id(leaf)} and actor_id=${member} and body<>''
         and (${resolved ?? null}::boolean is null or root_id is null) returning resolved`.execute(
         this.tx,
       );
@@ -1244,6 +1254,37 @@ export class Wiki {
       if (!row) throw missing();
       await this.event("comment.update", key);
       return { id: leaf, resolved: row.resolved };
+    }
+    if (method === "DELETE" && leaf) {
+      const comment = id(leaf);
+      const row = (
+        await sql<{ root_id: string | null; answered: boolean }>`
+        select root_id,exists(select from km.wiki_comments r
+          where (r.tenant_id,r.page_id,r.root_id)=(c.tenant_id,c.page_id,c.id)) answered
+        from km.wiki_comments c where page_id=${key} and id=${comment} and actor_id=${member} and body<>''`.execute(
+          this.tx,
+        )
+      ).rows[0];
+      if (!row) throw missing();
+      // The answers of other people stay, under a comment without its text.
+      if (row.answered)
+        await sql`update km.wiki_comments set body='',history='[]',mentions='{}'
+          where page_id=${key} and id=${comment}`.execute(this.tx);
+      else {
+        await sql`delete from km.wiki_comments where page_id=${key} and id=${comment}`.execute(
+          this.tx,
+        );
+        if (row.root_id)
+          await sql`delete from km.wiki_comments c where page_id=${key} and id=${row.root_id} and body=''
+            and not exists(select from km.wiki_comments r where r.page_id=${key} and r.root_id=c.id)`.execute(
+            this.tx,
+          );
+      }
+      // An older backup does not bring back what was deleted.
+      await sql`insert into km.wiki_tombstones(tenant_id,id) values(${this.tenant},${comment})
+        on conflict do nothing`.execute(this.tx);
+      await this.event("comment.delete", key);
+      return { id: comment };
     }
     throw missing();
   }

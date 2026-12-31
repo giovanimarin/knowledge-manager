@@ -99,6 +99,16 @@ const attach = (name, target) =>
     data: Buffer.from("Conteudo de " + name).toString("base64"),
   });
 const file = await attach("antes.txt", manual);
+const comment = async (text, rootId) =>
+  (
+    await person("POST", `/wiki/pages/${manual}/comments`, {
+      text,
+      ...(rootId ? { rootId } : {}),
+    })
+  ).id;
+const answered = await comment("Comentario com resposta");
+const answer = await comment("Resposta que continua", answered);
+const alone = await comment("Comentario sozinho");
 async function send(text, name) {
   const bytes = Buffer.from(text);
   const { id } = await person("POST", "/sources/uploads", {
@@ -151,6 +161,8 @@ const change = async (target, content) => {
 };
 await change(manual, "Texto estragado.");
 await person("DELETE", `/wiki/pages/${manual}/attachments/${file.id}`);
+for (const id of [answered, alone])
+  await person("DELETE", `/wiki/pages/${manual}/comments/${id}`);
 await person("DELETE", "/wiki/pages/" + erased);
 await person("POST", `/wiki/trash/${erased}/purge`, {
   kind: "page",
@@ -309,6 +321,16 @@ for (const gone of [erased, late])
   await person("GET", "/wiki/pages/" + gone, null, { status: 404 });
 // The file erased by itself does not come back. The other version does.
 assert.deepEqual(await person("GET", `/wiki/pages/${manual}/attachments`), []);
+// Nor does the text of a comment that its author deleted.
+assert.deepEqual(
+  (await person("GET", `/wiki/pages/${manual}/comments`)).map(
+    ({ id, body, deleted }) => [id, body, deleted],
+  ),
+  [
+    [answered, "", true],
+    [answer, "Resposta que continua", false],
+  ],
+);
 await until(() => search(person, word), "The former text does not answer");
 assert.ok((await search(person, "precos antiga")) > 0);
 assert.equal(await search(person, "precos nova"), 0);

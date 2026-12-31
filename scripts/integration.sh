@@ -214,6 +214,8 @@ fi
 compose up -d --force-recreate --wait --no-build api worker
 KM_WIKI_G3_REPORT="$artifacts/wiki-g3.json" node scripts/wiki-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
 KM_EDITOR_G3_REPORT="$artifacts/editor-g3.json" KM_INGEST_G3_REPORT="$artifacts/ingestion-g3.json" node scripts/editor-integration.mjs "$scratch/identity" "$scratch/wiki-browser"
+node scripts/wiki-actions-integration.mjs "$scratch/identity" "$scratch/wiki-browser" docker compose --env-file "$KM_ENV_FILE" \
+  exec -T db psql -X -v ON_ERROR_STOP=1 -U km_bootstrap -d km -Atq
 sources_tenant="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).tenant' "$scratch/identity")"
 sources_member="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).adminMemberA' "$scratch/identity")"
 db -q -v "tenant=$sources_tenant" -v "member=$sources_member" <<'SQL'

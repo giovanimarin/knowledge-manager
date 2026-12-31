@@ -1,5 +1,6 @@
 import { DocumentSituation } from "./document-history";
 import { Publication } from "./publication";
+import { Refusal } from "./problem";
 import { request } from "./step-up";
 import { ActionDrawer } from "./action-drawer";
 import {
@@ -14,6 +15,8 @@ import {
 import { ContextRail } from "./context-rail";
 import "./wiki-layout.css";
 import { CollaborativeEditor } from "./collaborative-editor";
+import { BlockView, type Block } from "./block-view";
+import { PlainForm } from "./plain-form";
 import { WikiTransfer } from "./wiki-transfer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -31,7 +34,7 @@ type Page = Summary & {
   content: string;
   revision: number;
   tags: string[];
-  blocks: { id: string; text: string }[];
+  blocks: Block[];
 };
 type Comment = {
   id: string;
@@ -39,6 +42,7 @@ type Comment = {
   resolved: boolean;
   anchor: string | null;
   orphaned: boolean;
+  deleted: boolean;
   root_id: string | null;
   editable: boolean;
   history: { at: string; body: string; resolved: boolean }[];
@@ -67,6 +71,7 @@ function CollaborationPanel(props: {
   pageId: string;
   spaceId: string | null;
   token: string;
+  onSaved: (revision: number) => void;
 }) {
   const [opened, setOpened] = useState(false);
   return opened ? (
@@ -78,7 +83,12 @@ function CollaborationPanel(props: {
   );
 }
 
-function useWikiEditPermission(token: string, scope: string) {
+// The server repeats the decision in every operation.
+function useWikiPermission(
+  token: string,
+  scope: string,
+  action = "content.edit",
+) {
   const [result, setResult] = useState<{
     token: string;
     scope: string;
@@ -94,7 +104,7 @@ function useWikiEditPermission(token: string, scope: string) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        action: "content.edit",
+        action,
         ...(scope === "organization" ? {} : { resourceId: scope }),
       }),
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]),
@@ -114,7 +124,7 @@ function useWikiEditPermission(token: string, scope: string) {
           setResult({ token, scope, access: "unavailable" });
       });
     return () => controller.abort();
-  }, [scope, token]);
+  }, [scope, token, action]);
 
   return result?.token === token && result.scope === scope
     ? result.access
@@ -171,8 +181,12 @@ export function Wiki({
   const [published, setPublished] = useState("");
   const [relations, setRelations] = useState<Relation[]>([]);
   const [space, setSpace] = useState("");
-  const spaceAccess = useWikiEditPermission(token, "organization");
-  const documentAccess = useWikiEditPermission(token, space);
+  const spaceAccess = useWikiPermission(token, "organization");
+  const documentAccess = useWikiPermission(token, space);
+  const spaceControl = useWikiPermission(token, space, "content.acl.manage");
+  const pageAccess = useWikiPermission(token, current?.id ?? "");
+  const [saved, setSaved] = useState<{ id: string; revision: number }>();
+  const [renaming, setRenaming] = useState(false);
   const [notice, setNotice] = useState("");
   useEffect(() => {
     if (!notice) return;
@@ -182,7 +196,7 @@ export function Wiki({
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [trash, setTrash] = useState<
-    { id: string; kind: string; deleted_at: string }[]
+    { id: string; kind: string; title: string | null; deleted_at: string }[]
   >([]);
   const [showTrash, setShowTrash] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
@@ -210,7 +224,8 @@ export function Wiki({
       7000,
     );
     if (!response.ok)
-      throw new Error(
+      throw new Refusal(
+        response.status,
         response.status === 409
           ? "O documento mudou. Abra-o novamente."
           : path === "/spaces" && method === "POST"
@@ -258,6 +273,30 @@ export function Wiki({
     setAttachments(attachments);
     setRelations(relations);
   }
+  // Follows what the editor saved, without closing anything on the screen.
+  useEffect(() => {
+    if (
+      !saved ||
+      !current ||
+      saved.id !== current.id ||
+      saved.revision <= current.revision
+    )
+      return;
+    const timer = setTimeout(
+      () =>
+        attempt(async () => {
+          const page = await call<Page>("/pages/" + saved.id);
+          setCurrent((shown) =>
+            shown?.id === page.id && page.revision > shown.revision
+              ? page
+              : shown,
+          );
+          if (page.title !== current.title) await browse();
+        }),
+      500,
+    );
+    return () => clearTimeout(timer);
+  }, [saved, current?.id, current?.revision]);
   useEffect(() => {
     if (initialDocument) attempt(() => open(initialDocument));
   }, [initialDocument]);
@@ -381,7 +420,9 @@ export function Wiki({
       <h2 id="wiki-title" className="km-visually-hidden">
         Wiki
       </h2>
-      {error && !creatingSpace && !drawer && <p role="alert">{error}</p>}
+      {error && !creatingSpace && !renaming && !drawer && (
+        <p role="alert">{error}</p>
+      )}
       {notice && (
         <p className="km-v2-toast" role="status">
           {notice}
@@ -517,6 +558,39 @@ export function Wiki({
                   Importação e exportação
                 </button>
               )}
+              {!current && scopeName && documentAccess === "allowed" && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setRenaming(true)}
+                >
+                  Renomear espaço
+                </button>
+              )}
+              {!current && scopeName && spaceControl === "allowed" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Mover o espaço “${scopeName}” e todos os documentos dele para a lixeira? Ele pode ser restaurado depois.`,
+                      )
+                    )
+                      attempt(async () => {
+                        await call("/spaces/" + space, "DELETE");
+                        setNotice("Espaço enviado para a lixeira.");
+                        setShelf("library");
+                        setSpace("");
+                        setQuery("");
+                        setSpaces(await call<Space[]>("/spaces"));
+                        if (showTrash) setTrash(await call("/trash"));
+                        await browse("", "");
+                      });
+                  }}
+                >
+                  Excluir espaço
+                </button>
+              )}
               <button
                 onClick={() =>
                   attempt(async () => {
@@ -539,12 +613,23 @@ export function Wiki({
               <ul>
                 {trash.map((item) => (
                   <li key={item.id}>
-                    {item.kind === "space" ? "Espaço" : "Documento"} · {item.id}
+                    {item.kind === "space" ? "Espaço" : "Documento"} ·{" "}
+                    {item.title ?? "título disponível só para quem pode ler"}
                     <button
                       onClick={() =>
                         attempt(async () => {
                           await call("/trash/" + item.id + "/restore", "POST", {
                             kind: item.kind,
+                          }).catch((error: unknown) => {
+                            if (
+                              item.kind === "page" &&
+                              error instanceof Refusal &&
+                              error.status === 404
+                            )
+                              throw new Error(
+                                "Não foi possível restaurar. Se o espaço ou o documento acima deste também está na lixeira, restaure-o primeiro.",
+                              );
+                            throw error;
                           });
                           setTrash(await call("/trash"));
                           setSpaces(await call("/spaces"));
@@ -626,6 +711,37 @@ export function Wiki({
                   Nome do espaço <input name="title" required maxLength={160} />
                 </label>
                 <button>Criar espaço</button>
+              </form>
+            </ActionDrawer>
+          )}
+          {renaming && scopeName && documentAccess === "allowed" && (
+            <ActionDrawer
+              title="Renomear espaço"
+              onClose={() => setRenaming(false)}
+            >
+              {error && <p role="alert">{error}</p>}
+              <form
+                onSubmit={(event) =>
+                  submit(event, async (form) => {
+                    await call("/spaces/" + space, "PATCH", {
+                      title: form.get("title"),
+                    });
+                    setRenaming(false);
+                    setNotice("Espaço renomeado.");
+                    setSpaces(await call<Space[]>("/spaces"));
+                  })
+                }
+              >
+                <label>
+                  Novo nome{" "}
+                  <input
+                    name="title"
+                    defaultValue={scopeName}
+                    required
+                    maxLength={160}
+                  />
+                </label>
+                <button>Salvar nome</button>
               </form>
             </ActionDrawer>
           )}
@@ -745,40 +861,51 @@ export function Wiki({
                   onStatus={setReplaced}
                 />
               )}
-              <p style={{ whiteSpace: "pre-wrap" }}>{current.content}</p>
+              <div
+                className="km-document-body"
+                role="group"
+                aria-label="Conteúdo do documento"
+              >
+                {current.blocks.length ? (
+                  current.blocks.map((block) => (
+                    <BlockView key={block.id} block={block} token={token} />
+                  ))
+                ) : (
+                  <p>{current.content}</p>
+                )}
+              </div>
               <details>
                 <summary>Editar documento</summary>
-                <form
-                  onSubmit={(event) =>
-                    submit(event, async (form) => {
+                <PlainForm
+                  page={current}
+                  save={async (change) => {
+                    setError("");
+                    try {
                       await call("/pages/" + current.id, "PATCH", {
-                        title: form.get("title"),
-                        content: form.get("content"),
+                        ...change,
                         revision: current.revision,
-                        tags: String(form.get("tags"))
-                          .split(",")
-                          .map((tag) => tag.trim())
-                          .filter(Boolean),
                       });
+                    } catch (error) {
+                      const changed =
+                        error instanceof Refusal && error.status === 409;
+                      setError(
+                        changed
+                          ? "O documento mudou enquanto você escrevia. O seu texto continua no formulário. Confira e salve de novo."
+                          : (error as Error).message,
+                      );
+                      if (changed)
+                        await open(current.id).catch((error: Error) =>
+                          setError(error.message),
+                        );
+                      return false;
+                    }
+                    attempt(async () => {
                       await browse();
                       await open(current.id);
-                    })
-                  }
-                >
-                  <label>
-                    Título{" "}
-                    <input name="title" defaultValue={current.title} required />
-                  </label>
-                  <label>
-                    Conteúdo{" "}
-                    <textarea name="content" defaultValue={current.content} />
-                  </label>
-                  <label>
-                    Tags{" "}
-                    <input name="tags" defaultValue={current.tags.join(", ")} />
-                  </label>
-                  <button>Salvar documento</button>
-                </form>
+                    });
+                    return true;
+                  }}
+                />
               </details>
               <button
                 onClick={() => {
@@ -841,6 +968,7 @@ export function Wiki({
                   pageId={current.id}
                   spaceId={current.space_id}
                   token={token}
+                  onSaved={(revision) => setSaved({ id: current.id, revision })}
                 />
               </details>
               <details>
@@ -921,12 +1049,17 @@ export function Wiki({
                   title={drawer}
                   onClose={() => setDrawer(undefined)}
                 >
+                  {error && <p role="alert">{error}</p>}
                   {drawer === "Comentários" && (
                     <>
                       <ul>
                         {comments.map((comment) => (
                           <li key={comment.id}>
-                            <span>{comment.body}</span>
+                            <span>
+                              {comment.deleted
+                                ? "Comentário excluído"
+                                : comment.body}
+                            </span>
                             {comment.resolved ? " · Resolvido" : ""}
                             {comment.orphaned
                               ? " · Bloco removido"
@@ -952,6 +1085,30 @@ export function Wiki({
                                 {comment.resolved
                                   ? "Reabrir comentário"
                                   : "Resolver comentário"}
+                              </button>
+                            )}
+                            {comment.editable && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      "Excluir este comentário de vez? As respostas de outras pessoas continuam.",
+                                    )
+                                  )
+                                    attempt(async () => {
+                                      await call(
+                                        "/pages/" +
+                                          current.id +
+                                          "/comments/" +
+                                          comment.id,
+                                        "DELETE",
+                                      );
+                                      await open(current.id);
+                                    });
+                                }}
+                              >
+                                Excluir comentário
                               </button>
                             )}
                             {comment.history.length > 0 && (
@@ -1082,6 +1239,31 @@ export function Wiki({
                                 Baixar
                               </button>
                             )}
+                            {pageAccess === "allowed" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Excluir o anexo “${file.filename}” de vez? Imagens do documento que usam este arquivo deixam de aparecer.`,
+                                    )
+                                  )
+                                    attempt(async () => {
+                                      await call(
+                                        "/pages/" +
+                                          current.id +
+                                          "/attachments/" +
+                                          file.id,
+                                        "DELETE",
+                                      );
+                                      setPreview(undefined);
+                                      await open(current.id);
+                                    });
+                                }}
+                              >
+                                Excluir anexo
+                              </button>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -1175,6 +1357,30 @@ export function Wiki({
                                 }
                               >
                                 {relationNames[relation.kind] ?? relation.kind}
+                              </button>
+                            )}
+                            {pageAccess === "allowed" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      "Excluir esta relação? Os dois documentos continuam.",
+                                    )
+                                  )
+                                    attempt(async () => {
+                                      await call(
+                                        "/pages/" +
+                                          current.id +
+                                          "/relations/" +
+                                          relation.id,
+                                        "DELETE",
+                                      );
+                                      await open(current.id);
+                                    });
+                                }}
+                              >
+                                Excluir relação
                               </button>
                             )}
                           </li>
