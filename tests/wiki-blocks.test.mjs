@@ -159,6 +159,16 @@ test("the ceilings keep the text and answer quickly", () => {
   const changed = long.map((line) => line + "x").join("\n");
   assert.equal(blockText(reconcileBlocks(changed, blocks)), changed);
   assert.ok(performance.now() - started < 2000);
+  // The size is counted for the whole request.
+  const two = [block("a"), block("b|c", { kind: "table" })];
+  assert.throws(
+    () =>
+      applyEdits(
+        two.map(({ id }) => ({ blocks: [id], text: "a".repeat(30000) })),
+        page(two),
+      ),
+    { status: 400 },
+  );
   assert.throws(
     () =>
       applyEdits(

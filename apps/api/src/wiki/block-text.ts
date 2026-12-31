@@ -54,6 +54,7 @@ function limited(blocks: StoredBlock[]) {
 export function reconcileBlocks(
   content: string,
   previous: StoredBlock[],
+  budget = { comparisons },
 ): StoredBlock[] {
   if (previous.length && blockText(previous) === content) return previous;
   if (!content) return previous.filter((block) => !plain(block) && !block.text);
@@ -79,12 +80,14 @@ export function reconcileBlocks(
   const removed = before.slice(start, before.length - end);
   const added = after.slice(start, after.length - end);
   let pairs: [number, number][] = [];
-  if (removed.length * added.length <= comparisons)
+  const cost = removed.length * added.length;
+  if (cost <= budget.comparisons) {
+    budget.comparisons -= cost;
     pairs = alignment(
       removed.map(({ line }) => line),
       added,
     );
-  else if (removed.some(({ owner }) => !plain(previous[owner]!)))
+  } else if (removed.some(({ owner }) => !plain(previous[owner]!)))
     throw invalid();
   let [i, j] = [0, 0];
   for (const [nextI, nextJ] of [
@@ -133,11 +136,14 @@ export function applyEdits(
   const covered = new Set<number>();
   const replacement = new Map<number, StoredBlock[]>();
   let ending: StoredBlock[] | undefined;
+  // The limits are for the whole request, not for each edit.
+  const budget = { comparisons };
+  let size = 0;
   for (const entry of value) {
     const edit = input(entry);
     if (
       typeof edit.text !== "string" ||
-      edit.text.length > longest ||
+      (size += edit.text.length) > longest ||
       edit.text.includes("\0") ||
       !Array.isArray(edit.blocks)
     )
@@ -156,7 +162,7 @@ export function applyEdits(
     }
     const blocks = page.blocks.slice(first, first + places.length);
     if (blocks.every(plain))
-      replacement.set(first, reconcileBlocks(text, blocks));
+      replacement.set(first, reconcileBlocks(text, blocks, budget));
     else if (blocks.length === 1)
       replacement.set(first, [{ ...blocks[0]!, text }]);
     else throw invalid();
